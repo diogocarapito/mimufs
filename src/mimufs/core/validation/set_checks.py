@@ -239,7 +239,7 @@ def check_report(
     """Every report-level check. No files → no issues (the report is simply pending)."""
     if not files:
         return []
-    slots = expected_slots(spec, project.years)
+    slots = expected_slots(spec, project)
     coverage = isinstance(spec.slots, MonthCoverageSlots)
     issues, duplicates = check_duplicates(files, {s.key: s.label for s in slots}, coverage=coverage)
     distinct = [f for f in files if f.file_id not in duplicates]

@@ -11,12 +11,12 @@ required: true
 purpose: Nacionalidade, habilitações, profissão, tipo de inscrição e motivo de isenção.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Unidade Funcional = {unidade}; Flag Médico Família = Total; Enfermeiro de Família = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Enfermeiro de Família = Total.
 - Exporte para Excel.
 slots:
   kind: months
   months:
-  - 12
+  - end
 pages_expect:
   Flag Médico Família: Total
   Enfermeiro de Família: Total

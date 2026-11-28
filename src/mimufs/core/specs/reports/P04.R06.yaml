@@ -11,12 +11,12 @@ required: false
 purpose: Problemas mais frequentes da unidade.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Médico Familia = Total.
+- Mês = {fim}; Médico Familia = Total.
 - Exporte para Excel.
 slots:
   kind: months
   months:
-  - 12
+  - end
 pages_expect:
   Médico Familia: Total
 header:

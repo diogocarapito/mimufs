@@ -37,7 +37,8 @@ import duckdb
 import polars as pl
 
 from mimufs import __version__
-from mimufs.core import db
+from mimufs.core import db, period
+from mimufs.core.period import Period, PeriodError
 from mimufs.core.readers import sclinico_pdf
 from mimufs.core.readers.excel import FileFormat, UnreadableFileError
 from mimufs.core.readers.mimuf_header import (
@@ -130,15 +131,26 @@ class ProjectError(Exception):
 class ProjectInfo:
     unit: str
     doctor: str
-    years: tuple[int, ...]
+    periods: tuple[Period, ...]  # one range, or more when the work was interrupted
     description: str = ""
     name: str = ""
     created_at: datetime | None = None
     app_version: str = __version__
 
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "periods", period.normalise(self.periods))
+
+    @property
+    def years(self) -> list[int]:
+        return period.years(self.periods)
+
+    @property
+    def period_text(self) -> str:
+        return period.text(self.periods)
+
     @property
     def title(self) -> str:
-        return f"{self.unit} · {'–'.join(str(y) for y in self.years)}"
+        return f"{self.unit} · {self.period_text}"
 
 
 @dataclass(frozen=True)
@@ -208,8 +220,9 @@ class ReportState:
         return self.status is Status.VALID
 
 
-def default_name(unit: str, years: Sequence[int]) -> str:
-    base = re.sub(r"[^\w-]+", "_", f"{unit}_{'-'.join(str(y) for y in years)}", flags=re.UNICODE)
+def default_name(unit: str, periods: Sequence[Period]) -> str:
+    """``USF_Exemplo_2024`` (the calendar years the periods touch)."""
+    base = re.sub(r"[^\w-]+", "_", f"{unit}_{period.name_part(periods)}", flags=re.UNICODE)
     return base.strip("_") or "projeto"
 
 
@@ -240,7 +253,7 @@ class Project:
 
     @classmethod
     def create(cls, folder: Path, info: ProjectInfo) -> Project:
-        name = info.name or default_name(info.unit, info.years)
+        name = info.name or default_name(info.unit, info.periods)
         if not info.unit.strip():
             raise ProjectError("Indique a unidade.")
         folder = folder.expanduser()
@@ -264,12 +277,12 @@ class Project:
                 "unit": info.unit.strip(),
                 "doctor": info.doctor.strip(),
                 "description": info.description.strip(),
-                "years": json.dumps(list(info.years)),
+                "periods": period.to_json(info.periods),
                 "created_at": stamp.isoformat(),
                 "app_version": __version__,
             }
             con.executemany("INSERT INTO meta VALUES (?, ?)", list(values.items()))
-        log.info("project created (%d year(s))", len(info.years))
+        log.info("project created (%d period(s))", len(info.periods))
         return project
 
     @classmethod
@@ -323,7 +336,7 @@ class Project:
         return ProjectInfo(
             unit=meta["unit"],
             doctor=meta.get("doctor", ""),
-            years=tuple(json.loads(meta["years"])),
+            periods=_stored_periods(meta),
             description=meta.get("description", ""),
             name=meta.get("name", ""),
             created_at=datetime.fromisoformat(created) if created else None,
@@ -333,20 +346,32 @@ class Project:
     @property
     def ctx(self) -> ProjectCtx:
         info = self.info
-        return ProjectCtx(unit=info.unit, doctor=info.doctor, years=info.years)
+        return ProjectCtx(unit=info.unit, doctor=info.doctor, periods=info.periods)
 
-    def update_info(self, *, unit: str | None = None, doctor: str | None = None,
-                    description: str | None = None) -> None:  # fmt: skip
-        """Edit the project fields (phase 01). Unit or doctor changes re-validate everything."""
+    def update_info(
+        self,
+        *,
+        unit: str | None = None,
+        doctor: str | None = None,
+        description: str | None = None,
+        periods: Sequence[Period] | None = None,
+    ) -> None:
+        """Edit the project fields (phase 01). Unit, doctor or period changes re-validate
+        every report."""
         changes = {k: v.strip() for k, v in
                    {"unit": unit, "doctor": doctor, "description": description}.items()
                    if v is not None}  # fmt: skip
         if "unit" in changes and not changes["unit"]:
             raise ProjectError("Indique a unidade.")
+        if periods is not None:
+            try:
+                changes["periods"] = period.to_json(period.normalise(periods))
+            except PeriodError as exc:
+                raise ProjectError(str(exc)) from None
         with self.connect() as con:
             for key, value in changes.items():
                 con.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", [key, value])
-        if {"unit", "doctor"} & set(changes):
+        if {"unit", "doctor", "periods"} & set(changes):
             for code in self.imported_codes():
                 self.revalidate(code)
 
@@ -681,7 +706,7 @@ class Project:
             ).fetchall()  # fmt: skip
         skipped = bool(st and st[0][0])
         ack_digest = st[0][1] if st else None
-        slots = tuple(_slot_states(spec, files, self.info.years))
+        slots = tuple(_slot_states(spec, files, self.ctx))
         if skipped and not files:
             status = Status.SKIPPED
         elif not files:
@@ -722,7 +747,7 @@ class Project:
         spec = self._specs[outcome.code]
         labels: tuple[str, ...] = ()
         if rec is not None and isinstance(spec, MimufReportSpec):
-            by_key = {s.key: s.label for s in expected_slots(spec, self.info.years)}
+            by_key = {s.key: s.label for s in expected_slots(spec, self.ctx)}
             labels = tuple(by_key.get(k, k) for k in rec.slot_keys)
         status = rec.status if rec else Status.PENDING
         return ImportOutcome(outcome.name, outcome.code, outcome.file_id, status,
@@ -758,17 +783,22 @@ def _rejected(name: str, code: str | None, template: str, **values: object) -> I
     return ImportOutcome(name, code, None, Status.ERROR, (issue,))
 
 
-def _slot_states(
-    spec: ReportSpec, files: Sequence[FileRecord], years: Sequence[int]
-) -> list[SlotState]:
+def _stored_periods(meta: dict[str, str]) -> tuple[Period, ...]:
+    if "periods" in meta:
+        return period.from_json(meta["periods"])
+    # Projects made before periods existed stored calendar years.
+    return tuple(Period.year(y) for y in json.loads(meta["years"]))
+
+
+def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx) -> list[SlotState]:
     if not isinstance(spec, MimufReportSpec):
         ids = tuple(f.file_id for f in files)
         status = worst((f.status for f in files), Status.PENDING)
-        y = years[0]
-        return [SlotState(SlotDef(str(y), str(y), y, ()), status, ids)]
+        text = ctx.period_text
+        return [SlotState(SlotDef(text, text, ctx.years[0], tuple(ctx.months)), status, ids)]
     out = []
     coverage = isinstance(spec.slots, MonthCoverageSlots)
-    for slot in expected_slots(spec, years):
+    for slot in expected_slots(spec, ctx):
         if coverage:
             # quarters/months of a coverage report: filled by whichever files cover its months
             covering = [f for f in files if set(f.months) & set(slot.months)]

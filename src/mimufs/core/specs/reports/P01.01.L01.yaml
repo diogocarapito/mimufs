@@ -11,14 +11,14 @@ required: true
 purpose: Base de utentes inscritos e médico de família. Janeiro vs dezembro identifica quem saiu da lista.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-01; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam; Frequentador = Total; Grupo Etário = Total.
+- Mês = {inicio}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam; Frequentador = Total; Grupo Etário = Total.
 - Exporte para Excel.
-- Repita com Mês = {ano}-12.
+- Repita com Mês = {fim}.
 slots:
   kind: months
   months:
-  - 1
-  - 12
+  - start
+  - end
 pages_expect:
   Flag Médico Família: C/ Med Fam
   Frequentador: Total

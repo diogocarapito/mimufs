@@ -2,15 +2,15 @@
 
 Slot keys are stable strings stored with each imported file:
 
-=================  ==============  =========================================
-kind               key             tile label
-=================  ==============  =========================================
-months             ``2024-07``     ``Jul``
-month_coverage     ``2024-T3``     ``T3`` (quarters) or ``Jul`` (months)
-year               ``2024``        ``2024``
-values             ``2024/hba1c``  spec label (``HbA1c``)
-icpc_sets          ``2024/set2``   ``Lote 2``
-=================  ==============  =========================================
+==================  =================  =========================================
+kind               key                tile label
+=================  =================  =========================================
+months             ``2024-07``        ``Jul``
+month_coverage     ``2024-T3``        ``T3`` (quarters) or ``Jul`` (months)
+year               ``2024``           ``2024``
+values             ``2024-12/hba1c``  spec label (``HbA1c``)
+icpc_sets          ``2024-12/set2``   ``Lote 2``
+=================  =================  =========================================
 
 Placing a file reads only its parsed metadata (filter, then Páginas), never its file name.
 Problems found while placing (period outside the year, unknown exam…) are checks V04 and V06.
@@ -69,44 +69,58 @@ def _ym(year: int, month: int) -> str:
     return f"{year}-{month:02d}"
 
 
-def expected_slots(spec: MimufReportSpec, years: Sequence[int]) -> list[SlotDef]:
-    """Every slot the report needs for the project's year(s), in display order."""
+def expected_months(spec: MimufReportSpec, ctx: ProjectCtx) -> list[str]:
+    """The months (YYYY-MM) a report's files must cover for this project."""
     slots = spec.slots
-    many = len(years) > 1
+    if isinstance(slots, YearSlots | MonthCoverageSlots) or slots.months == "all":
+        return list(ctx.months)
+    return list(dict.fromkeys(ctx.anchor(a) for a in slots.months))
 
-    def lab(label: str, year: int) -> str:
-        return f"{label} {year}" if many else label
 
+def _month_label(ym: str, many_years: bool) -> str:
+    label = M.MONTHS_PT[int(ym[5:]) - 1]
+    return f"{label} {ym[:4]}" if many_years else label
+
+
+def expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
+    """Every slot the report needs for the project period, in display order (TECH_SPECS §6.2).
+
+    Anchored kinds use the first/last month of the project ("start"/"end"); "all" and
+    coverage kinds use every month the periods touch (months inside an interruption are not
+    needed); year kinds use every calendar year the periods touch.
+    """
+    slots = spec.slots
+    many = len(ctx.years) > 1
+    months = expected_months(spec, ctx)
     out: list[SlotDef] = []
-    for y in years:
-        if isinstance(slots, MonthsSlots):
+    if isinstance(slots, YearSlots):
+        for y in ctx.years:
+            in_year = tuple(m for m in ctx.months if m.startswith(f"{y}-"))
+            out.append(SlotDef(str(y), str(y), y, in_year))
+    elif isinstance(slots, MonthCoverageSlots) and slots.display == "quarters":
+        quarters: dict[str, list[str]] = {}
+        for ym in months:
+            quarters.setdefault(f"{ym[:4]}-T{(int(ym[5:]) - 1) // 3 + 1}", []).append(ym)
+        for key, in_quarter in quarters.items():
+            label = key[5:] + (f" {key[:4]}" if many else "")
+            out.append(SlotDef(key, label, int(key[:4]), tuple(in_quarter)))
+    elif isinstance(slots, MonthsSlots | MonthCoverageSlots):
+        out += [SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,)) for ym in months]
+    elif isinstance(slots, ValuesSlots):
+        for ym in months:
+            suffix = f" · {_month_label(ym, True)}" if len(months) > 1 else ""
             out += [
-                SlotDef(_ym(y, m), lab(M.MONTHS_PT[m - 1], y), y, (_ym(y, m),))
-                for m in slots.months
-            ]
-        elif isinstance(slots, MonthCoverageSlots):
-            if slots.display == "quarters":
-                for q in range(1, 5):
-                    months = tuple(_ym(y, m) for m in range(3 * q - 2, 3 * q + 1))
-                    out.append(SlotDef(f"{y}-T{q}", lab(f"T{q}", y), y, months))
-            else:
-                out += [
-                    SlotDef(_ym(y, m), lab(M.MONTHS_PT[m - 1], y), y, (_ym(y, m),))
-                    for m in slots.months
-                ]
-        elif isinstance(slots, YearSlots):
-            out.append(SlotDef(str(y), str(y), y, tuple(_ym(y, m) for m in range(1, 13))))
-        elif isinstance(slots, ValuesSlots):
-            months = tuple(_ym(y, m) for m in slots.months)
-            out += [
-                SlotDef(f"{y}/{slot_id}", lab(slots.label(slot_id), y), y, months)
+                SlotDef(f"{ym}/{slot_id}", slots.label(slot_id) + suffix, int(ym[:4]), (ym,))
                 for slot_id in slots.values
             ]
-        elif isinstance(slots, IcpcSetsSlots):
-            months = tuple(_ym(y, m) for m in slots.months)
+    elif isinstance(slots, IcpcSetsSlots):
+        for ym in months:
+            suffix = f" · {_month_label(ym, True)}" if len(months) > 1 else ""
             for b in icpc_batches(slots.sets_file).batches:
                 detail = f"{b.first} → {b.last} · {b.unique} códigos"
-                out.append(SlotDef(f"{y}/set{b.n}", lab(f"Lote {b.n}", y), y, months, detail))
+                out.append(
+                    SlotDef(f"{ym}/set{b.n}", f"Lote {b.n}{suffix}", int(ym[:4]), (ym,), detail)
+                )
     return out
 
 
@@ -157,7 +171,7 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     """The slot(s) a parsed file fills, plus V04/V06 issues found on the way."""
     slots = spec.slots
     loc = f"{file_name} · Filtro"
-    years_text = ", ".join(str(y) for y in ctx.years)
+    project = ctx.period_text
     issues: list[Issue] = []
 
     if isinstance(slots, YearSlots):
@@ -176,7 +190,7 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
                         Status.ERROR,
                         loc,
                         period=y,
-                        years=years_text,
+                        project=project,
                         what="Ano",
                         suggestion=ctx.years[0],
                     )
@@ -191,26 +205,29 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
         issues.append(_issue("V04.no_period", Status.ERROR, loc, what=what))
         return Placement((), (), "", tuple(issues))
 
-    expected_months = set(slots.months)
-    expected_text = ", ".join(M.MONTHS_PT[m - 1] for m in sorted(expected_months))
+    wanted = expected_months(spec, ctx)
+    wanted_set = set(wanted)
+    span = set(ctx.span)
+    anchored = not isinstance(slots, MonthCoverageSlots) and slots.months != "all"
     valid: list[str] = []
     for ym in months:
-        y, m = int(ym[:4]), int(ym[5:])
-        if y not in ctx.years:
-            suggestion = _ym(ctx.years[0], min(expected_months))
+        nearest = min(wanted, key=lambda w: abs(_index(w) - _index(ym)))
+        if ym in wanted_set:
+            valid.append(ym)
+        elif ym not in span:
             issues.append(
                 _issue(
                     "V04.outside_year",
                     Status.ERROR,
                     loc,
                     period=ym,
-                    years=years_text,
+                    project=project,
                     what="Mês",
-                    suggestion=suggestion,
+                    suggestion=nearest,
                 )
             )
-        elif m not in expected_months:
-            suggestion = _ym(y, min(expected_months, key=lambda e: abs(e - m)))
+        elif anchored:
+            expected_text = ", ".join(_month_label(w, True) for w in wanted)
             issues.append(
                 _issue(
                     "V04.unexpected_month",
@@ -218,14 +235,13 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
                     loc,
                     period=ym,
                     expected=expected_text,
-                    suggestion=suggestion,
+                    suggestion=nearest,
                 )
             )
         else:
-            valid.append(ym)
+            issues.append(_issue("V04.gap_month", Status.WARNING, loc, period=ym, project=project))
     if not valid:
         return Placement((), months, period, tuple(issues))
-    valid_years = sorted({int(v[:4]) for v in valid})
 
     if isinstance(slots, MonthsSlots):
         return Placement(tuple(valid), months, period, tuple(issues))
@@ -236,16 +252,20 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
             keys = sorted(valid)
         return Placement(tuple(keys), months, period, tuple(issues))
     if isinstance(slots, ValuesSlots):
-        return _place_value(raw, slots, valid_years, months, period, issues, loc)
+        return _place_value(raw, slots, valid, months, period, issues, loc)
     if isinstance(slots, IcpcSetsSlots):
-        return _place_icpc(raw, slots, valid_years, months, period, issues, loc)
+        return _place_icpc(raw, slots, valid, months, period, issues, loc)
     raise TypeError(f"unknown slot kind for {spec.code}")
+
+
+def _index(ym: str) -> int:
+    return int(ym[:4]) * 12 + int(ym[5:])
 
 
 def _place_value(
     raw: RawSheet,
     slots: ValuesSlots,
-    years: list[int],
+    valid: list[str],
     months: tuple[str, ...],
     period: str,
     issues: list[Issue],
@@ -275,14 +295,14 @@ def _place_value(
                 )
             )
             continue
-        keys += [f"{y}/{matched[0]}" for y in years]
+        keys += [f"{ym}/{matched[0]}" for ym in valid]
     return Placement(tuple(dict.fromkeys(keys)), months, period, tuple(issues))
 
 
 def _place_icpc(
     raw: RawSheet,
     slots: IcpcSetsSlots,
-    years: list[int],
+    valid: list[str],
     months: tuple[str, ...],
     period: str,
     issues: list[Issue],
@@ -299,5 +319,5 @@ def _place_icpc(
     if not codes & set(best.codes):
         issues.append(_issue("V04.unknown_icpc_set", Status.WARNING, loc, n=len(codes)))
         return Placement((), months, period, tuple(issues))
-    keys = tuple(f"{y}/set{best.n}" for y in years)
+    keys = tuple(f"{ym}/set{best.n}" for ym in valid)
     return Placement(keys, months, period, tuple(issues))

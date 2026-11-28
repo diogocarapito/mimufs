@@ -11,12 +11,12 @@ required: false
 purpose: 'Número de utentes por família. Não identifica utentes: usado só como agregado da unidade.'
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total; Frequentador Actual = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total; Frequentador Actual = Total.
 - Exporte para Excel.
 slots:
   kind: months
   months:
-  - 12
+  - end
 pages_expect:
   Flag Médico Família: Total
   Médico Familia: Total

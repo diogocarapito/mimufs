@@ -228,7 +228,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
             f"{y}-07",
             lambda r: set_page(set_filter(r, f"{y}-07", f"{y - 1}-07"), "Mês", f"{y - 1}-07"),
         ),
-        contains=[f"{y - 1}-07 está fora do ano do projeto", "Jul"],
+        contains=[f"{y - 1}-07 está fora do período do projeto", "Jul"],
     )
     b.add(
         "V04_unexpected_month",

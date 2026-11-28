@@ -6,6 +6,7 @@ thread included); the status pill, slot tiles and issue cards must match the exp
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import QLabel, QPushButton
 from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
+from mimufs.core.period import Period
 from mimufs.core.project import Project, ProjectInfo
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
@@ -31,7 +33,9 @@ from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
 pytestmark = pytest.mark.gui
-INFO = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, years=(mf.YEAR,), description="Teste")
+INFO = ProjectInfo(
+    unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),), description="Teste"
+)
 
 
 @pytest.fixture
@@ -161,7 +165,7 @@ def test_pick_the_doctor_name_from_the_list(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
     """S05: a doctor typed differently from MIM@UF → 🟠 with the closest names to pick."""
-    info = ProjectInfo(unit=mf.UNIT, doctor="Medico Sintetico Un", years=(mf.YEAR,))
+    info = ProjectInfo(unit=mf.UNIT, doctor="Medico Sintetico Un", periods=(Period.year(mf.YEAR),))
     view = window.show_project(Project.create(tmp_path / "p", info))
     paths = [
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P01.01.L01"
@@ -240,7 +244,8 @@ def test_new_project_dialog_validates(qtbot: QtBot, tmp_path: Path) -> None:
     assert dialog.result_info is not None
     assert dialog.result_info.unit == "USF Exemplo"
     assert dialog.result_folder == tmp_path / "USF_Exemplo"
-    assert len(dialog.result_info.years) == 1
+    assert len(dialog.result_info.periods) == 1
+    assert dialog.result_info.periods[0].is_calendar_year  # default: the previous year
 
 
 def test_recent_projects(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> None:
@@ -306,9 +311,43 @@ def test_new_project_folder_is_shown_whole(qtbot: QtBot) -> None:
     dialog.unit.setText("USF Exemplo")
     text = dialog.folder.text()
     assert text.startswith("~/")
-    assert text.endswith("/mimufs/USF_Exemplo_" + str(dialog.years[0]))
+    assert text.endswith(f"/mimufs/USF_Exemplo_{date.today().year - 1}")
     assert dialog.folder.cursorPosition() == 0  # the start of the path is visible
     dialog.doctor.setText("X")
     dialog.create_button.click()
     assert dialog.result_folder is not None
     assert dialog.result_folder.is_absolute()  # "~" expanded when the project is created
+
+
+def test_periods_editor_with_an_interruption(qtbot: QtBot, tmp_path: Path) -> None:
+    from mimufs.core.period import Period
+    from mimufs.gui.periods_editor import PeriodsEditor
+
+    editor = PeriodsEditor((Period.year(2024),))
+    qtbot.addWidget(editor)
+    editor.add_period()  # splits the year around a one-month gap
+    assert len(editor.rows) == 2
+    assert editor.rows[1].remove.isVisibleTo(editor)
+    assert not editor.rows[0].remove.isVisibleTo(editor)
+    periods = editor.validate()
+    assert periods is not None
+    assert periods[0].start == date(2024, 1, 1)
+    assert periods[1].end == date(2024, 12, 31)
+    assert (periods[1].start - periods[0].end).days > 28  # the interruption
+    editor.rows[1].start.setDate(editor.rows[0].start.date())  # overlap
+    assert editor.validate() is None
+    assert "sobrepor" in editor.error.text()
+    editor.rows[1].remove.click()
+    assert len(editor.rows) == 1
+    assert editor.validate() is not None
+
+
+def test_new_project_with_two_periods(qtbot: QtBot, tmp_path: Path) -> None:
+    dialog = NewProjectDialog("ANA SOUSA: M 01234")
+    qtbot.addWidget(dialog)
+    dialog.unit.setText("USF Exemplo")
+    dialog.periods.add_period()
+    dialog.folder.setText(str(tmp_path / "x"))
+    dialog.create_button.click()
+    assert dialog.result_info is not None
+    assert len(dialog.result_info.periods) == 2

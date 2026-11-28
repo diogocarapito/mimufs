@@ -16,7 +16,8 @@ from PySide6.QtWidgets import (
 )
 from shiboken6 import isValid
 
-from mimufs.core.project import ReportState
+from mimufs.core.period import month_key
+from mimufs.core.project import ProjectInfo, ReportState
 from mimufs.core.specs.loader import load_icpc_batches
 from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec
 from mimufs.core.validation.result import Status
@@ -65,7 +66,7 @@ class ReportPage(QWidget):
         self.drop.paths_dropped.connect(lambda paths: self.import_requested.emit(paths, self.code))
         self.copy_buttons: list[QPushButton] = []
 
-    def show_report(self, state: ReportState, unit: str, years: tuple[int, ...]) -> None:
+    def show_report(self, state: ReportState, info: ProjectInfo) -> None:
         self.code = state.code
         spec = state.spec
         self.drop.setParent(None)
@@ -111,8 +112,14 @@ class ReportPage(QWidget):
         steps_layout.setSpacing(10)
         how = S.HOW_TO_EXTRACT if isinstance(spec, MimufReportSpec) else S.HOW_TO_EXTRACT_SCLINICO
         steps_layout.addWidget(label(how, "section"))
-        year_text = " e ".join(str(y) for y in years)
-        for n, line in enumerate(spec.render_instructions(ano=year_text, unidade=unit), start=1):
+        lines = spec.render_instructions(
+            ano=" e ".join(str(y) for y in info.years),
+            unidade=info.unit,
+            inicio=month_key(info.periods[0].start),
+            fim=month_key(info.periods[-1].end),
+            periodo=info.period_text,
+        )
+        for n, line in enumerate(lines, start=1):
             row = QHBoxLayout()
             row.setSpacing(14)
             row.addWidget(label(str(n), name="StepNumber"))

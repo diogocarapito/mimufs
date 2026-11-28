@@ -23,6 +23,7 @@ from mimufs.core.validation.info import InfoCard
 from mimufs.core.validation.result import Issue, Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
+from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color, look, severity_label, status_pixmap
 from mimufs.gui.widgets import DropZone, StatusLine, clear, label
 
@@ -225,7 +226,7 @@ class GatePage(QWidget):
 class ProjectPage(QWidget):
     """Phase 01: the project's fields stay editable (PRD §6.2)."""
 
-    save_requested = Signal(str, str, str)
+    save_requested = Signal(str, str, str, object)  # unit, doctor, description, periods
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -242,17 +243,21 @@ class ProjectPage(QWidget):
                               (S.FIELD_DESCRIPTION, self.description)):  # fmt: skip
             lay.addWidget(label(title, "h3"))
             lay.addWidget(widget)
-        self.years = label("", "body")
+        self.periods = PeriodsEditor()
         self.folder = label("", "mono-muted", wrap=True)
-        lay.addWidget(label(S.FIELD_YEAR, "h3"))
-        lay.addWidget(self.years)
+        lay.addWidget(label(S.FIELD_PERIOD, "h3"))
+        lay.addWidget(self.periods)
+        lay.addWidget(label(S.FIELD_PERIOD_HELP, "small", wrap=True))
         lay.addWidget(self.folder)
         row = QHBoxLayout()
         self.save = QPushButton(S.SAVE)
         self.save.setProperty("variant", "primary")
         self.save.clicked.connect(
             lambda: self.save_requested.emit(
-                self.unit.text(), self.doctor.text(), self.description.text()
+                self.unit.text(),
+                self.doctor.text(),
+                self.description.text(),
+                self.periods.validate(),
             )
         )
         self.saved = label("", "small")
@@ -267,7 +272,7 @@ class ProjectPage(QWidget):
         self.unit.setText(info.unit)
         self.doctor.setText(info.doctor)
         self.description.setText(info.description)
-        self.years.setText(" e ".join(str(y) for y in info.years))
+        self.periods.set_periods(info.periods)
         self.folder.setText(S.PROJECT_FOLDER.format(path=folder))
         self.saved.setText("")
 

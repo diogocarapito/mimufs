@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-from datetime import date
 from pathlib import Path
 
 import platformdirs
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
-    QComboBox,
     QDialog,
     QFileDialog,
     QFrame,
@@ -21,9 +19,11 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mimufs.core import period
 from mimufs.core.project import ProjectInfo, default_name
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
+from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color
 from mimufs.gui.widgets import label, restyle
 
@@ -38,16 +38,6 @@ def display_path(path: Path) -> str:
         return "~/" + path.relative_to(Path.home()).as_posix()
     except ValueError:
         return str(path)
-
-
-def year_options(today: date | None = None) -> list[tuple[str, tuple[int, ...]]]:
-    """Previous year first (the default), then older years and 2-year ranges (max 2 years)."""
-    year = (today or date.today()).year
-    options: list[tuple[str, tuple[int, ...]]] = [
-        (str(y), (y,)) for y in (year - 1, year, year - 2, year - 3)
-    ]
-    options += [(S.FIELD_YEARS_TWO.format(a=y - 1, b=y), (y - 1, y)) for y in (year - 1, year)]
-    return options
 
 
 class NewProjectDialog(QDialog):
@@ -79,15 +69,10 @@ class NewProjectDialog(QDialog):
         self._field(layout, S.FIELD_DESCRIPTION, self.description, None, None)
 
         layout.addSpacing(6)
-        layout.addWidget(label(S.FIELD_YEAR, "h3"))
-        self.year = QComboBox()
-        for text, years in year_options():
-            self.year.addItem(text, years)
-        self.year.setMinimumWidth(160)
-        year_row = QHBoxLayout()
-        year_row.addWidget(self.year)
-        year_row.addStretch(1)
-        layout.addLayout(year_row)
+        layout.addWidget(label(S.FIELD_PERIOD, "h3"))
+        self.periods = PeriodsEditor(period.previous_year())
+        layout.addWidget(self.periods)
+        layout.addWidget(label(S.FIELD_PERIOD_HELP, "small", wrap=True))
 
         # The folder gets a full-width row so the whole path stays readable.
         layout.addSpacing(6)
@@ -127,7 +112,7 @@ class NewProjectDialog(QDialog):
         layout.addLayout(buttons)
 
         self.unit.textChanged.connect(self._update_folder)
-        self.year.currentIndexChanged.connect(self._update_folder)
+        self.periods.changed.connect(self._update_folder)
         self._update_folder()
         self.unit.setFocus()
 
@@ -142,10 +127,9 @@ class NewProjectDialog(QDialog):
         if help_text:
             layout.addWidget(label(help_text, "small", wrap=True))
 
-    @property
-    def years(self) -> tuple[int, ...]:
-        data = self.year.currentData()
-        return tuple(data) if data else (date.today().year - 1,)
+    def _name(self) -> str:
+        current = self.periods.periods_or_none() or period.previous_year()
+        return default_name(self.unit.text().strip() or "USF", current)
 
     def _mark_folder_edited(self) -> None:
         self._folder_edited = True
@@ -158,15 +142,13 @@ class NewProjectDialog(QDialog):
     def _update_folder(self) -> None:
         if self._folder_edited:
             return
-        name = default_name(self.unit.text().strip() or "USF", self.years)
-        self._show_folder(default_parent() / name)
+        self._show_folder(default_parent() / self._name())
 
     def _choose_folder(self) -> None:
         start = str(default_parent())
         chosen = QFileDialog.getExistingDirectory(self, S.FIELD_FOLDER, start)
         if chosen:
-            name = default_name(self.unit.text().strip() or "USF", self.years)
-            self._show_folder(Path(chosen) / name)
+            self._show_folder(Path(chosen) / self._name())
             self._folder_edited = True
 
     def _show_error(self, widget: QLineEdit, error: QLabel, text: str) -> None:
@@ -182,15 +164,17 @@ class NewProjectDialog(QDialog):
         self._show_error(
             self.doctor, self.doctor_error, "" if doctor_ok else S.FIELD_DOCTOR_REQUIRED
         )
-        return unit_ok and doctor_ok and bool(self.folder.text().strip())
+        periods_ok = self.periods.validate() is not None
+        return unit_ok and doctor_ok and periods_ok and bool(self.folder.text().strip())
 
     def _create(self) -> None:
-        if not self.validate():
+        periods = self.periods.validate()
+        if not self.validate() or periods is None:
             return
         self.result_info = ProjectInfo(
             unit=self.unit.text().strip(),
             doctor=self.doctor.text().strip(),
-            years=self.years,
+            periods=periods,
             description=self.description.toPlainText().strip(),
         )
         self.result_folder = Path(self.folder.text().strip()).expanduser()

@@ -11,14 +11,14 @@ required: true
 purpose: Problemas ativos de todos os códigos ICPC-2, extraídos em 3 conjuntos de códigos.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total; Médico de Registo = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total; Médico de Registo = Total.
 - No filtro ICPC, cole os códigos de um conjunto (botão “Copiar códigos”).
 - Exporte para Excel e repita para os 3 conjuntos.
 slots:
   kind: icpc_sets
   sets_file: icpc_mimuf_batches.json
   months:
-  - 12
+  - end
 pages_expect:
   Flag Médico Família: Total
   Médico Familia: Total

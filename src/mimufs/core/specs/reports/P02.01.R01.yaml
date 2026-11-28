@@ -11,12 +11,12 @@ required: true
 purpose: Cerca de 200 indicadores da unidade, comparados com os intervalos esperados e aceitáveis.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- 'Mês = {ano}-12; Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos.'
+- 'Mês = {fim}; Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos.'
 - Exporte para Excel.
 slots:
   kind: months
   months:
-  - 12
+  - end
 filter_expect:
   Ano Contratual: '{ano}'
   Grupo de Indicadores: Todos os Indicadores

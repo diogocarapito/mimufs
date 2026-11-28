@@ -7,13 +7,16 @@ from pathlib import Path
 
 import pytest
 
+from mimufs.core.period import Period
 from mimufs.core.project import Project, ProjectError, ProjectInfo, default_name
 from mimufs.core.readers.mimuf_header import read_mimuf_file
 from mimufs.core.validation.result import Status
 from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
-INFO = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, years=(mf.YEAR,), description="Teste")
+INFO = ProjectInfo(
+    unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),), description="Teste"
+)
 
 
 def new_project(tmp_path: Path, info: ProjectInfo = INFO) -> Project:
@@ -31,7 +34,7 @@ def valid_paths(fixtures: dict[str, mf.Fixture], code: str | None = None) -> lis
 
 def test_create_lays_out_the_folder(tmp_path: Path) -> None:
     project = new_project(tmp_path)
-    assert project.db_path.name == f"{default_name(mf.UNIT, (mf.YEAR,))}.mimufs"
+    assert project.db_path.name == f"{default_name(mf.UNIT, (Period.year(mf.YEAR),))}.mimufs"
     assert {p.name for p in project.folder.iterdir()} >= {
         "raw",
         "exports",
@@ -40,7 +43,7 @@ def test_create_lays_out_the_folder(tmp_path: Path) -> None:
     }
     info = project.info
     assert (info.unit, info.doctor, info.years, info.description) == (
-        mf.UNIT, mf.PROJECT_DOCTOR, (mf.YEAR,), "Teste",
+        mf.UNIT, mf.PROJECT_DOCTOR, [mf.YEAR], "Teste",
     )  # fmt: skip
     assert info.title == f"{mf.UNIT} · {mf.YEAR}"
 
@@ -50,7 +53,9 @@ def test_create_refuses_an_existing_project_and_an_empty_unit(tmp_path: Path) ->
     with pytest.raises(ProjectError, match="Já existe"):
         new_project(tmp_path)
     with pytest.raises(ProjectError, match="unidade"):
-        Project.create(tmp_path / "outro", ProjectInfo(unit=" ", doctor="", years=(2024,)))
+        Project.create(
+            tmp_path / "outro", ProjectInfo(unit=" ", doctor="", periods=(Period.year(2024),))
+        )
 
 
 def test_open_by_file_or_folder(tmp_path: Path) -> None:

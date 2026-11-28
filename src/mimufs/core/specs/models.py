@@ -18,14 +18,19 @@ Role = Literal[
     "period",
 ]  # fmt: skip
 Level = Literal["patient", "patient_event", "doctor", "unit", "family"]
-Month = Annotated[int, Field(ge=1, le=12)]
+Anchor = Literal["start", "end"]
+#: Which months of the project period a slot kind needs: "all" months the periods touch, or
+#: anchors: "start" = the first period's start month, "end" = the last period's end month.
+MonthSpec = Literal["all"] | tuple[Anchor, ...]
 
 MIMUF_CODE_RE = re.compile(r"^P\d{2}(?:\.\d{2}){0,2}\.[LR]\d{2}$")
 SCLINICO_CODE_RE = re.compile(r"^SCLINICO\.[a-z_]+$")
 SLOT_ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 #: Placeholders allowed in instructions and ``filter_expect`` values.
-PLACEHOLDERS = ("{ano}", "{unidade}")
+#: {ano}: the calendar year(s); {inicio}/{fim}: the first and last month (YYYY-MM);
+#: {periodo}: the project period as text; {unidade}: the unit.
+PLACEHOLDERS = ("{ano}", "{inicio}", "{fim}", "{periodo}", "{unidade}")
 
 
 class _Model(BaseModel):
@@ -98,29 +103,33 @@ class _SlotsBase(_Model):
     note: str | None = None
 
 
-def _unique_months(months: tuple[int, ...]) -> tuple[int, ...]:
+def _check_month_spec(months: MonthSpec) -> MonthSpec:
+    if months == "all":
+        return months
+    if not months:
+        raise ValueError("months: 'all' or a non-empty list of 'start'/'end'")
     if len(set(months)) != len(months):
         raise ValueError(f"duplicate months: {months}")
-    return tuple(sorted(months))
+    return tuple(sorted(months, key=("start", "end").index))
 
 
 class MonthsSlots(_SlotsBase):
-    """One file per listed month (``YYYY-MM`` from the effective ``Mês``)."""
+    """One file per month (``YYYY-MM`` from the effective ``Mês``): anchors or all months."""
 
     kind: Literal["months"]
-    months: tuple[Month, ...] = Field(min_length=1)
+    months: MonthSpec
 
-    _check_months = field_validator("months")(_unique_months)
+    _check_months = field_validator("months")(_check_month_spec)
 
 
 class MonthCoverageSlots(_SlotsBase):
-    """Files by quarter or month (or one file listing months) that together cover the year."""
+    """Files by quarter or month (or one file listing months) that together cover the period."""
 
     kind: Literal["month_coverage"]
-    months: tuple[Month, ...] = Field(min_length=1)
+    months: MonthSpec
     display: Literal["months", "quarters"] = "months"
 
-    _check_months = field_validator("months")(_unique_months)
+    _check_months = field_validator("months")(_check_month_spec)
 
 
 class YearSlots(_SlotsBase):
@@ -134,13 +143,13 @@ class ValuesSlots(_SlotsBase):
 
     kind: Literal["values"]
     key: str = Field(pattern=r"^filter\..+")
-    months: tuple[Month, ...] = Field(min_length=1)
+    months: MonthSpec
     values: dict[str, str] = Field(min_length=1)
     labels: dict[str, str] = Field(
         default_factory=dict, description="PT-PT tile label per slot id (default: the id)"
     )
 
-    _check_months = field_validator("months")(_unique_months)
+    _check_months = field_validator("months")(_check_month_spec)
 
     @model_validator(mode="after")
     def _labels_for_known_slots(self) -> ValuesSlots:
@@ -178,9 +187,9 @@ class IcpcSetsSlots(_SlotsBase):
 
     kind: Literal["icpc_sets"]
     sets_file: str
-    months: tuple[Month, ...] = Field(min_length=1)
+    months: MonthSpec
 
-    _check_months = field_validator("months")(_unique_months)
+    _check_months = field_validator("months")(_check_month_spec)
 
 
 Slots = Annotated[
@@ -207,12 +216,25 @@ class _SpecBase(_Model):
     def nav_title(self) -> str:
         return self.short_title or self.title
 
-    def render_instructions(self, *, ano: int | str, unidade: str) -> list[str]:
-        """Instructions with ``{ano}`` and ``{unidade}`` filled in (other braces untouched)."""
-        return [
-            line.replace("{ano}", str(ano)).replace("{unidade}", unidade)
-            for line in self.instructions
-        ]
+    def render_instructions(
+        self,
+        *,
+        ano: int | str,
+        unidade: str,
+        inicio: str = "",
+        fim: str = "",
+        periodo: str = "",
+    ) -> list[str]:
+        """Instructions with the PLACEHOLDERS filled in (other braces untouched)."""
+        values = {"{ano}": str(ano), "{inicio}": inicio, "{fim}": fim, "{periodo}": periodo,
+                  "{unidade}": unidade}  # fmt: skip
+        out = []
+        for line in self.instructions:
+            for key, value in values.items():
+                if value:
+                    line = line.replace(key, value)
+            out.append(line)
+        return out
 
 
 class MimufReportSpec(_SpecBase):

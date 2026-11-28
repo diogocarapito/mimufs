@@ -5,10 +5,12 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import string
+from datetime import date
 from pathlib import Path
 
 import pytest
 
+from mimufs.core.period import Period
 from mimufs.core.readers.excel import ROW_CEILING, FileFormat, UnreadableFileError
 from mimufs.core.readers.mimuf_header import HeaderParseError, RawSheet, read_mimuf_file
 from mimufs.core.specs import mimuf_specs
@@ -22,7 +24,7 @@ from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
 SPECS = mimuf_specs()
-CTX = ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, years=(mf.YEAR,))
+CTX = ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),))
 
 
 def run_report(code: str, paths: list[Path], ctx: ProjectCtx = CTX) -> list[Issue]:
@@ -61,7 +63,7 @@ def test_valid_files_fill_their_slots(synthetic_fixtures: dict[str, mf.Fixture])
             continue
         spec = SPECS[f.code]
         placement = check_file(read_mimuf_file(f.path), spec, CTX, f.path.name).placement
-        keys = {s.key for s in expected_slots(spec, CTX.years)}
+        keys = {s.key for s in expected_slots(spec, CTX)}
         assert placement.slot_keys, f.name
         assert set(placement.slot_keys) <= keys, f.name
 
@@ -135,13 +137,13 @@ def test_project_doctor_in_the_family_doctor_list(
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P01.01.L01"
     ]
     assert run_report("P01.01.L01", paths) == []  # "MEDICO SINTETICO UM: M 00001" is listed
-    typo = ProjectCtx(unit=mf.UNIT, doctor="Medico Sintetico Un", years=(mf.YEAR,))
+    typo = ProjectCtx(unit=mf.UNIT, doctor="Medico Sintetico Un", periods=(Period.year(mf.YEAR),))
     issues = run_report("P01.01.L01", paths, typo)
     assert [(i.check_id, i.severity) for i in issues] == [("S05", Status.WARNING)]
     assert "(«Medico Sintetico Un») não aparece" in issues[0].message
     assert issues[0].fix_hint
     assert issues[0].fix_hint.startswith("Escolha o nome exato (por exemplo: MEDICO SINTETICO UM")
-    no_doctor = ProjectCtx(unit=mf.UNIT, doctor="", years=(mf.YEAR,))
+    no_doctor = ProjectCtx(unit=mf.UNIT, doctor="", periods=(Period.year(mf.YEAR),))
     assert run_report("P01.01.L01", paths, no_doctor) == []
     # Only doctor-list reports are checked (P04.01.L05 has doctor pages, not a list).
     other = [
@@ -168,37 +170,79 @@ def test_truncated_sheet(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
 
 
 def test_wrong_project_unit_flags_every_file(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
-    ctx = ProjectCtx(unit="USF Outra", doctor="", years=(mf.YEAR,))
+    ctx = ProjectCtx(unit="USF Outra", doctor="", periods=(Period.year(mf.YEAR),))
     raw = read_mimuf_file(synthetic_fixtures["valid/P02.01.R01/2024-12"].path)  # unit in a column
     issues = check_file(raw, SPECS["P02.01.R01"], ctx, "x").issues
     assert [(i.check_id, i.severity) for i in issues] == [("V03", Status.ERROR)]
     assert "coluna A" in (issues[0].location or "")
 
 
-def test_expected_slots_per_kind() -> None:
-    def labels(code: str, years: tuple[int, ...] = (2024,)) -> list[str]:
-        return [s.label for s in expected_slots(SPECS[code], years)]
+def ctx_for(*ranges: tuple[str, str]) -> ProjectCtx:
+    periods = tuple(Period(date.fromisoformat(a), date.fromisoformat(b)) for a, b in ranges)
+    return ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=periods)
 
-    assert labels("P01.01.L01") == ["Jan", "Dez"]
-    assert len(labels("P04.01.L05")) == 12
+
+def labels(code: str, ctx: ProjectCtx = CTX) -> list[str]:
+    return [s.label for s in expected_slots(SPECS[code], ctx)]
+
+
+def test_expected_slots_per_kind() -> None:
+    assert labels("P01.01.L01") == ["Jan", "Dez"]  # start and end of the project
+    assert labels("P01.01.L03") == ["Dez"]  # end-of-period snapshot
+    assert len(labels("P04.01.L05")) == 12  # every month
     assert labels("P06.01.01.L03") == ["T1", "T2", "T3", "T4"]
     assert labels("P10.01.L01") == ["Peso", "Altura", "PAs", "PAd", "DM desde"]
     assert labels("P07.01.01.L01") == ["2024"]
-    icpc = expected_slots(SPECS["P04.01.L01"], (2024,))
+    icpc = expected_slots(SPECS["P04.01.L01"], CTX)
     assert [s.label for s in icpc] == ["Lote 1", "Lote 2", "Lote 3"]
     assert icpc[2].detail == "S74 → Z29 · 232 códigos"
-    assert labels("P01.01.L01", (2023, 2024)) == ["Jan 2023", "Dez 2023", "Jan 2024", "Dez 2024"]
+
+
+def test_expected_slots_follow_the_project_period() -> None:
+    """A period to the day: snapshots at its first/last month, only the months it touches."""
+    mid_year = ctx_for(("2024-03-15", "2024-09-10"))
+    assert labels("P01.01.L01", mid_year) == ["Mar", "Set"]
+    assert labels("P01.01.L03", mid_year) == ["Set"]
+    assert labels("P04.01.L05", mid_year) == ["Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"]
+    assert labels("P06.01.01.L03", mid_year) == ["T1", "T2", "T3"]
+    assert expected_slots(SPECS["P06.01.01.L03"], mid_year)[0].months == ("2024-03",)
+    assert expected_slots(SPECS["P10.01.L01"], mid_year)[0].key == "2024-09/peso"
+    # An interruption: July–August are not needed.
+    leave = ctx_for(("2024-01-01", "2024-06-30"), ("2024-09-01", "2024-12-31"))
+    assert "Jul" not in labels("P04.01.L05", leave)
+    assert len(labels("P04.01.L05", leave)) == 10
+    assert labels("P01.01.L01", leave) == ["Jan", "Dez"]
+    # Across two calendar years.
+    two = ctx_for(("2023-07-01", "2024-06-30"))
+    assert labels("P01.01.L01", two) == ["Jul 2023", "Jun 2024"]
+    assert labels("P07.01.01.L01", two) == ["2023", "2024"]
+    assert labels("P06.01.01.L03", two) == ["T3 2023", "T4 2023", "T1 2024", "T2 2024"]
+
+
+def test_months_outside_or_inside_an_interruption(
+    synthetic_fixtures: dict[str, mf.Fixture],
+) -> None:
+    """V04: outside the whole project → 🔴; inside an interruption → 🟠 (not needed)."""
+    leave = ctx_for(("2024-01-01", "2024-06-30"), ("2024-09-01", "2024-12-31"))
+    july = read_mimuf_file(synthetic_fixtures["valid/P04.01.L05/2024-07"].path)
+    issues = check_file(july, SPECS["P04.01.L05"], leave, "julho.xls").issues
+    assert [(i.check_id, i.severity) for i in issues] == [("V04", Status.WARNING)]
+    assert "interrupção" in issues[0].message
+    short = ctx_for(("2024-01-01", "2024-06-30"))
+    issues = check_file(july, SPECS["P04.01.L05"], short, "julho.xls").issues
+    assert [(i.check_id, i.severity) for i in issues] == [("V04", Status.ERROR)]
+    assert "fora do período do projeto (01/01/2024–30/06/2024)" in issues[0].message
 
 
 def test_project_ctx_name_matching() -> None:
-    ctx = ProjectCtx(unit="USF São João", doctor="ANA SOUSA: M 01234", years=(2024,))
+    ctx = ProjectCtx(unit="USF São João", doctor="ANA SOUSA: M 01234", periods=(Period.year(2024),))
     assert ctx.same_unit("usf sao  joão")
     assert not ctx.same_unit("USF São Jorge")
     assert ctx.is_project_doctor("Ana Sousa")
     assert ctx.is_project_doctor("ANA SOUSA: M 01234")
     assert not ctx.is_project_doctor("RUI SOUSA: M 01234")
-    with pytest.raises(ValueError, match="1 or 2"):
-        ProjectCtx(unit="x", doctor="", years=(2022, 2023, 2024))
+    with pytest.raises(ValueError, match="no máximo 2 anos"):
+        ProjectCtx(unit="x", doctor="", periods=(Period(date(2022, 1, 1), date(2024, 12, 31)),))
 
 
 def test_every_message_template_renders() -> None:

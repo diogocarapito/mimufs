@@ -8,6 +8,7 @@ import polars as pl
 import pytest
 
 from mimufs.core.dictionaries import Dictionaries, DictionaryError, normalise
+from mimufs.core.period import Period
 from mimufs.core.project import Project, ProjectInfo
 from mimufs.core.validation.info import build_card, number
 from tests.fixtures import make_fixtures as mf
@@ -96,7 +97,8 @@ def test_icpc_names() -> None:
 @pytest.fixture
 def project(tmp_path: Path) -> Project:
     return Project.create(
-        tmp_path / "p", ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, years=(mf.YEAR,))
+        tmp_path / "p",
+        ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),)),
     )
 
 

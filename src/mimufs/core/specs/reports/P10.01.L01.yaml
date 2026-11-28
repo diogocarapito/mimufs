@@ -11,14 +11,14 @@ required: true
 purpose: Último registo de peso, altura, PA sistólica, PA diastólica e “DM desde”. Uma extração por tipo de dado.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
 - 'Em Tipo Dado escolha um só tipo (ex.: Altura(Cm)) e exporte.'
 - Repita para os 5 tipos.
 slots:
   kind: values
   key: filter.Tipo Dado
   months:
-  - 12
+  - end
   values:
     peso: (?i)^peso
     altura: (?i)^altura

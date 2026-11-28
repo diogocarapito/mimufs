@@ -55,12 +55,16 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Exporte de novo, escolhendo {what} no MIM@UF.",
     ),
     "V04.outside_year": (
-        "O período {period} está fora do ano do projeto ({years}).",
+        "O período {period} está fora do período do projeto ({project}).",
         "Volte a exportar com {what} = {suggestion}.",
     ),
     "V04.unexpected_month": (
         "O mês {period} não é um dos meses pedidos para este relatório ({expected}).",
         "Volte a exportar com Mês = {suggestion}.",
+    ),
+    "V04.gap_month": (
+        "O mês {period} fica numa interrupção, fora dos períodos do projeto ({project}).",
+        "Remova o ficheiro, ou corrija os períodos em «01 Projeto».",
     ),
     "V04.unknown_value": (
         "{key} «{value}» não corresponde a nenhuma das extrações pedidas ({expected}).",

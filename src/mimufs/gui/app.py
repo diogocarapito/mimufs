@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from importlib.resources import as_file, files
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QLocale, Qt
 from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtWidgets import QApplication
 
@@ -52,6 +52,7 @@ def create_application(argv: Sequence[str]) -> QApplication:
     QGuiApplication.setHighDpiScaleFactorRoundingPolicy(
         Qt.HighDpiScaleFactorRoundingPolicy.PassThrough
     )
+    QLocale.setDefault(QLocale(QLocale.Language.Portuguese, QLocale.Country.Portugal))
     app = QApplication(list(argv))
     app.setApplicationName(S.APP_NAME)
     app.setApplicationDisplayName(S.APP_NAME)

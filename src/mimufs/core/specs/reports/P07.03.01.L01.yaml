@@ -11,14 +11,14 @@ required: true
 purpose: Último resultado de cada análise no período, por utente.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
 - 'Em Exame MCDT escolha uma análise (ex.: 651029:Colesterol total) e exporte.'
 - Repita para as 7 análises.
 slots:
   kind: values
   key: filter.Exame MCDT
   months:
-  - 12
+  - end
   values:
     colesterol_total: (?i)colesterol\s*total
     hdl: (?i)\bhdl\b

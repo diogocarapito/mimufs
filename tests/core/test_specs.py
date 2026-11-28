@@ -74,8 +74,11 @@ def test_values_slots_match_known_names() -> None:
 
 def test_render_instructions_fills_placeholders() -> None:
     spec = mimuf_specs()["P01.01.L01"]
-    lines = spec.render_instructions(ano=2024, unidade="USF Exemplo")
-    assert any("Mês = 2024-01" in line and "USF Exemplo" in line for line in lines)
+    lines = spec.render_instructions(
+        ano=2024, unidade="USF Exemplo", inicio="2024-03", fim="2024-09", periodo="x"
+    )
+    assert any("Mês = 2024-03" in line and "USF Exemplo" in line for line in lines)
+    assert any("Mês = 2024-09" in line for line in lines)
     assert not any("{ano}" in line or "{unidade}" in line for line in lines)
 
 
@@ -89,7 +92,7 @@ def _minimal_spec(**overrides: object) -> dict[str, object]:
         "required": True,
         "purpose": "Teste.",
         "instructions": ["Passo 1."],
-        "slots": {"kind": "months", "months": [12]},
+        "slots": {"kind": "months", "months": ["end"]},
         "header": {
             "rows": 1,
             "columns": [{"at": 0, "header": "Utente", "name": "Utente", "type": "str"}],
@@ -109,15 +112,15 @@ def test_unknown_key_is_rejected() -> None:
     ("overrides", "message"),
     [
         ({"code": "X01"}, "not a MIM@UF report code"),
-        ({"slots": {"kind": "months", "months": [13]}}, "less than or equal to 12"),
-        ({"slots": {"kind": "months", "months": [1, 1]}}, "duplicate months"),
+        ({"slots": {"kind": "months", "months": ["middle"]}}, "start"),
+        ({"slots": {"kind": "months", "months": ["end", "end"]}}, "duplicate months"),
         ({"slots": {"kind": "weeks"}}, "kind"),
         (
             {
                 "slots": {
                     "kind": "values",
                     "key": "filter.X",
-                    "months": [12],
+                    "months": ["end"],
                     "values": {"a": "(unclosed"},
                 }
             },

@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mimufs.core.period import Period
 from mimufs.core.project import ImportOutcome, Project, ProjectError, ReportState
 from mimufs.core.validation.info import build_card
 from mimufs.core.validation.result import Status
@@ -341,7 +342,7 @@ class ProjectView(QWidget):
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])
         elif key[0] == "report":
             state = self.states[key[1]]
-            self.report_page.show_report(state, info.unit, info.years)
+            self.report_page.show_report(state, info)
             self._show_page(self.report_page)
             self.pill.set_status(state.status)
             card = build_card(self.project, state)
@@ -468,9 +469,15 @@ class ProjectView(QWidget):
         self.project.update_info(doctor=name)
         self.refresh()
 
-    def _save_info(self, unit: str, doctor: str, description: str) -> None:
+    def _save_info(
+        self, unit: str, doctor: str, description: str, periods: Sequence[Period] | None
+    ) -> None:
+        if periods is None:  # the periods editor already shows what is wrong
+            return
         try:
-            self.project.update_info(unit=unit, doctor=doctor, description=description)
+            self.project.update_info(
+                unit=unit, doctor=doctor, description=description, periods=periods
+            )
         except ProjectError as exc:
             QMessageBox.warning(self, S.PROJECT_PAGE_TITLE, str(exc))
             return

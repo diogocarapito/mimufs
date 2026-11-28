@@ -64,12 +64,13 @@ for name, fx in sorted(fixtures.items()):
 summary["expected_pdf_rows"] = fixtures["sclinico/pdf"].n_rows
 
 # M1: project → import → validation
+from mimufs.core.period import Period
 from mimufs.core.project import Project, ProjectInfo
 from mimufs.core.validation.result import Status
 from tests.fixtures import broken
 
 info = ProjectInfo(unit=make_fixtures.UNIT, doctor=make_fixtures.PROJECT_DOCTOR,
-                   years=(make_fixtures.YEAR,))
+                   periods=(Period.year(make_fixtures.YEAR),))
 project = Project.create(out / "projeto", info)
 valid = [f.path for f in fixtures.values() if f.kind == "valid"]
 outcomes = project.import_paths(valid)

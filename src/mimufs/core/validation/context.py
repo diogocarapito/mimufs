@@ -6,6 +6,9 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
+from mimufs.core import period
+from mimufs.core.period import Period
+
 
 def norm_text(value: str) -> str:
     """Compare names the way a person would: case, accents and spacing don't matter."""
@@ -18,11 +21,34 @@ def norm_text(value: str) -> str:
 class ProjectCtx:
     unit: str  # exactly as in MIM@UF ("Unidade Funcional")
     doctor: str  # as in MIM@UF ("NOME: M 00000"); may be empty
-    years: tuple[int, ...]  # 1 or 2 project years
+    periods: tuple[Period, ...]  # sorted, non-overlapping date ranges (core.period)
 
     def __post_init__(self) -> None:
-        if not self.years or len(self.years) > 2:
-            raise ValueError("a project has 1 or 2 years")
+        object.__setattr__(self, "periods", period.normalise(self.periods))
+
+    @property
+    def years(self) -> list[int]:
+        """Calendar years the periods touch (1 or 2)."""
+        return period.years(self.periods)
+
+    @property
+    def months(self) -> list[str]:
+        """Every month (YYYY-MM) the periods touch: what "all months" reports must cover."""
+        return period.months(self.periods)
+
+    @property
+    def span(self) -> list[str]:
+        """Every month from the first start to the last end, interruptions included."""
+        return period.span_months(self.periods)
+
+    def anchor(self, which: str) -> str:
+        """``start`` → the first period's start month; ``end`` → the last period's end month."""
+        day = self.periods[0].start if which == "start" else self.periods[-1].end
+        return period.month_key(day)
+
+    @property
+    def period_text(self) -> str:
+        return period.text(self.periods)
 
     def same_unit(self, found: str) -> bool:
         return norm_text(found) == norm_text(self.unit)

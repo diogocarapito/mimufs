@@ -11,23 +11,11 @@ required: true
 purpose: Prescrições por utente, com médico prescritor e grupo farmacoterapêutico N3. Classificadas também pelo dicionário de medicamentos.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Período = um trimestre (Trimestre = {ano}-Tn) ou um mês; Unidade Funcional = {unidade}; restantes páginas = Total.
+- Período = um trimestre (Trimestre = AAAA-Tn) ou um mês, até cobrir {periodo}; Unidade Funcional = {unidade}; restantes páginas = Total.
 - Exporte para Excel e repita até cobrir os 12 meses.
 slots:
   kind: month_coverage
-  months:
-  - 1
-  - 2
-  - 3
-  - 4
-  - 5
-  - 6
-  - 7
-  - 8
-  - 9
-  - 10
-  - 11
-  - 12
+  months: all
   display: quarters
   note: Aceita ficheiros por trimestre (Trimestre = YYYY-Tn) ou por mês (Mês = YYYY-MM). O ano tem de ficar coberto sem sobreposições.
 pages_expect:

@@ -334,35 +334,41 @@ class SlotFill:
     icpc_codes: tuple[str, ...] = ()  # icpc_sets slots
 
 
+def calendar_months(months: object) -> tuple[int, ...]:
+    """A spec's month selection for a whole-calendar-year project (the fixtures' default):
+    ``start`` → January, ``end`` → December, ``all`` → every month."""
+    if months == "all":
+        return tuple(range(1, 13))
+    assert isinstance(months, tuple)
+    return tuple(1 if m == "start" else 12 for m in months)
+
+
 def slot_fills(spec: MimufReportSpec, year: int = YEAR) -> list[SlotFill]:
-    """One fill per slot the report needs (TECH_SPECS §6.2)."""
+    """One fill per slot the report needs for a whole-year project (TECH_SPECS §6.2)."""
     slots = spec.slots
     if isinstance(slots, MonthsSlots):
-        return [SlotFill(f"{year}-{m:02d}", (m,), month=m) for m in slots.months]
+        return [SlotFill(f"{year}-{m:02d}", (m,), month=m) for m in calendar_months(slots.months)]
     if isinstance(slots, MonthCoverageSlots):
         if slots.display == "quarters":
             return [
                 SlotFill(f"{year}-T{q}", tuple(range(3 * q - 2, 3 * q + 1)), quarter=q)
                 for q in range(1, 5)
             ]
-        months = slots.months
+        months = calendar_months(slots.months)
         return [SlotFill(f"{year}-{months[0]:02d}..{months[-1]:02d}", months, month_list=True)]
     if isinstance(slots, YearSlots):
         return [SlotFill(str(year), tuple(range(1, 13)))]
     if isinstance(slots, ValuesSlots):
         values = SLOT_VALUES[spec.code]
+        (month,) = calendar_months(slots.months)
         return [
-            SlotFill(
-                slot_id, (slots.months[0],), month=slots.months[0], filter_value=values[slot_id]
-            )
+            SlotFill(slot_id, (month,), month=month, filter_value=values[slot_id])
             for slot_id in slots.values
         ]
     if isinstance(slots, IcpcSetsSlots):
         batches = load_icpc_batches(slots.sets_file).batches
-        return [
-            SlotFill(f"set{b.n}", (slots.months[0],), month=slots.months[0], icpc_codes=b.codes)
-            for b in batches
-        ]
+        (month,) = calendar_months(slots.months)
+        return [SlotFill(f"set{b.n}", (month,), month=month, icpc_codes=b.codes) for b in batches]
     raise TypeError(f"unknown slot kind for {spec.code}")
 
 

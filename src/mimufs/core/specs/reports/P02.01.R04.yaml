@@ -11,12 +11,12 @@ required: false
 purpose: Utentes cumpridores e não cumpridores por indicador e médico.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {ano}-12; Ano Contratual = {ano}; Alvo Indicador = Utente; Grupo de Indicadores = Todos os Indicadores.
+- Mês = {fim}; Ano Contratual = {ano}; Alvo Indicador = Utente; Grupo de Indicadores = Todos os Indicadores.
 - Exporte para Excel.
 slots:
   kind: months
   months:
-  - 12
+  - end
 filter_expect:
   Ano Contratual: '{ano}'
   Alvo Indicador: Utente
