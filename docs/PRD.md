@@ -114,7 +114,7 @@ A step's status is the worst status among its items, ignoring skipped optional i
 | **Unidade** | yes | Exactly as it appears in MIM@UF (filter "Unidade Funcional"), e.g. `USF Exemplo`. Used by check V03 |
 | **Médico** | yes | Doctor name as it appears in MIM@UF. Pre-filled from Settings (set on first launch); editable per project |
 | **Descrição** | no | Free text, e.g. "Relatório anual da USF" |
-| Ano | yes (pre-filled) | Previous year by default; options include a 2-year range (max 2) |
+| Período | yes (pre-filled) | Start and end date, to the day (the previous calendar year by default). **"+ Acrescentar período (interrupção)"** splits it around a gap, e.g. a doctor's leave; periods can't overlap and may touch at most 2 calendar years. Editable later in phase 01, which re-validates every report (decided 2026-11-28; replaces the year selector) |
 | Pasta do projeto | yes (pre-filled) | Default `~/Documentos/mimufs/<Unidade>_<Ano>`; "Escolher…" opens a folder picker |
 
 - Inline validation: empty Unidade or Médico shows a message under the field and blocks creation.
@@ -139,7 +139,7 @@ Users can also drop *all* their files at once on a global drop zone; the app sor
 
 #### 6.3.1 Report catalogue (MVP)
 
-Defaults below assume the project year is Y (e.g. 2024). Every MIM@UF row has a spec in `src/mimufs/core/specs/reports/<code>.yaml`, generated from the real headers in `docs/reference/MIMUF_Header_examples.xlsx` and checked against them column by column.
+Defaults below assume the project period is the calendar year Y (e.g. 2024). With any other period (§6.2): "Jan Y" means the **first** month of the period and "Dec Y" the **last**; "12 months" means every month the periods touch (months entirely inside an interruption aren't needed); "year Y" means each calendar year touched. MIM@UF exports whole months, so events are filtered to the exact days at aggregation (M2). Every MIM@UF row has a spec in `src/mimufs/core/specs/reports/<code>.yaml`, generated from the real headers in `docs/reference/MIMUF_Header_examples.xlsx` and checked against them column by column.
 
 | # | Data | Source / code | Extractions ("slots") | Level | Required | Notes |
 |---|---|---|---|---|---|---|
@@ -360,7 +360,7 @@ No analytics, cookies or third-party scripts/fonts on the website either.
 - **Paste format**: codes only, separated by `, ` (from the working lists Diogo supplied: 688 unique codes in 3 sets, shipped as `reference/icpc_mimuf_batches.json`).
 - **ICPC target list**: **all** ICPC-2 codes, even ones no patient has.
 - **Footers**: some exports have them: a `Total` row with totals in the last columns. They are detected and removed (check V12).
-- **Two-year projects**: *long* layout, one row per patient per year.
+- **Two-year projects**: *long* layout, one row per patient per year. (With date periods, 2026-11-28: the long layout still splits by calendar year; how partial years and interruptions show in the dataset is decided in M2.)
 - **BI-CSP**: excluded from the MVP.
 - **Doctor**: set once at first launch and in Settings, pre-filled in each project; Table B uses it.
 - **macOS Intel**: yes, build it.

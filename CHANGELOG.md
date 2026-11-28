@@ -18,6 +18,7 @@ M1 — Extração e importação.
 ### Adicionado
 
 - Página inicial com projetos recentes, «Novo projeto» e «Abrir projeto…».
+- O período do projeto define-se por datas (início e fim, ao dia), com períodos extra para interrupções como uma licença; as extrações pedidas seguem o período.
 - Cada projeto é uma pasta no seu computador, com cópia exata de cada ficheiro importado.
 - Passo «Extração & Importação»: um sub-passo por relatório, com as extrações necessárias, as instruções e uma zona para largar ficheiros ou pastas.
 - O mimufs reconhece o relatório e a extração (mês, trimestre, lote ICPC, análise, tipo de dado) pelo cabeçalho de cada ficheiro, sem depender do nome.

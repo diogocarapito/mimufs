@@ -318,7 +318,7 @@ instructions: ["…", "…"]            # PT-PT; {ano} and {unidade} are filled 
 slots:                              # see 6.2
   kind: values
   key: filter.Tipo Dado
-  months: [12]
+  months: [end]                     # all | [start, end] | [end]: months of the project period
   values: { peso: "(?i)^peso", altura: "(?i)^altura", … }   # slot id → regex on the filter value
 pages_expect: { Flag Médico Família: C/ Med Fam }            # V06 (🟠 by default)
 filter_expect: {}                                            # e.g. { Area MCDT: ANÁLISES CLÍNICAS }
@@ -345,9 +345,11 @@ Output mapping to the patient dataset (`to_patients`) is added per spec in M2, f
 
 ### 6.2 Slot kinds
 
+**Project period (2026-11-28).** A project has one or more date ranges (`core/period.py`), not a year: e.g. `01/01/2024–30/06/2024` + `01/09/2024–31/12/2024` for an interruption. Slot months are written relative to it: `start` = the month of the first range's start, `end` = the month of the last range's end, `all` = every month the ranges touch (months entirely inside an interruption are not required). Year slots = each calendar year touched; values/ICPC keys carry their month (`2024-12/hba1c`, `2024-12/set2`). V04: a month in the required set fills its slot; outside the whole project span → 🔴; inside the span but not required → 🟠 (`unexpected_month` for anchored kinds, `gap_month` inside an interruption). Instructions use `{inicio}`, `{fim}`, `{periodo}`, `{ano}`, `{unidade}`. Stored as JSON in `meta.periods` (projects that stored `years` open as whole calendar years).
+
 | kind | Reports | Slot key | S01 completeness |
 |---|---|---|---|
-| `months` | P01.01.L01 ([1, 12]); P04.01.L05 (1–12); single-month reports ([12]) | `YYYY-MM` from the effective `Mês` | every listed month |
+| `months` | P01.01.L01 (`[start, end]`); P04.01.L05 (`all`); snapshot reports (`[end]`) | `YYYY-MM` from the effective `Mês` | every required month |
 | `month_coverage` | P06.01.01.L03 (files by `Trimestre` or `Mês`); P05.01.L02 (one file whose filter lists months) | the set of months each file covers (`YYYY-Tn` → 3 months) | the 12 months covered, no overlap (🟠 on gaps or overlaps); shown as T1–T4 for P06 |
 | `year` | P05.R01, P06.01.R02, P07.01.01.L01, SClínico | `Ano` | 1 file for the year |
 | `values` | P07.03.01.L01 by `Exame MCDT`; P10.01.L01 by `Tipo Dado` | the slot id whose regex matches the filter value | every listed value. An unmatched value → 🟠 "Exame/tipo não reconhecido" with a picker to assign it to a slot (remembered in the user's settings) |
