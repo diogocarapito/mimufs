@@ -13,7 +13,9 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ## [Não publicado]
 
-M1 — Extração e importação.
+## [0.0.3] - 2026-12-02
+
+Segunda versão de teste (M1 — Extração e importação). Já cria projetos, importa e verifica os relatórios do MIM@UF; ainda não junta nem exporta os dados.
 
 ### Adicionado
 
@@ -28,6 +30,10 @@ M1 — Extração e importação.
 - «Rever e continuar»: o estado de todos os relatórios e a importação de todos os ficheiros de uma vez.
 - Ficha de metadados por relatório, com «copiar resumo».
 - Definições (médico, tema, verificação de novas versões) e gestão dos dicionários (medicamentos editável).
+
+### Alterado
+
+- Novo logótipo e ícone da aplicação, também no site.
 
 ## [0.0.2] - 2026-11-24
 
