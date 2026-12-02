@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
-  <!-- mimufs app icon: the original bar-chart logo, redrawn as vectors (white panel). -->
-  <rect width="256" height="256" fill="#007E06"/>
-  <rect x="49" y="49" width="158" height="158" fill="#FFFFFF"/>
-  <rect x="57" y="159" width="42" height="48" fill="#007E06"/>
-  <rect x="107" y="95" width="42" height="112" fill="#007E06"/>
-  <rect x="157" y="123" width="42" height="84" fill="#007E06"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 0 280 280" role="img" aria-label="mimufs">
+  <title>mimufs</title>
+  <rect x="0" y="0" width="280" height="280" rx="68.00" fill="#EE6A1F"/>
+  <rect x="49.00" y="144.00" width="32.00" height="70.00" rx="16.00" fill="#FFFFFF" fill-opacity="0.7"/>
+  <rect x="99.00" y="104.00" width="32.00" height="110.00" rx="16.00" fill="#FFFFFF" fill-opacity="0.8"/>
+  <rect x="149.00" y="124.00" width="32.00" height="90.00" rx="16.00" fill="#FFFFFF" fill-opacity="0.9"/>
+  <rect x="199.00" y="64.00" width="32.00" height="150.00" rx="16.00" fill="#FFFFFF"/>
 </svg>

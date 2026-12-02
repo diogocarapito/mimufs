@@ -99,9 +99,13 @@ def test_download_links_use_the_stable_artefact_names() -> None:
     }  # Linux (.deb, Flatpak) is deferred to a later release (TECH_SPECS §19)
 
 
-def test_domain_and_favicon() -> None:
+def test_domain_favicon_and_logo() -> None:
     assert (SITE / "CNAME").read_text(encoding="utf-8").strip() == "mimufs.com"
-    assert (SITE / "favicon.svg").read_bytes() == (ROOT / "packaging/icons/mimufs.svg").read_bytes()
+    for page in PAGES:  # the files themselves are checked against packaging/brand/
+        html = page.read_text(encoding="utf-8")
+        for ref in ('href="favicon.svg"', 'href="favicon.ico"', 'src="logo.svg"',
+                    'srcset="logo-dark.svg"'):  # fmt: skip
+            assert ref in html, (page.name, ref)
 
 
 def test_privacy_page_states_the_exact_update_request() -> None:

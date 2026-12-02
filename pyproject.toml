@@ -69,7 +69,7 @@ exclude = ["src/mimufs/_runtime"]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests", "scripts"]
-extend-exclude = ["build", "dist"]
+extend-exclude = ["build", "dist", "packaging/brand"]  # the designer's kit, kept as delivered
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "C4", "PIE", "PT"]

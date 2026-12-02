@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 import tomllib
 from pathlib import Path
 
@@ -116,6 +117,14 @@ def test_icons_exist_for_every_platform() -> None:
     for size in (16, 32, 64, 128, 256, 512):
         assert Path(f"{base}-{size}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert (ROOT / "src" / "mimufs" / "gui" / "icons" / "app.png").is_file()
+
+
+def test_icons_and_logos_match_the_brand_kit() -> None:
+    result = subprocess.run(
+        [sys.executable, "packaging/icons/make_icons.py", "--check"],
+        cwd=ROOT, capture_output=True, text=True, timeout=60,
+    )  # fmt: skip
+    assert result.returncode == 0, result.stdout
 
 
 def test_version_has_one_source() -> None:

@@ -24,11 +24,8 @@ code { font-family: var(--mono); font-size: 0.9em; background: var(--line); padd
   display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
   padding: 12px max(16px, calc((100% - 980px) / 2)); border-bottom: 1px solid var(--border);
 }
-.brand {
-  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
-  font: 700 16px var(--mono); color: var(--accent-text);
-}
-.brand img { border-radius: 3px; }
+.brand { display: inline-flex; align-items: center; text-decoration: none; }
+.brand img { display: block; height: 28px; width: auto; }
 .top nav { display: flex; gap: 18px; }
 .top nav a { color: var(--muted); text-decoration: none; font-size: 15px; }
 .top nav a:hover, .top nav a[aria-current="page"] { color: var(--strong); }

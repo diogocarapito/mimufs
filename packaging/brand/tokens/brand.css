@@ -1,0 +1,18 @@
+/* mimufs brand tokens */
+@font-face {
+  font-family: "Outfit";
+  src: url("../fonts/Outfit[wght].ttf") format("truetype");
+  font-weight: 100 900;
+  font-display: swap;
+}
+/* or, on the website: <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;700&display=swap" rel="stylesheet"> */
+:root {
+  --mimufs-orange: #EE6A1F;
+  --mimufs-orange-soft: #FFF4EC;
+  --mimufs-ink: #1F1A17;
+  --mimufs-muted: #6B625C;
+  --mimufs-line: #EDE6E1;
+  --mimufs-white: #FFFFFF;
+  --mimufs-radius: 24px; /* icon tile radius ≈ 24% of its size */
+  --mimufs-font: "Outfit", system-ui, sans-serif;
+}

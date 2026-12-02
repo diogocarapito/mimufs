@@ -42,7 +42,7 @@ uv run pytest                            # unit + GUI smoke + offline e2e (tabul
 uv run python tests/fixtures/make_fixtures.py   # regenerate synthetic fixtures
 uv run python -m mimufs --selftest       # check an installation (synthetic data only)
 uv run python scripts/build_site.py      # after editing CHANGELOG.md: site/changelog.html + version.json
-uv run python packaging/icons/make_icons.py     # after editing packaging/icons/mimufs.svg
+uv run python packaging/icons/make_icons.py     # after updating the brand kit in packaging/brand/
 uv run briefcase dev                     # run the app from source
 JAVA_HOME=<jdk-21> bash packaging/jre/build_jre.sh   # once per OS/arch, before building a bundle
 uv run briefcase create && uv run briefcase build && uv run briefcase run   # run the bundle

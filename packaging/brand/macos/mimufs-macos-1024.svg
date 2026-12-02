@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="mimufs">
+  <title>mimufs</title>
+  <defs><filter id="s" x="-10%" y="-10%" width="120%" height="125%"><feDropShadow dx="0" dy="10" stdDeviation="12" flood-color="#000" flood-opacity="0.28"/></filter></defs>
+  <g filter="url(#s)"><rect x="100" y="100" width="824" height="824" rx="185.00" fill="#EE6A1F"/>
+  <rect x="244.20" y="523.77" width="94.17" height="206.00" rx="47.09" fill="#FFFFFF" fill-opacity="0.7"/>
+  <rect x="391.34" y="406.06" width="94.17" height="323.71" rx="47.09" fill="#FFFFFF" fill-opacity="0.8"/>
+  <rect x="538.49" y="464.91" width="94.17" height="264.86" rx="47.09" fill="#FFFFFF" fill-opacity="0.9"/>
+  <rect x="685.63" y="288.34" width="94.17" height="441.43" rx="47.09" fill="#FFFFFF"/></g>
+</svg>

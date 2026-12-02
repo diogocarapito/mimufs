@@ -1,84 +1,61 @@
-"""Render the app icon (mimufs.svg) into every format Briefcase and the GUI need.
+"""Copy the brand kit's icons and logos to where Briefcase, the GUI and the site need them.
 
-Usage:  uv run python packaging/icons/make_icons.py
-Writes, next to this script:
-  mimufs.icns                   macOS (PNG-based ICNS, 16-1024 px)
-  mimufs.ico                    Windows (PNG-based ICO, 16-256 px)
-  mimufs-{16..512}.png          Linux system packages and Flatpak
-and src/mimufs/gui/icons/app.png (256 px window icon). Run again after changing the SVG.
+Usage:  uv run python packaging/icons/make_icons.py [--check]
+
+The source is the designer's kit in packaging/brand/ ("Rising bars"). Its files are used as they
+are: the macOS icon has Big Sur padding and a shadow, and the 16-32 px sizes use a simplified
+3-bar mark, which a single SVG rendering would lose. Writes:
+  packaging/icons/mimufs.icns, mimufs.ico, mimufs-{16..512}.png   Briefcase (macOS, Windows, Linux)
+  src/mimufs/gui/icons/app.png                                    window icon (256 px)
+  site/favicon.svg, favicon.ico, apple-touch-icon.png, logo*.svg  mimufs.com
+Run again after updating packaging/brand/. --check only reports files that are out of date.
 """
 
 from __future__ import annotations
 
-import struct
+import shutil
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import QBuffer, QByteArray, QIODevice, Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPainter
-from PySide6.QtSvg import QSvgRenderer
+ROOT = Path(__file__).resolve().parents[2]
+BRAND = ROOT / "packaging" / "brand"
+LINUX_SIZES = (16, 32, 64, 128, 256, 512)  # what Briefcase expects for Linux bundles
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parents[1]
-SVG = HERE / "mimufs.svg"
-LINUX_SIZES = (16, 32, 64, 128, 256, 512)
-ICO_SIZES = (16, 24, 32, 48, 64, 128, 256)
-# ICNS PNG element types (Apple Icon Image format).
-ICNS_TYPES = {
-    b"icp4": 16, b"icp5": 32, b"ic11": 32, b"icp6": 64, b"ic12": 64, b"ic07": 128,
-    b"ic08": 256, b"ic13": 256, b"ic09": 512, b"ic14": 512, b"ic10": 1024,
-}  # fmt: skip
-
-
-def render_png(renderer: QSvgRenderer, size: int) -> bytes:
-    image = QImage(size, size, QImage.Format.Format_ARGB32)
-    image.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(image)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    renderer.render(painter)
-    painter.end()
-    data = QByteArray()
-    buffer = QBuffer(data)
-    buffer.open(QIODevice.OpenModeFlag.WriteOnly)
-    image.save(buffer, "PNG")
-    return bytes(data.data())
+# target (relative to ROOT) -> source (relative to BRAND)
+COPIES: dict[str, str] = {
+    "packaging/icons/mimufs.icns": "macos/mimufs.icns",
+    "packaging/icons/mimufs.ico": "windows/mimufs.ico",
+    **{f"packaging/icons/mimufs-{s}.png": f"png/icon/mimufs-{s}.png" for s in LINUX_SIZES},
+    "src/mimufs/gui/icons/app.png": "png/icon/mimufs-256.png",
+    "site/favicon.svg": "web/favicon.svg",
+    "site/favicon.ico": "web/favicon.ico",
+    "site/apple-touch-icon.png": "web/apple-touch-icon.png",
+    "site/logo.svg": "svg/mimufs-logo-horizontal.svg",
+    "site/logo-dark.svg": "svg/mimufs-logo-horizontal-white-text.svg",
+}
 
 
-def write_ico(path: Path, pngs: dict[int, bytes]) -> None:
-    header = struct.pack("<HHH", 0, 1, len(pngs))
-    offset = 6 + 16 * len(pngs)
-    entries, blobs = b"", b""
-    for size, png in sorted(pngs.items()):
-        dim = 0 if size >= 256 else size  # 0 means 256 in ICO
-        entries += struct.pack("<BBBBHHII", dim, dim, 0, 0, 1, 32, len(png), offset + len(blobs))
-        blobs += png
-    path.write_bytes(header + entries + blobs)
+def stale() -> list[str]:
+    """Targets that are missing or differ from their brand source."""
+    return [
+        target
+        for target, source in COPIES.items()
+        if not (ROOT / target).is_file()
+        or (ROOT / target).read_bytes() != (BRAND / source).read_bytes()
+    ]
 
 
-def write_icns(path: Path, pngs: dict[int, bytes]) -> None:
-    body = b"".join(
-        kind + struct.pack(">I", 8 + len(pngs[size])) + pngs[size]
-        for kind, size in ICNS_TYPES.items()
-    )
-    path.write_bytes(b"icns" + struct.pack(">I", 8 + len(body)) + body)
-
-
-def main() -> int:
-    app = QGuiApplication([sys.argv[0], "-platform", "offscreen"])
-    renderer = QSvgRenderer(str(SVG))
-    if not renderer.isValid():
-        raise SystemExit(f"invalid SVG: {SVG}")
-    sizes = sorted({*LINUX_SIZES, *ICO_SIZES, *ICNS_TYPES.values()})
-    pngs = {size: render_png(renderer, size) for size in sizes}
-    for size in LINUX_SIZES:
-        (HERE / f"mimufs-{size}.png").write_bytes(pngs[size])
-    write_ico(HERE / "mimufs.ico", {s: pngs[s] for s in ICO_SIZES})
-    write_icns(HERE / "mimufs.icns", pngs)
-    (ROOT / "src" / "mimufs" / "gui" / "icons" / "app.png").write_bytes(pngs[256])
-    del app
-    print(f"icons written to {HERE.relative_to(ROOT)}")
+def main(argv: list[str]) -> int:
+    if "--check" in argv:
+        out_of_date = stale()
+        for target in out_of_date:
+            print(f"out of date: {target} (run packaging/icons/make_icons.py)")
+        return 1 if out_of_date else 0
+    for target, source in COPIES.items():
+        shutil.copyfile(BRAND / source, ROOT / target)
+    print(f"{len(COPIES)} brand files copied from {BRAND.relative_to(ROOT)}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(main(sys.argv[1:]))
