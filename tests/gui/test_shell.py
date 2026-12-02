@@ -7,12 +7,14 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QUrl
+from PySide6.QtGui import QImage
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton
 from pytestqt.qtbot import QtBot
 
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.gui import strings_pt as S
+from mimufs.gui.app import app_icon, app_icon_name
 from mimufs.gui.main_window import MainWindow
 from mimufs.gui.theme.palette import TOKENS, build_qss, current_theme
 from mimufs.gui.update_dialog import UpdateDialog
@@ -207,3 +209,14 @@ def test_garbage_is_collected_in_the_gui_thread_only(window: MainWindow) -> None
     assert isinstance(guard, MainThreadGC)
     assert install_gc_guard() is guard  # one per application
     guard.check()  # runs without error in the GUI thread
+
+
+def test_macos_dock_icon_keeps_apples_icon_grid(qapp: QApplication) -> None:
+    """On macOS the window icon replaces the Dock icon: it must be padded like other apps."""
+    assert app_icon_name("darwin") == "app-macos.png"
+    assert app_icon_name("win32") == app_icon_name("linux") == "app.png"
+    assert not app_icon().isNull()
+    image = QImage(str(Path(__file__).parents[2] / "src/mimufs/gui/icons/app-macos.png"))
+    assert image.width() == image.height() == 1024
+    assert image.pixelColor(50, 512).alpha() == 0  # transparent margin around the 824 px tile
+    assert image.pixelColor(512, 512).alpha() == 255

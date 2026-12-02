@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from collections.abc import Sequence
 from importlib.resources import as_file, files
 from pathlib import Path
@@ -40,8 +41,15 @@ def load_bundled_fonts() -> int:
     return loaded
 
 
+def app_icon_name(platform: str = sys.platform) -> str:
+    """The window icon file. On macOS it is also the Dock icon (Qt replaces the bundle's), so it
+    must keep Apple's icon grid: an 824 px tile with a shadow on a 1024 px canvas. Elsewhere the
+    tile fills the image, as Windows and Linux expect."""
+    return "app-macos.png" if platform == "darwin" else "app.png"
+
+
 def app_icon() -> QIcon:
-    with as_file(files("mimufs.gui") / "icons" / "app.png") as path:
+    with as_file(files("mimufs.gui") / "icons" / app_icon_name()) as path:
         return QIcon(str(path)) if Path(path).is_file() else QIcon()
 
 

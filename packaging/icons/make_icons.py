@@ -6,7 +6,7 @@ The source is the designer's kit in packaging/brand/ ("Rising bars"). Its files 
 are: the macOS icon has Big Sur padding and a shadow, and the 16-32 px sizes use a simplified
 3-bar mark, which a single SVG rendering would lose. Writes:
   packaging/icons/mimufs.icns, mimufs.ico, mimufs-{16..512}.png   Briefcase (macOS, Windows, Linux)
-  src/mimufs/gui/icons/app.png                                    window icon (256 px)
+  src/mimufs/gui/icons/app.png, app-macos.png                     window icon (macOS: Dock, padded)
   site/favicon.svg, favicon.ico, apple-touch-icon.png, logo*.svg  mimufs.com
 Run again after updating packaging/brand/. --check only reports files that are out of date.
 """
@@ -27,6 +27,7 @@ COPIES: dict[str, str] = {
     "packaging/icons/mimufs.ico": "windows/mimufs.ico",
     **{f"packaging/icons/mimufs-{s}.png": f"png/icon/mimufs-{s}.png" for s in LINUX_SIZES},
     "src/mimufs/gui/icons/app.png": "png/icon/mimufs-256.png",
+    "src/mimufs/gui/icons/app-macos.png": "macos/mimufs-macos-1024.png",  # padded, for the Dock
     "site/favicon.svg": "web/favicon.svg",
     "site/favicon.ico": "web/favicon.ico",
     "site/apple-touch-icon.png": "web/apple-touch-icon.png",

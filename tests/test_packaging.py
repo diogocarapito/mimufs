@@ -117,6 +117,7 @@ def test_icons_exist_for_every_platform() -> None:
     for size in (16, 32, 64, 128, 256, 512):
         assert Path(f"{base}-{size}.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n"
     assert (ROOT / "src" / "mimufs" / "gui" / "icons" / "app.png").is_file()
+    assert (ROOT / "src" / "mimufs" / "gui" / "icons" / "app-macos.png").is_file()
 
 
 def test_icons_and_logos_match_the_brand_kit() -> None:
