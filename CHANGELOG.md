@@ -13,6 +13,14 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ## [Não publicado]
 
+### Alterado
+
+- Novo logótipo, com barras horizontais.
+
+### Corrigido
+
+- No macOS, o ícone na Dock passa a ter o mesmo tamanho que o das outras aplicações.
+
 ## [0.0.3] - 2026-12-02
 
 Segunda versão de teste (M1 — Extração e importação). Já cria projetos, importa e verifica os relatórios do MIM@UF; ainda não junta nem exporta os dados.

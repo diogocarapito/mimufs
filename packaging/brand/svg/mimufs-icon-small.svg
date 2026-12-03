@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="280" height="280" viewBox="0 0 280 280" role="img" aria-label="mimufs">
   <title>mimufs</title>
   <rect x="0" y="0" width="280" height="280" rx="68.00" fill="#EE6A1F"/>
-  <rect x="52.00" y="134.00" width="44.00" height="80.00" rx="22.00" fill="#FFFFFF" fill-opacity="0.75"/>
-  <rect x="118.00" y="94.00" width="44.00" height="120.00" rx="22.00" fill="#FFFFFF" fill-opacity="0.88"/>
-  <rect x="184.00" y="54.00" width="44.00" height="160.00" rx="22.00" fill="#FFFFFF"/>
+  <rect x="56.00" y="52.00" width="112.00" height="44.00" rx="22.00" fill="#FFFFFF" fill-opacity="0.75"/>
+  <rect x="56.00" y="118.00" width="168.00" height="44.00" rx="22.00" fill="#FFFFFF"/>
+  <rect x="56.00" y="184.00" width="84.00" height="44.00" rx="22.00" fill="#FFFFFF" fill-opacity="0.85"/>
 </svg>

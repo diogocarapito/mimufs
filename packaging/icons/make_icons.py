@@ -2,7 +2,7 @@
 
 Usage:  uv run python packaging/icons/make_icons.py [--check]
 
-The source is the designer's kit in packaging/brand/ ("Rising bars"). Its files are used as they
+The source is the designer's kit in packaging/brand/ ("Horizontal bars"). Its files are used as they
 are: the macOS icon has Big Sur padding and a shadow, and the 16-32 px sizes use a simplified
 3-bar mark, which a single SVG rendering would lose. Writes:
   packaging/icons/mimufs.icns, mimufs.ico, mimufs-{16..512}.png   Briefcase (macOS, Windows, Linux)
