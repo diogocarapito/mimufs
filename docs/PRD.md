@@ -102,6 +102,7 @@ A step's status is the worst status among its items, ignoring skipped optional i
 
 **Landing page ("Projetos")** — what the app shows on start when no project is open (mockup: `docs/ui/mimufs-ui-v2-home-*.png`):
 - **Recent projects**: name (unit · year), doctor and description, folder path, progress ("Passo 02 · 9/18 relatórios" or "Concluído"), last opened. Click opens the project where it was left.
+- An **X** on each recent project asks for confirmation ("Remover projeto"). By default the project only leaves the list and its files stay on disk; a checkbox also moves its files to the OS trash (Lixo / Reciclagem), where they can be recovered: the `.mimufs` file, plus `raw/`, `exports/` and `logs/` unless another project shares the folder. A project whose file is missing is greyed out but keeps its X.
 - Buttons **"+ Novo projeto"** (primary) and **"Abrir projeto…"** (pick a `.mimufs` file).
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
 - Privacy note: no data leaves the computer; the only connection is the update check.

@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -21,7 +22,7 @@ from PySide6.QtWidgets import (
 from mimufs import __version__
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.gui import strings_pt as S
-from mimufs.gui.iconset import pixmap
+from mimufs.gui.iconset import icon, pixmap
 from mimufs.gui.status import color
 from mimufs.gui.widgets import card, clear, label
 from mimufs.settings import RecentProject
@@ -56,13 +57,15 @@ def short_path(path: Path) -> str:
 
 class RecentCard(QFrame):
     clicked = Signal(str)
+    remove_requested = Signal(str)
 
     def __init__(self, entry: RecentProject, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.entry = entry
         self.setObjectName("RecentCard")
-        self.setCursor(Qt.CursorShape.PointingHandCursor)
-        exists = Path(entry.path).is_file()
+        exists = self.exists = Path(entry.path).is_file()
+        if exists:
+            self.setCursor(Qt.CursorShape.PointingHandCursor)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(16, 14, 16, 14)
         layout.setSpacing(14)
@@ -87,10 +90,24 @@ class RecentCard(QFrame):
                            Qt.AlignmentFlag.AlignRight)  # fmt: skip
         side.addStretch(1)
         layout.addLayout(side)
-        self.setEnabled(exists)
+        # A missing project greys out but keeps its X, so it can still leave the list.
+        for child in self.findChildren(QLabel):
+            child.setEnabled(exists)
+        self.remove_button = QToolButton()
+        self.remove_button.setObjectName("RemoveRecent")
+        self.remove_button.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.remove_button.setToolTip(S.RECENT_REMOVE_TOOLTIP)
+        self.remove_button.setAccessibleName(S.RECENT_REMOVE_TOOLTIP)
+        self.remove_button.clicked.connect(lambda: self.remove_requested.emit(self.entry.path))
+        layout.addWidget(self.remove_button, 0, Qt.AlignmentFlag.AlignTop)
+        self.refresh_theme()
+
+    def refresh_theme(self) -> None:
+        self.icon.setPixmap(pixmap("folder", color("accent_text"), 22))
+        self.remove_button.setIcon(icon("x", color("muted"), 16))
 
     def mouseReleaseEvent(self, event: QMouseEvent) -> None:
-        if event.button() == Qt.MouseButton.LeftButton:
+        if event.button() == Qt.MouseButton.LeftButton and self.exists:
             self.clicked.emit(self.entry.path)
 
 
@@ -98,6 +115,7 @@ class HomePage(QWidget):
     new_requested = Signal()
     open_requested = Signal()
     recent_requested = Signal(str)
+    remove_requested = Signal(str)
     dictionaries_requested = Signal()
 
     def __init__(self, dictionaries: Dictionaries, parent: QWidget | None = None) -> None:
@@ -183,6 +201,7 @@ class HomePage(QWidget):
         for entry in entries:
             widget = RecentCard(entry)
             widget.clicked.connect(self.recent_requested)
+            widget.remove_requested.connect(self.remove_requested)
             self.recent_cards.append(widget)
             self.recent_box.addWidget(widget)
 
@@ -208,4 +227,4 @@ class HomePage(QWidget):
     def refresh_theme(self) -> None:
         self.privacy_icon.setPixmap(pixmap("shield-check", color("ok"), 18))
         for widget in self.recent_cards:
-            widget.icon.setPixmap(pixmap("folder", color("accent_text"), 22))
+            widget.refresh_theme()

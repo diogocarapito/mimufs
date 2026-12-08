@@ -277,6 +277,10 @@ QTabBar::tab:selected {{ color: {strong}; border-bottom-color: {accent}; }}
 #RecentCard {{ background: {panel}; border: 1px solid {border}; border-radius: 6px; }}
 #RecentCard:hover {{ border-color: {muted}; }}
 #RecentTitle {{ font-size: 16px; font-weight: 700; color: {strong}; }}
+QToolButton#RemoveRecent {{
+    background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px;
+}}
+QToolButton#RemoveRecent:hover {{ background: {panel2}; border-color: {err}; }}
 """
 
 

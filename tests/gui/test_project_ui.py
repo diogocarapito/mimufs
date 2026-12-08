@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QLabel, QPushButton
+from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
 from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
@@ -25,6 +25,7 @@ from mimufs.gui.main_window import MainWindow
 from mimufs.gui.new_project import NewProjectDialog
 from mimufs.gui.panes import IssueCard
 from mimufs.gui.project_view import ProjectView
+from mimufs.gui.remove_project import RemoveProjectDialog
 from mimufs.gui.report_page import SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
@@ -257,6 +258,103 @@ def test_recent_projects(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> No
     card.clicked.emit(card.entry.path)
     assert window.pages.currentWidget() is window.view
     assert window.title_bar.project_name.text().endswith(".mimufs")
+
+
+def remove_dialog(window: MainWindow) -> RemoveProjectDialog:
+    (card,) = window.home.findChildren(RecentCard)
+    card.remove_button.click()
+    (dialog,) = [d for d in window.findChildren(RemoveProjectDialog) if d.isVisible()]
+    return dialog
+
+
+def test_remove_recent_keeps_files_by_default(qtbot: QtBot, window: MainWindow,
+                                              tmp_path: Path) -> None:  # fmt: skip
+    view = open_project(window, tmp_path / "p")
+    db_path = view.project.db_path
+    window.go_home()
+    dialog = remove_dialog(window)
+    assert not dialog.trash_box.isChecked()
+    assert dialog.remove_button.text() == S.RECENT_REMOVE
+    dialog.cancel_button.click()
+    assert len(window.home.findChildren(RecentCard)) == 1
+
+    dialog = remove_dialog(window)
+    dialog.remove_button.click()
+    assert window.store.load().recent_projects == []
+    assert not window.home.findChildren(RecentCard)
+    assert db_path.is_file()
+    assert (db_path.parent / "raw").is_dir()
+
+
+def test_remove_recent_moves_files_to_trash(qtbot: QtBot, window: MainWindow,
+                                            tmp_path: Path) -> None:  # fmt: skip
+    trash = tmp_path / "trash"
+    trash.mkdir()
+    window.trash = lambda p: bool(p.rename(trash / p.name))
+    view = open_project(window, tmp_path / "p")
+    folder = view.project.folder
+    window.go_home()  # the project stays open behind the home page
+    dialog = remove_dialog(window)
+    dialog.trash_box.setChecked(True)
+    assert dialog.remove_button.text() == S.REMOVE_PROJECT_CONFIRM_TRASH.format(trash=dialog.trash)
+    assert dialog.trash_note.isVisible()
+    assert not dialog.shared_note.isVisible()
+    dialog.remove_button.click()
+    assert window.project is None
+    assert window.view is None
+    assert window.pages.currentWidget() is window.home
+    assert {p.name for p in trash.iterdir()} == {view.project.db_path.name, "raw", "exports",
+                                                 "logs"}  # fmt: skip
+    assert not folder.exists()  # the empty folder is gone too
+    assert window.store.load().recent_projects == []
+
+
+def test_remove_recent_when_trash_fails(qtbot: QtBot, window: MainWindow, tmp_path: Path,
+                                        monkeypatch: pytest.MonkeyPatch) -> None:  # fmt: skip
+    warnings: list[str] = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _p, _t, body: warnings.append(body))
+    window.trash = lambda p: False
+    view = open_project(window, tmp_path / "p")
+    window.go_home()
+    dialog = remove_dialog(window)
+    dialog.trash_box.setChecked(True)
+    dialog.remove_button.click()
+    assert len(warnings) == 1
+    assert view.project.db_path.name in warnings[0]
+    assert len(window.store.load().recent_projects) == 1  # still listed: nothing was lost
+
+
+def test_remove_recent_spares_a_shared_folder(qtbot: QtBot, window: MainWindow,
+                                              tmp_path: Path) -> None:  # fmt: skip
+    folder = tmp_path / "p"
+    Project.create(folder, ProjectInfo(unit="USF Outra", doctor="", periods=INFO.periods)).close()
+    view = open_project(window, folder)
+    window.go_home()
+    dialog = remove_dialog(window)
+    assert {p.name for p in dialog.files} <= {
+        view.project.db_path.name,
+        f"{view.project.db_path.name}.wal",
+    }
+    assert dialog.keep_note.isVisible()
+    dialog.trash_box.setChecked(True)
+    assert not dialog.keep_note.isVisible()
+    assert dialog.shared_note.isVisible()
+    dialog.cancel_button.click()
+
+
+def test_remove_missing_recent_project(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> None:
+    view = open_project(window, tmp_path / "p")
+    window.close_project()
+    view.project.db_path.unlink()
+    window.refresh_home()
+    (card,) = window.home.findChildren(RecentCard)
+    assert not card.exists
+    assert card.remove_button.isEnabled()
+    dialog = remove_dialog(window)
+    assert dialog.files == []
+    assert not dialog.move_files
+    dialog.remove_button.click()
+    assert window.store.load().recent_projects == []
 
 
 def test_settings_dialog(qtbot: QtBot, tmp_path: Path) -> None:

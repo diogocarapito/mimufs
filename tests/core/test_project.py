@@ -8,7 +8,13 @@ from pathlib import Path
 import pytest
 
 from mimufs.core.period import Period
-from mimufs.core.project import Project, ProjectError, ProjectInfo, default_name
+from mimufs.core.project import (
+    Project,
+    ProjectError,
+    ProjectInfo,
+    default_name,
+    project_files,
+)
 from mimufs.core.readers.mimuf_header import read_mimuf_file
 from mimufs.core.validation.result import Status
 from tests.fixtures import make_fixtures as mf
@@ -68,6 +74,20 @@ def test_open_by_file_or_folder(tmp_path: Path) -> None:
     not_a_project.write_bytes(b"not a database")
     with pytest.raises(ProjectError, match="válido"):
         Project.open(not_a_project)
+
+
+def test_project_files_spare_a_shared_folder(tmp_path: Path) -> None:
+    project = new_project(tmp_path)
+    project.close()
+    folder = project.folder
+    assert set(project_files(project.db_path)) == {
+        project.db_path, folder / "raw", folder / "exports", folder / "logs",
+    }  # fmt: skip
+    other = Project.create(folder, ProjectInfo(unit="USF Outra", doctor="", periods=INFO.periods))
+    other.close()
+    # raw/ may hold the other project's copies: only the database goes
+    assert project_files(project.db_path) == [project.db_path]
+    assert project_files(other.db_path) == [other.db_path]
 
 
 # --------------------------------------------------------------------------- import

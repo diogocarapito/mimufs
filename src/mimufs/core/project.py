@@ -220,6 +220,21 @@ class ReportState:
         return self.status is Status.VALID
 
 
+def project_files(db_path: Path) -> list[Path]:
+    """What "remove the project and its files" moves to the trash (PRD §6.2), existing only.
+
+    Always the project database (and a DuckDB ``.wal`` left by a crash). The ``raw/``,
+    ``exports/`` and ``logs/`` folders go too, unless another project lives in the same
+    folder: they may hold that project's files, so they stay.
+    """
+    folder = db_path.parent
+    paths = [db_path, db_path.with_name(db_path.name + ".wal")]
+    others = [p for p in folder.glob(f"*{SUFFIX}") if p.name != db_path.name]
+    if not others:
+        paths += [folder / sub for sub in ("raw", "exports", "logs")]
+    return [p for p in paths if p.exists()]
+
+
 def default_name(unit: str, periods: Sequence[Period]) -> str:
     """``USF_Exemplo_2024`` (the calendar years the periods touch)."""
     base = re.sub(r"[^\w-]+", "_", f"{unit}_{period.name_part(periods)}", flags=re.UNICODE)

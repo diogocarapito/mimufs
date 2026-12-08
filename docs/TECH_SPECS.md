@@ -653,7 +653,7 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 | `PolarsTableModel` | `QAbstractTableModel` over a Polars frame; fetches rows lazily in chunks of 1,000; column groups collapsible |
 | `RuleReview` | Flag table with candidate values and actions; batch-accept per rule |
 | `MappingBoard` | Left: raw values (search, multi-select); right: target categories (drop targets); keyword rule builder |
-| `HomePage` | Landing page: recent projects (from settings), "+ Novo projeto", "Abrir projeto…", dictionaries card, privacy note. Shown when no project is open; the `mimufs` title returns to it |
+| `HomePage` | Landing page: recent projects (from settings; the X opens `RemoveProjectDialog`, which can move the files to the trash with `QFile.moveToTrash`, see `core.project.project_files`), "+ Novo projeto", "Abrir projeto…", dictionaries card, privacy note. Shown when no project is open; the `mimufs` title returns to it |
 | `NewProjectDialog` | Modal `QDialog`: Unidade* (`QLineEdit`), Médico* (pre-filled from settings), Descrição (`QPlainTextEdit`), Ano (`QComboBox`: previous year default, 2-year option), Pasta (`QLineEdit` + `QFileDialog`). Inline validation; on accept → `core.project.create()` in a worker → open the project at phase 02, first sub-step |
 | `DictionaryManager` | Tabs per dictionary; `PolarsTableModel` + search; medication tab editable (add/edit/delete, import/export CSV, "Repor original", "Não classificados") |
 

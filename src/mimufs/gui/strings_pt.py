@@ -72,6 +72,29 @@ RECENT_PROGRESS = "Passo 02 · {done}/{total} relatórios"
 RECENT_OPENED = "Aberto {when}"
 RECENT_MISSING = "Projeto não encontrado"
 RECENT_REMOVE = "Remover da lista"
+RECENT_REMOVE_TOOLTIP = "Remover projeto"
+
+# Remove-project confirmation ({trash}: TRASH_NAME or TRASH_NAME_WINDOWS)
+TRASH_NAME = "Lixo"
+TRASH_NAME_WINDOWS = "Reciclagem"
+REMOVE_PROJECT_TITLE = "Remover projeto"
+REMOVE_PROJECT_BODY = "Remover «{name}» da lista de projetos recentes?"
+REMOVE_PROJECT_KEEP_NOTE = (
+    "Os ficheiros ficam no disco e pode voltar a abri-lo com “Abrir projeto…”."
+)
+REMOVE_PROJECT_MISSING = "O ficheiro do projeto já não existe: o projeto só sai da lista."
+REMOVE_PROJECT_TRASH = "Mover também os ficheiros do projeto para o {trash}"
+REMOVE_PROJECT_TRASH_NOTE = (
+    "Vão para o {trash}: {files}. Pode recuperá-los de lá enquanto não o esvaziar."
+)
+REMOVE_PROJECT_SHARED_NOTE = (
+    "Há outro projeto nesta pasta, por isso as pastas raw/, exports/ e logs/ ficam."
+)
+REMOVE_PROJECT_CONFIRM_TRASH = "Mover para o {trash}"
+REMOVE_PROJECT_FAILED = "Não foi possível remover o projeto"
+REMOVE_PROJECT_FAILED_BODY = (
+    "Não foi possível mover para o {trash}: {files}. O projeto continua na lista."
+)
 DICTIONARIES = "DICIONÁRIOS"
 DICT_TITLES = {
     "medicamentos": "Medicamentos",

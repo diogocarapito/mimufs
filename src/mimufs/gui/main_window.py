@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from typing import cast
@@ -32,6 +34,7 @@ from mimufs.gui.home import HomePage
 from mimufs.gui.iconset import icon, pixmap
 from mimufs.gui.new_project import NewProjectDialog
 from mimufs.gui.project_view import ProjectView
+from mimufs.gui.remove_project import RemoveProjectDialog, describe, move_to_trash
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.theme.palette import TOKENS, ThemeName, apply_theme, current_theme, effective_theme
 from mimufs.gui.update_dialog import UpdateDialog
@@ -136,6 +139,7 @@ class MainWindow(QMainWindow):
         self.update_dialog: UpdateDialog | None = None
         self.project: Project | None = None
         self.view: ProjectView | None = None
+        self.trash: Callable[[Path], bool] = move_to_trash  # tests swap it: no real Trash
         self.setWindowTitle(S.APP_NAME)
         self.resize(1360, 860)
         self.setMinimumSize(1100, 700)
@@ -158,6 +162,7 @@ class MainWindow(QMainWindow):
         self.home.new_requested.connect(self.new_project)
         self.home.open_requested.connect(self.open_project_dialog)
         self.home.recent_requested.connect(lambda path: self.open_path(Path(path)))
+        self.home.remove_requested.connect(self.remove_recent)
         self.home.dictionaries_requested.connect(self.open_dictionaries)
         self.apply_theme(effective_theme(self.store.load().theme))
         self.refresh_home()
@@ -247,6 +252,44 @@ class MainWindow(QMainWindow):
         self.title_bar.project_name.setText(project.db_path.name)
         self._remember(self.view.progress)
         return self.view
+
+    def remove_recent(self, path: str) -> RemoveProjectDialog | None:
+        """The X on a recent card: confirm, then forget it (and maybe trash its files)."""
+        entry = next((r for r in self.store.load().recent_projects if r.path == path), None)
+        if entry is None:
+            return None
+        dialog = RemoveProjectDialog(entry, self)
+        dialog.accepted.connect(lambda: self._remove_project(dialog))
+        dialog.open()
+        return dialog
+
+    def _remove_project(self, dialog: RemoveProjectDialog) -> None:
+        if dialog.move_files:
+            if self.project is not None and self.project.db_path == dialog.db_path:
+                self.close_project()  # DuckDB holds the file open
+            failed = [p for p in dialog.files if p.exists() and not self.trash(p)]
+            if failed:
+                body = S.REMOVE_PROJECT_FAILED_BODY.format(
+                    trash=dialog.trash, files=describe(failed, dialog.db_path)
+                )
+                QMessageBox.warning(self, S.REMOVE_PROJECT_FAILED, body)
+                self.refresh_home()
+                return
+            with suppress(OSError):
+                dialog.db_path.parent.rmdir()  # only if nothing else is left in it
+        self.store.forget_project(dialog.entry.path)
+        self.refresh_home()
+
+    def close_project(self) -> None:
+        if self.view is not None:
+            self.pages.removeWidget(self.view)
+            self.view.deleteLater()
+            self.view = None
+        if self.project is not None:
+            self.workers.wait(10_000)
+            self.project.close()
+            self.project = None
+        self.go_home()
 
     def _remember(self, progress: str) -> None:
         if self.project is None:
