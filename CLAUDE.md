@@ -18,7 +18,7 @@ If the docs and this file disagree, the docs win. Ask Diogo when something is am
 
 ## Stack (decided, don't re-litigate)
 
-Python 3.12 · PySide6 (`pyside6-essentials`, Qt Widgets, Fusion style + QSS tokens) · Polars · DuckDB (one `.mimufs` file per project) + pyarrow · openpyxl (with Diogo's compat patch) · xlrd (legacy BIFF fallback only) · tabula-py + bundled jlinked JRE · PyYAML + pydantic v2 · XlsxWriter · platformdirs · truststore · **Briefcase** for packaging · GitHub Actions · GitHub Pages (`site/`, plain HTML) on mimufs.com.
+Python 3.12 · PySide6 (`pyside6-essentials`, Qt Widgets, Fusion style + QSS tokens) · Polars · DuckDB (one `.mimufs` file per project) + pyarrow · openpyxl (with Diogo's compat patch) · xlrd (legacy BIFF fallback only) · tabula-py + bundled jlinked JRE · pyzipper + py7zr (encrypted .zip/.7z imports) · PyYAML + pydantic v2 · XlsxWriter · platformdirs · truststore · **Briefcase** for packaging · GitHub Actions · GitHub Pages (`site/`, plain HTML) on mimufs.com.
 
 ## Non-negotiable rules
 

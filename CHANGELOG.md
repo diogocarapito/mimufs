@@ -16,9 +16,12 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 ### Adicionado
 
 - Botão X nos projetos recentes para os remover da lista, com confirmação e a opção de mover os ficheiros para o Lixo.
+- Importar arquivos .zip e .7z, também protegidos por palavra-passe: o mimufs pede a palavra-passe e não a guarda.
+- Zona «Importar tudo» no topo da barra lateral da Extração & Importação, para largar de uma vez ficheiros, pastas e arquivos.
 
 ### Alterado
 
+- Os passos do projeto (01 a 06) passam para uma barra horizontal no topo, com o estado de cada um (concluído, incompleto, com erros, bloqueado); a barra lateral mostra só os sub-passos do passo aberto.
 - Novo logótipo, com barras horizontais.
 
 ### Corrigido

@@ -137,6 +137,15 @@ CREATE_FAILED = "Não foi possível criar o projeto"
 
 # Project view: phases and navigation
 PROJECT_KICKER = "PROJETO"
+# The step bar: each phase shows icon + colour + one of these labels (CLAUDE.md rule 7)
+PHASE_STATE = {
+    "ok": "Concluído",
+    "warn": "Incompleto",
+    "err": "Com erros",
+    "pend": "Por fazer",
+    "locked": "Bloqueado",
+}
+PHASE_STEPS_TITLE = "Passos do projeto"
 PROJECT_DOCTOR = "Médico: {doctor}"
 PHASES = (
     ("01", "Projeto"),
@@ -182,12 +191,24 @@ ICPC_HELPER = "CÓDIGOS ICPC PARA COLAR NO MIM@UF"
 ICPC_BATCH = "Lote {n} · {first} → {last} · {count} códigos"
 COPY_CODES = "Copiar códigos"
 COPIED = "Copiado ✓"
-DROP_TITLE = "Largue ficheiros (.xls, .xlsx) ou uma pasta"
+DROP_TITLE = "Largue ficheiros (.xls, .xlsx), uma pasta ou um .zip/.7z"
 DROP_SUBTITLE = "Relatório e extração detetados pelo cabeçalho de cada ficheiro"
 DROP_BUSY = "A importar {name}…"
 IMPORT_BUTTON = "Importar…"
 IMPORT_DIALOG = "Importar ficheiros do MIM@UF"
-IMPORT_FILTER = "Exportações do MIM@UF (*.xls *.xlsx);;Todos os ficheiros (*)"
+IMPORT_FILTER = "Exportações do MIM@UF e arquivos (*.xls *.xlsx *.zip *.7z);;Todos os ficheiros (*)"
+SIDEBAR_DROP_TITLE = "Importar tudo"
+SIDEBAR_DROP_SUBTITLE = "Ficheiros, pastas, .zip ou .7z: cada ficheiro vai para o seu relatório."
+
+# Password for an encrypted .zip/.7z
+PASSWORD_TITLE = "Arquivo protegido"
+PASSWORD_BODY = "«{name}» está protegido por palavra-passe. Escreva-a para abrir o arquivo."
+PASSWORD_FIELD = "Palavra-passe"
+PASSWORD_SHOW = "Mostrar"
+PASSWORD_WRONG = "Palavra-passe errada. Tente de novo."
+PASSWORD_NOTE = "A palavra-passe só serve para abrir o arquivo agora: o mimufs não a guarda."
+PASSWORD_OPEN = "Abrir"
+PASSWORD_SKIP = "Ignorar este arquivo"
 FILES_HEADER = "FICHEIROS IMPORTADOS · {n}"
 FILE_LINE = "{slots} · {rows} linhas"
 REMOVE_FILE = "Remover"

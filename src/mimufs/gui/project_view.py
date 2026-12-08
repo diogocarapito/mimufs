@@ -1,10 +1,12 @@
-"""The project screen: phases and sub-steps on the left, the step in the middle, diagnostics on
-the right, the validation log and the footer below (TECH_SPECS §14.1, docs/ui/)."""
+"""The project screen (TECH_SPECS §14.1): the 6 phases in a step bar across the top, the current
+phase's sub-steps on the left (in Extração & Importação, under a drop zone for everything at
+once), the step in the middle, diagnostics on the right, the validation log and the footer below.
+"""
 
 from __future__ import annotations
 
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, cast
 
@@ -23,19 +25,24 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mimufs.core.archives import check_password, encrypted_archives
 from mimufs.core.period import Period
 from mimufs.core.project import ImportOutcome, Project, ProjectError, ReportState
 from mimufs.core.validation.info import build_card
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.panes import GatePage, LockedPage, ProjectPage, ValidationPane
+from mimufs.gui.password_dialog import ask_password
 from mimufs.gui.report_page import ReportPage
 from mimufs.gui.status import color, locked_icon, look, status_icon
-from mimufs.gui.widgets import FitScrollArea, LogPanel, StatusPill, label
+from mimufs.gui.stepper import StepBar
+from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, StatusPill, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 ROLE = Qt.ItemDataRole.UserRole
-Key = tuple[str, ...]  # ("project",) ("report", code) ("gate",) ("locked", "03", n) ("phase", "02")
+Key = tuple[str, ...]  # ("project",) ("report", code) ("gate",) ("locked", "03", n)
+#: (archive name, the previous try was wrong) -> the password, or None to skip the archive
+PasswordPrompt = Callable[[str, bool], "str | None"]
 
 
 def phase_status(states: Sequence[ReportState]) -> Status:
@@ -69,17 +76,28 @@ class ProjectView(QWidget):
         self.items: dict[Key, QTreeWidgetItem] = {}
         self.steps: dict[str, list[Key]] = {}  # phase number -> its sub-steps, in order
         self.headers: list[QTreeWidgetItem] = []  # group titles in phase 02
+        self.rows: dict[str, list[QTreeWidgetItem]] = {}  # phase -> its rows in the left bar
+        self.last_in_phase: dict[str, Key] = {}  # reopen a phase where it was left
         self.current: Key = ("project",)
+        self.phase = ""
+        self.ask_password: PasswordPrompt = lambda name, wrong: ask_password(name, wrong, self)
         self.last_outcomes: list[ImportOutcome] = []
         self.last_target = ""  # the report page the last import was dropped on ("" = gate)
         self.busy = False
         self.gate_passes = False
 
-        root = QHBoxLayout(self)
+        root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(0)
-        root.addWidget(self._build_sidebar())
-        root.addWidget(self._build_main(), 1)
+        self.stepbar = StepBar()
+        self.stepbar.phase_selected.connect(self.open_phase)
+        root.addWidget(self.stepbar)
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._build_sidebar())
+        body.addWidget(self._build_main(), 1)
+        root.addLayout(body, 1)
         self._build_nav()
         self.refresh()
         self.select(self._first_report_key())
@@ -105,12 +123,23 @@ class ProjectView(QWidget):
         for widget in (self.title, self.doctor, self.description):
             head.addWidget(widget)
         lay.addWidget(header)
+        self.phase_label = label("", name="SidebarPhase")
+        self.phase_label.setContentsMargins(16, 14, 16, 6)
+        lay.addWidget(self.phase_label)
+        self.drop = DropZone(S.SIDEBAR_DROP_TITLE, S.SIDEBAR_DROP_SUBTITLE, compact=True)
+        self.drop.paths_dropped.connect(lambda paths: self.import_paths(paths, ""))
+        drop_box = QWidget()
+        drop_lay = QVBoxLayout(drop_box)
+        drop_lay.setContentsMargins(12, 0, 12, 8)
+        drop_lay.addWidget(self.drop)
+        self.drop_box = drop_box
+        lay.addWidget(drop_box)
         self.nav = QTreeWidget()
         self.nav.setObjectName("PhaseNav")
         self.nav.setColumnCount(2)
         self.nav.setHeaderHidden(True)
-        self.nav.setIndentation(14)
-        self.nav.setRootIsDecorated(True)
+        self.nav.setIndentation(0)
+        self.nav.setRootIsDecorated(False)
         self.nav.setUniformRowHeights(True)
         self.nav.itemSelectionChanged.connect(self._nav_selected)
         lay.addWidget(self.nav, 1)
@@ -190,29 +219,24 @@ class ProjectView(QWidget):
         return main
 
     def _build_nav(self) -> None:
+        """Every phase's rows, flat; only the current phase's are visible (``_show_phase``)."""
         self.nav.clear()
         self.items = {}
         self.steps = {}
         self.headers = []
+        self.rows = {}
         groups: dict[str, list[str]] = {}
         for code, spec in self.project.specs.items():
             groups.setdefault(spec.group, []).append(code)
         order = [g for g in S.GROUP_ORDER if g in groups] + [
             g for g in groups if g not in S.GROUP_ORDER
         ]
-        bold = QFont()
-        bold.setBold(True)
-        for number, name in S.PHASES:
-            phase = QTreeWidgetItem(self.nav, [f"{number}  {name}", ""])
-            phase.setData(0, ROLE, ("phase", number))
-            phase.setFont(0, bold)
-            phase.setFlags(Qt.ItemFlag.ItemIsEnabled)
-            self.items[("phase", number)] = phase
+        for number, _name in S.PHASES:
             if number == "01":
-                self._leaf(phase, ("project",), S.PHASE_SUBSTEPS["01"][0])
+                self._leaf(("project",), S.PHASE_SUBSTEPS["01"][0])
             elif number == "02":
                 for group in order:
-                    header = QTreeWidgetItem(phase, [group.upper(), ""])
+                    header = QTreeWidgetItem(self.nav, [group.upper(), ""])
                     header.setFlags(Qt.ItemFlag.NoItemFlags)
                     small = QFont()
                     small.setPointSizeF(max(small.pointSizeF() - 2, 7))
@@ -220,23 +244,26 @@ class ProjectView(QWidget):
                     header.setFont(0, small)
                     header.setData(0, ROLE, ("header", group))
                     self.headers.append(header)
+                    self.rows.setdefault("02", []).append(header)
                     for code in groups[group]:
-                        self._leaf(phase, ("report", code), self.project.specs[code].nav_title)
-                self._leaf(phase, ("gate",), S.GATE)
+                        self._leaf(("report", code), self.project.specs[code].nav_title)
+                self._leaf(("gate",), S.GATE)
             else:
                 for n, sub in enumerate(S.PHASE_SUBSTEPS.get(number, ())):
-                    self._leaf(phase, ("locked", number, str(n)), sub)
-        self.nav.expandItem(self.items[("phase", "02")])
-        self.nav.resizeColumnToContents(1)
-        self.nav.header().setStretchLastSection(False)
-        self.nav.header().setSectionResizeMode(0, self.nav.header().ResizeMode.Stretch)
+                    self._leaf(("locked", number, str(n)), sub)
+        columns = self.nav.header()
+        columns.setStretchLastSection(False)
+        columns.setSectionResizeMode(0, columns.ResizeMode.Stretch)
+        columns.setSectionResizeMode(1, columns.ResizeMode.ResizeToContents)
 
-    def _leaf(self, parent: QTreeWidgetItem, key: Key, text: str) -> QTreeWidgetItem:
-        item = QTreeWidgetItem(parent, [text, ""])
+    def _leaf(self, key: Key, text: str) -> QTreeWidgetItem:
+        item = QTreeWidgetItem(self.nav, [text, ""])
         item.setData(0, ROLE, key)
         item.setTextAlignment(1, Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.items[key] = item
-        self.steps.setdefault(self.phase_of(key), []).append(key)
+        phase = self.phase_of(key)
+        self.steps.setdefault(phase, []).append(key)
+        self.rows.setdefault(phase, []).append(item)
         return item
 
     # ------------------------------------------------------------------------ state
@@ -277,15 +304,14 @@ class ProjectView(QWidget):
             elif key[0] == "locked":
                 item.setIcon(0, locked_icon())
                 item.setForeground(0, muted)
-            elif key[0] == "phase":
-                number = key[1]
-                if number == "01":
-                    item.setIcon(0, status_icon(Status.VALID))
-                elif number == "02":
-                    item.setIcon(0, status_icon(phase_status(states)))
-                    item.setText(1, f"{sum(is_done(s) for s in states)} / {len(states)}")
-                else:
-                    item.setIcon(0, locked_icon())
+        done = f"{sum(is_done(s) for s in states)}/{len(states)}"
+        for number, _name in S.PHASES:
+            if number == "01":
+                self.stepbar.set_status(number, Status.VALID)
+            elif number == "02":
+                self.stepbar.set_status(number, phase_status(states), done)
+            else:
+                self.stepbar.set_status(number, None)
         for header in self.headers:
             header.setForeground(0, muted)
         counts = dict.fromkeys(("ok", "warn", "err", "pending"), 0)
@@ -311,9 +337,7 @@ class ProjectView(QWidget):
         if item is None:
             return
         self.current = key
-        parent = item.parent()
-        if parent is not None:
-            parent.setExpanded(True)
+        self._show_phase(self.phase_of(key))
         self.nav.blockSignals(True)
         self.nav.setCurrentItem(item)
         self.nav.blockSignals(False)
@@ -323,13 +347,32 @@ class ProjectView(QWidget):
         items = self.nav.selectedItems()
         if items:
             key = cast(Key, items[0].data(0, ROLE))
-            if key and key[0] not in ("phase", "header"):
+            if key and key[0] != "header":
                 self.current = key
                 self.show_step(key)
+
+    def open_phase(self, number: str) -> None:
+        """A click on the step bar: the phase where it was left, else its first sub-step."""
+        steps = self.substeps(number)
+        if steps:
+            self.select(self.last_in_phase.get(number, steps[0]))
+
+    def _show_phase(self, number: str) -> None:
+        if number == self.phase:
+            return
+        self.phase = number
+        for phase, rows in self.rows.items():
+            for row in rows:
+                row.setHidden(phase != number)
+        self.stepbar.set_current(number)
+        self.phase_label.setText(f"{number} · {dict(S.PHASES)[number]}".upper())
+        self.drop_box.setVisible(number == "02")
+        self.counts.setVisible(number == "02")
 
     def show_step(self, key: Key) -> None:
         info = self.project.info
         phase = self.phase_of(key)
+        self.last_in_phase[phase] = key
         phase_name = dict(S.PHASES)[phase]
         crumbs = [f"{phase} {phase_name}"]
         rejected = [o for o in self.last_outcomes if o.file_id is None]
@@ -411,11 +454,13 @@ class ProjectView(QWidget):
     def import_paths(self, paths: list[Path], code: str = "") -> None:
         if self.busy or not paths:
             return
+        passwords = self._passwords(paths)
         self.busy = True
         self.last_target = code
         self._set_busy(S.DROP_BUSY.format(name=paths[0].name))
         started = time.perf_counter()
-        worker = Worker(self.project.import_paths, paths, code or None, with_progress=True)
+        worker = Worker(self.project.import_paths, paths, code or None, with_progress=True,
+                        passwords=passwords)  # fmt: skip
         worker.signals.progress.connect(
             lambda _pct, name: self._set_busy(S.DROP_BUSY.format(name=name)) if name else None
         )
@@ -425,9 +470,31 @@ class ProjectView(QWidget):
             on_failed=self._import_failed,
         )
 
+    def _passwords(self, paths: list[Path]) -> dict[Path, str]:
+        """Ask for the password of each encrypted archive dropped (in memory only, never saved).
+
+        A password that opened an earlier archive of the same drop is tried first. A skipped
+        archive is still passed on, so the import explains it (V01.archive_password).
+        """
+        found: dict[Path, str] = {}
+        for archive in encrypted_archives(paths):
+            known = next((pw for pw in found.values() if check_password(archive, pw)), None)
+            wrong = False
+            while known is None:
+                typed = self.ask_password(archive.name, wrong)
+                if typed is None:
+                    break
+                if check_password(archive, typed):
+                    known = typed
+                wrong = True
+            if known is not None:
+                found[archive] = known
+        return found
+
     def _set_busy(self, text: str | None) -> None:
         self.report_page.set_busy(text)
         self.gate_page.set_busy(text)
+        self.drop.set_busy(text)
 
     def _imported(self, outcomes: Any, seconds: float) -> None:
         self.busy = False
@@ -489,4 +556,5 @@ class ProjectView(QWidget):
         return progress_text(list(self.states.values()))
 
     def refresh_theme(self) -> None:
+        self.drop.refresh_theme()
         self.refresh()

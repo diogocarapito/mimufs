@@ -119,32 +119,47 @@ class DropZone(QFrame):
 
     paths_dropped = Signal(list)  # list[Path]
 
-    def __init__(self, title: str, subtitle: str, parent: QWidget | None = None) -> None:
+    def __init__(self, title: str, subtitle: str, parent: QWidget | None = None,
+                 *, compact: bool = False) -> None:  # fmt: skip
+        """``compact``: stacked for the narrow left bar (icon + title, text, full-width button)."""
         super().__init__(parent)
         self.setObjectName("DropZone")
         self.setAcceptDrops(True)
         self.setMinimumHeight(84)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(20, 16, 16, 16)
-        layout.setSpacing(16)
         self.icon = QLabel()
-        layout.addWidget(self.icon)
-        texts = QVBoxLayout()
-        texts.setSpacing(2)
         self.title = label(title, name="DropTitle")
-        self.subtitle = label(subtitle, "muted")
-        texts.addWidget(self.title)
-        texts.addWidget(self.subtitle)
-        layout.addLayout(texts, 1)
+        self.subtitle = label(subtitle, "muted" if not compact else "small", wrap=compact)
         self.button = QPushButton(S.IMPORT_BUTTON)
         self.button.setProperty("variant", "primary")
         self.button.clicked.connect(self._pick)
-        layout.addWidget(self.button)
+        if compact:
+            layout: QVBoxLayout | QHBoxLayout = QVBoxLayout(self)
+            layout.setContentsMargins(14, 12, 14, 12)
+            layout.setSpacing(6)
+            head = QHBoxLayout()
+            head.setSpacing(8)
+            head.addWidget(self.icon)
+            head.addWidget(self.title, 1)
+            layout.addLayout(head)
+            layout.addWidget(self.subtitle)
+            layout.addWidget(self.button)
+        else:
+            layout = QHBoxLayout(self)
+            layout.setContentsMargins(20, 16, 16, 16)
+            layout.setSpacing(16)
+            layout.addWidget(self.icon)
+            texts = QVBoxLayout()
+            texts.setSpacing(2)
+            texts.addWidget(self.title)
+            texts.addWidget(self.subtitle)
+            layout.addLayout(texts, 1)
+            layout.addWidget(self.button)
+        self._icon_size = 20 if compact else 26
         self._idle = (title, subtitle)
         self.refresh_theme()
 
     def refresh_theme(self) -> None:
-        self.icon.setPixmap(pixmap("upload", color("text"), 26))
+        self.icon.setPixmap(pixmap("upload", color("text"), self._icon_size))
 
     def set_busy(self, text: str | None) -> None:
         self.button.setEnabled(text is None)

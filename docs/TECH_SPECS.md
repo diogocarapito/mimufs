@@ -19,6 +19,7 @@
 | Project store | **DuckDB** (one file per project) | Embedded, columnar, SQL for joins and pivots, single portable file |
 | Arrow bridge | **pyarrow** | Required for zero-copy Polars ↔ DuckDB (verified: DuckDB 1.x cannot read Polars frames without it) |
 | `.xls` / `.xlsx` reading | **openpyxl** (with Diogo's `openpyxl.worksheet._reader` compatibility patch) | Already proven on real MIM@UF exports; reads `.xlsx` natively. Format is detected from the file's bytes, not its extension (§5.0) |
+| `.zip` / `.7z` imports | **pyzipper** (zip incl. WinZip AES and ZipCrypto) + **py7zr** (7z incl. AES and encrypted headers) | Users bundle or encrypt exports; zipfile alone can't read AES zips (§5.0.2) |
 | SClínico PDF reading | **tabula-py** (`read_pdf`), running tabula-java on a **bundled Java runtime** | Already proven on the real appointments PDF. Needs Java, which the app ships itself (§16.2) |
 | Specs and rules | **YAML** validated by **pydantic v2** | Reports and rules are data, not code |
 | XLSX export | **XlsxWriter** (via `polars.DataFrame.write_excel`) | Fast writer for large sheets |
@@ -30,7 +31,7 @@
 
 ### 1.1 Dependency licences (all GPL-3.0 compatible)
 
-PySide6 (LGPL-3.0), Polars (MIT), DuckDB (MIT), pyarrow (Apache-2.0), openpyxl (MIT), tabula-py (MIT) and the tabula-java jar it ships (MIT), PyYAML (MIT), pydantic (MIT), XlsxWriter (BSD-2), platformdirs (MIT), packaging (Apache-2.0/BSD), Tabler Icons (MIT), Inter font (OFL-1.1). Bundled Java runtime: Eclipse Temurin / OpenJDK (GPL-2.0 with Classpath Exception), shipped as a separate program next to the app (aggregation, not linking). Optional fallback reader for legacy BIFF files: xlrd (BSD).
+PySide6 (LGPL-3.0), pyzipper (MIT), py7zr (LGPL-2.1+) and its compression/crypto deps (pycryptodomex BSD/public domain, brotli MIT, backports-zstd PSF-2.0, pyppmd/pybcj/inflate64 LGPL-2.1+, multivolumefile LGPL-2.1+, texttable MIT, psutil BSD), Polars (MIT), DuckDB (MIT), pyarrow (Apache-2.0), openpyxl (MIT), tabula-py (MIT) and the tabula-java jar it ships (MIT), PyYAML (MIT), pydantic (MIT), XlsxWriter (BSD-2), platformdirs (MIT), packaging (Apache-2.0/BSD), Tabler Icons (MIT), Inter font (OFL-1.1). Bundled Java runtime: Eclipse Temurin / OpenJDK (GPL-2.0 with Classpath Exception), shipped as a separate program next to the app (aggregation, not linking). Optional fallback reader for legacy BIFF files: xlrd (BSD).
 
 ### 1.2 Removed from the current repo
 
@@ -80,7 +81,7 @@ mimufs/
 ├── src/mimufs/
 │   ├── __init__.py                # __version__
 │   ├── __main__.py                # entry point: installs netguard, starts GUI; --selftest, --version
-│   ├── selftest.py                # bundle self-test (specs, DuckDB, Excel, Java+tabula, netguard, Qt)
+│   ├── selftest.py                # bundle self-test (specs, DuckDB, Excel, archives, Java+tabula, netguard, Qt)
 │   ├── selftest_pdf.py            # tiny dependency-free PDF writer (selftest + fixtures)
 │   ├── logging_setup.py           # rotating app log + SNS redaction filter
 │   ├── netguard.py
@@ -225,6 +226,16 @@ The extension is not trusted. `readers/excel.py` reads the first bytes of each f
 | `<` / `<html` / text | HTML or CSV saved as `.xls` | Not supported → V01 🔴 "O ficheiro não é um Excel verdadeiro; exporte novamente do MIM@UF" |
 
 The real format is stored in `files.format` and shown in the info card.
+
+### 5.0.2 Archives (.zip, .7z)
+
+`core/archives.py`, called by `Project.import_paths` before the per-file import:
+
+- **Detection by bytes**: `37 7A BC AF 27 1C` → 7z; `50 4B 03 04`/`05 06` → zip, **unless** it contains `[Content_Types].xml` (then it is an OOXML workbook, row above).
+- **Encryption**: zip ZipCrypto and WinZip AES (pyzipper), 7z AES with or without encrypted headers (py7zr). The GUI finds encrypted archives in the drop (`encrypted_archives`, folders included) **before** starting the worker, asks for each password in `PasswordDialog` (checked with `check_password`, which decrypts the smallest member; a password that opened an earlier archive of the same drop is tried first), and passes `passwords={archive: pw}` to the worker. Archives inside an archive try their parent's password. Passwords stay in memory only.
+- **Extraction**: into a hidden `.a-importar-*` folder **inside the project folder** (never the system temp folder), deleted when the import ends. Members are sanitised (no `..`, absolute paths or drive letters; `__MACOSX`, dot files and `~$` lock files skipped). Refused: more than 2 GB unpacked, archives nested more than 3 deep.
+- **Outcomes**: each member is imported like a dropped file and shown as `archive.zip › folder/file.xls`; its byte copy goes to `raw/` (the archive itself is not kept). A refused archive is one V01 outcome: `V01.archive_password`, `…_wrong_password`, `…_corrupt`, `…_empty`, `…_too_big`, `…_nested`.
+- Wrong 7z passwords surface as assorted exceptions (`LZMAError`, `TypeError`…), so any failure with a password given is reported as a wrong password.
 
 ### 5.0.1 openpyxl compatibility patch
 
@@ -619,22 +630,25 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 
 ```
 ┌ TitleBar: app · project file · offline badge · theme toggle · settings ───────────────┐
-├ PhaseNav (QTreeView, 296px, own scroll) ┬ Breadcrumb · status pill ────────────────────┤
-│ ▾ 01 Projeto            ✓               │ ContentPane (QScrollArea) │ ValidationPane    │
-│ ▾ 02 Extração  9/18     ⚠               │  title · slots · steps ·  │ (QScrollArea,     │
-│     INSCRITOS                           │  drop zone                │  420px): issues,  │
-│       ✓ Inscritos › Utente  2/2         │                           │  metadata         │
-│     …                                   ├───────────────────────────┴───────────────────┤
-│     ⚠ Rever e continuar                 │ LogPanel (collapsible QPlainTextEdit, own scroll)│
-│ ▸ 03 Agregação          🔒              ├───────────────────────────────────────────────┤
-│ …                                       │ Footer: ‹ Anterior · Sub-passo n de N · Seguinte ›│
+├ StepBar: ✓ 01 Projeto ── ⚠ 02 Extração & Importação 9/18 ── 🔒 03 Agregação ── … 06 ──┤
+├ Left bar (296px) ───────────────────────┬ Breadcrumb · status pill ────────────────────┤
+│ PROJETO · title · doctor                │ ContentPane (QScrollArea) │ ValidationPane    │
+│ 02 · EXTRAÇÃO & IMPORTAÇÃO              │  title · slots · steps ·  │ (QScrollArea,     │
+│ ┌ ⇪ Importar tudo (files/zip/7z) ┐      │  drop zone                │  420px): issues,  │
+│ └ [Importar…]                    ┘      │                           │  metadata         │
+│ INSCRITOS                               ├───────────────────────────┴───────────────────┤
+│   ✓ Inscritos › Utente  2/2             │ LogPanel (collapsible QPlainTextEdit, own scroll)│
+│   …                                     ├───────────────────────────────────────────────┤
+│   ⚠ Rever e continuar                   │ Footer: ‹ Anterior · Sub-passo n de N · Seguinte ›│
+│ 7 ok · 2 aviso · 0 erro · 9 falta       │                                               │
 └─────────────────────────────────────────┴───────────────────────────────────────────────┘
 ```
 
 - **Start**: with no project open, the central area shows `HomePage` (no PhaseNav). Creating or opening a project switches to the layout above. Mockups: `docs/ui/mimufs-ui-v2-home-*.png`, `…-new-project-dark.png`.
 - Python's cyclic GC is switched off while the GUI runs and run by a timer in the GUI thread (`workers.MainThreadGC`): otherwise it can run in a worker thread and destroy Qt widgets there, which crashes (seen on Linux CI).
 - **As built (M1)**: `gui/home.py`, `new_project.py`, `project_view.py` (PhaseNav as a `QTreeWidget`, breadcrumb, status pill, footer, log), `report_page.py` (slot tiles, steps, ICPC helper, drop zone, file list), `panes.py` (validation pane, gate, phase 01, locked phases), `settings_dialog.py`, `dictionaries_dialog.py`, `status.py` (status → icon + colour token + PT-PT label), `widgets.py`. Pages and the validation pane sit in `FitScrollArea`, which sizes content by height-for-width (Qt's `widgetResizable` ignores it and squashes wrapped labels). The validation pane is hidden on the gate unless files were just refused, so the table gets the width.
-- `PhaseNav`: a `QTreeView` over a `PhaseModel`. Top level = phases, children = sub-steps; section headers are rendered as non-selectable rows. Expand and collapse are free, including for locked phases (preview only). Only sub-steps of unlocked phases can be selected.
+- `StepBar` (`gui/stepper.py`, since 2026-12-08; replaced the phase tree): the 6 phases left to right with connectors; each `StepItem` shows icon + number + name + a status label (`Concluído`, `Incompleto · 9/18`, `Com erros`, `Por fazer`, `Bloqueado`) coloured by state, and the current phase is outlined in the accent colour. Clicking a phase reopens its last-visited sub-step (locked phases open as a preview).
+- `PhaseNav` (left bar): a flat `QTreeWidget` holding every phase's rows; only the current phase's are visible. Phase 02 shows group headers (non-selectable), the reports with status icon and `filled/slots`, and the gate; above them a compact `DropZone` ("Importar tudo", imports with no target report) and below them the counts line.
 - Each phase defines an ordered list of sub-steps, which drives the footer *Anterior / Seguinte* buttons and the "Sub-passo n de N" counter. The last sub-step of each phase is a **gate** ("Rever e continuar") that unlocks the next phase.
 - Splitters (`QSplitter`) between nav/content, content/validation and content/log, with sizes persisted in settings.
 - Style: **Fusion** style plus QSS generated from a **token palette with two themes** (`dark`, `light`; same token names as the mockup: `bg, chrome, panel, panel2, border, line, text, strong, muted, accent, ok, warn, err, pend`). A theme toggle in the title bar is persisted in settings, with "seguir o sistema" as the default. Inter and JetBrains Mono are bundled in `gui/fonts/` (static TTFs + OFL licences, loaded at start-up; never downloaded); icons are Tabler, recoloured from the theme tokens.
@@ -721,7 +735,7 @@ Link pattern: `https://github.com/diogocarapito/mimufs/releases/latest/download/
 - **`ci.yml`** (push/PR): ruff → `mypy --strict` (whole package) → data-file check → `build_site.py --check` → pytest (unit, golden, GUI smoke with `QT_QPA_PLATFORM=offscreen`, offline e2e) on Ubuntu 24.04, Windows and macOS with Temurin 21; plus the offline e2e inside `unshare --net` on Linux (§12.3).
 - **`release.yml`** (tag `v*`):
   0. Check: the tag is on `main`, equals `[project].version`, has a dated `CHANGELOG.md` section, and `site/` is already generated for it (`build_site.py --check`). **Release flow**: bump the version, date the CHANGELOG section, run `scripts/build_site.py`, merge to `main`, tag.
-  1. Build matrix (Windows x64, macOS arm64, macOS x86_64 on `macos-15-intel`, Linux x86_64): build the jlinked JRE → `briefcase create` → `briefcase build` → `scripts/check_bundle.py` (no QtNetwork/WebEngine/TLS) → run the built app with `--selftest` (specs, DuckDB safe config, Excel parser, bundled Java + tabula, netguard, Qt window; Linux: from the installed `.deb`, and the Flatpak via `flatpak run`) → `briefcase package` (zip + msi / dmg / deb + flatpak) → rename to stable artefact names.
+  1. Build matrix (Windows x64, macOS arm64, macOS x86_64 on `macos-15-intel`, Linux x86_64): build the jlinked JRE → `briefcase create` → `briefcase build` → `scripts/check_bundle.py` (no QtNetwork/WebEngine/TLS) → run the built app with `--selftest` (specs, DuckDB safe config, Excel parser, encrypted .zip/.7z, bundled Java + tabula, netguard, Qt window; Linux: from the installed `.deb`, and the Flatpak via `flatpak run`) → `briefcase package` (zip + msi / dmg / deb + flatpak) → rename to stable artefact names.
   2. Create a GitHub Release with notes from `scripts/release_notes.py`, and upload the artefacts with stable names.
   3. Deploy the site by calling `pages.yml`. No bot commits to `main`: the tag commit already holds the generated site.
 - **`pages.yml`** (called by `release.yml`, or run by hand for text-only changes): `actions/upload-pages-artifact` (path `site/`) → `actions/deploy-pages`. It does **not** deploy on every push to `main`, so `version.json` never announces a version whose downloads don't exist yet.

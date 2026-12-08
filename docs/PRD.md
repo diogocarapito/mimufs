@@ -78,7 +78,7 @@ Family medicine units (USF/UCSP) in Portugal hold a large amount of clinical act
 
 The app is a **linear wizard with a persistent step list**. Each step has a status badge, and later steps unlock when earlier ones pass.
 
-**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**, and both live in the **left navigation bar**. Phases expand and collapse; locked phases can be expanded to preview their sub-steps. In phase 1, every report is a sub-step, and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
+**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**. The phases (01–06) sit in a horizontal **step bar** under the title bar, in order, each with its status as icon + colour + label (✓ Concluído green, ⚠ Incompleto amber, ⊗ Com erros red, ○ Por fazer / 🔒 Bloqueado grey); clicking one opens it where it was left (locked phases open as a preview). The **left bar** lists only the current phase's sub-steps. In the extraction phase it starts with an **"Importar tudo" drop zone** for files, folders and `.zip`/`.7z` archives (for when everything is already extracted), then every report is a sub-step, and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
 
 ```
 0. Projeto  →  1. Extração & Importação  →  2. Agregação  →  3. Qualidade dos dados
@@ -136,7 +136,7 @@ The screen has three panes:
   - **Drop zone**: drag & drop one or many `.xls` files, or a folder. The app **auto-detects** which report and slot each file belongs to from its metadata, so the user doesn't need to name files.
 - **Right: info card** (see §6.3.3) plus the list of validation issues for the selected file or slot.
 
-Users can also drop *all* their files at once on a global drop zone; the app sorts them into reports and slots and lists any it couldn't recognise.
+Users can also drop *all* their files at once on a global drop zone (top of the left bar, and on the gate); the app sorts them into reports and slots and lists any it couldn't recognise. Any drop zone also takes **`.zip` and `.7z` archives** (several at once, inside folders, or nested): their files are imported as if dropped one by one. If an archive is **encrypted**, a small window asks for its password ("Arquivo protegido"); a wrong password asks again, "Ignorar este arquivo" skips it (it is then listed as refused, V01), and a password that opened one archive of the drop is tried on the next ones first. Passwords are never saved. Only the extracted report files get a byte copy in `raw/`; the archive itself is not kept.
 
 #### 6.3.1 Report catalogue (MVP)
 
@@ -176,7 +176,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 
 | ID | Check | Fail → |
 |---|---|---|
-| V01 | File is a readable `.xls`/`.xlsx` | 🔴 "Ficheiro ilegível ou não é um export do MIM@UF" |
+| V01 | File is a readable `.xls`/`.xlsx`; an archive opens (password given and right, not damaged, empty, over 2 GB or nested more than 3 deep) | 🔴 "Ficheiro ilegível ou não é um export do MIM@UF"; archives: "O arquivo está protegido por palavra-passe…", "A palavra-passe não abre este arquivo.", … |
 | V02 | Report code recognised (e.g. `P01.01.L01`); if the title cell is damaged, the report is recognised by title text + header signature | 🔴 unknown report, or 🔴 "este ficheiro é o P01.01.L03, não o P01.01.L01" when dropped on the wrong report |
 | V03 | Unit equals the project unit. The unit is read from the **filter** (`Unidade Funcional / Polo Hospitalar` or `Unidade Funcional`), because "Páginas" can show `Total` | 🔴 |
 | V04 | Period (`Mês`) inside the project year and matching an expected slot | 🔴 outside year · 🟠 unexpected month |

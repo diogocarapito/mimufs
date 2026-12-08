@@ -205,6 +205,7 @@ QPushButton[variant="danger"] {{ color: {err}; }}
 QTreeWidget#PhaseNav {{
     background: transparent; border: none; outline: none; color: {text}; font-size: 14px;
     selection-background-color: {panel}; selection-color: {strong};
+    padding: 0 8px;
 }}
 QTreeWidget#PhaseNav::branch:selected {{ background: transparent; }}
 QTreeWidget#PhaseNav::item {{ padding: 5px 4px; border: none; }}
@@ -212,6 +213,19 @@ QTreeWidget#PhaseNav::item:selected {{ background: {panel}; color: {strong}; }}
 QTreeWidget#PhaseNav::item:hover:!selected {{ background: {panel2}; }}
 QTreeWidget#PhaseNav::branch {{ background: transparent; }}
 #NavCounts {{ font-family: "{mono}"; font-size: 12px; color: {muted}; }}
+
+#StepBar {{ background: {chrome}; border-bottom: 1px solid {border}; }}
+#StepItem {{ background: transparent; border: 1px solid transparent; border-radius: 6px; }}
+#StepItem:hover {{ background: {panel2}; }}
+#StepItem[current="true"] {{ background: {panel}; border-color: {accent}; }}
+#StepTitle {{ font-size: 13px; font-weight: 700; color: {strong}; }}
+#StepTitle[state="locked"] {{ color: {muted}; }}
+#StepState {{ font-family: "{mono}"; font-size: 11px; color: {muted}; }}
+#StepState[state="ok"] {{ color: {ok}; }}
+#StepState[state="warn"] {{ color: {warn}; }}
+#StepState[state="err"] {{ color: {err}; }}
+#StepLine {{ background: {border}; }}
+#SidebarPhase {{ font-family: "{mono}"; font-size: 11px; font-weight: 600; color: {muted}; }}
 
 #TopBar {{ border-bottom: 1px solid {border}; }}
 #Breadcrumb {{ font-family: "{mono}"; font-size: 13px; color: {muted}; }}

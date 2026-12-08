@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton
+from PySide6.QtWidgets import QLabel, QLineEdit, QMessageBox, QPushButton
 from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
@@ -24,12 +24,14 @@ from mimufs.gui.home import RecentCard
 from mimufs.gui.main_window import MainWindow
 from mimufs.gui.new_project import NewProjectDialog
 from mimufs.gui.panes import IssueCard
+from mimufs.gui.password_dialog import PasswordDialog
 from mimufs.gui.project_view import ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog
 from mimufs.gui.report_page import SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
 from mimufs.settings import SettingsStore
+from tests.fixtures import archives as A
 from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
@@ -203,6 +205,79 @@ def test_footer_navigation(window: MainWindow, tmp_path: Path) -> None:
     view.previous.click()
     view.previous.click()
     assert view.current == ("project",)
+
+
+def test_step_bar_shows_each_phase_status(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    view = open_project(window, tmp_path / "p")
+    items = view.stepbar.items
+    assert [i.number for i in items.values()] == [n for n, _ in S.PHASES]
+    assert (items["01"].state, items["02"].state) == ("ok", "pend")
+    assert all(items[n].state == "locked" for n in ("03", "04", "05", "06"))
+    assert items["03"].state_label.text() == S.PHASE_STATE["locked"]
+    assert items["02"].property("current") is True
+    import_and_wait(qtbot, view, [next(f.path for f in synthetic_fixtures.values()
+                                       if f.kind == "valid")])  # fmt: skip
+    assert items["02"].state == "warn"
+    assert items["02"].state_label.text().startswith(S.PHASE_STATE["warn"])
+    assert not items["02"].icon.pixmap().isNull()  # icon + colour + label (rule 7)
+
+
+def test_step_bar_scopes_the_left_bar(window: MainWindow, tmp_path: Path) -> None:
+    view = open_project(window, tmp_path / "p")
+    view.select(("report", "P04.01.L05"))
+    visible = [k for k, item in view.items.items() if not item.isHidden()]
+    assert visible == view.substeps("02")
+    assert view.drop_box.isVisible()
+    view.stepbar.items["03"].clicked.emit("03")
+    assert view.current == view.substeps("03")[0]
+    assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("03")
+    assert not view.drop_box.isVisible()
+    assert view.stepbar.items["03"].property("current") is True
+    view.stepbar.items["02"].clicked.emit("02")
+    assert view.current == ("report", "P04.01.L05")  # back where it was left
+
+
+def test_left_bar_drop_takes_encrypted_archives(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    valid = sorted((f.path for f in synthetic_fixtures.values() if f.kind == "valid"),
+                   key=lambda p: p.name)[:4]  # fmt: skip
+    first = A.aes_zip(tmp_path / "a.zip", {p.name: p.read_bytes() for p in valid[:2]}, "certa")
+    second = A.seven_zip(tmp_path / "b.7z", {f"sub/{valid[2].name}": valid[2].read_bytes()},
+                         "certa", header_encryption=True)  # fmt: skip
+    skipped = A.zipcrypto_zip(tmp_path / "c.zip", {valid[3].name: valid[3].read_bytes()}, "outra")
+    asked: list[tuple[str, bool]] = []
+    answers = iter(["errada", "certa", None])
+
+    def prompt(name: str, wrong: bool) -> str | None:
+        asked.append((name, wrong))
+        return next(answers)
+
+    view = open_project(window, tmp_path / "p")
+    view.ask_password = prompt
+    view.drop.paths_dropped.emit([first, second, skipped])
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
+    # wrong, then right; b.7z reuses the password; c.zip is skipped
+    assert asked == [("a.zip", False), ("a.zip", True), ("c.zip", False)]
+    assert len(view.project.files()) == 3
+    refused = [o for o in view.last_outcomes if o.file_id is None]
+    assert [(o.name, o.issues[0].check_id) for o in refused] == [("c.zip", "V01")]
+    assert "palavra-passe" in refused[0].issues[0].message
+
+
+def test_password_dialog(qtbot: QtBot) -> None:
+    dialog = PasswordDialog("a.zip", wrong=True)
+    qtbot.addWidget(dialog)
+    assert dialog.error.isVisibleTo(dialog)
+    assert not dialog.open_button.isEnabled()
+    dialog.field.setText("segredo")
+    assert dialog.field.echoMode() == QLineEdit.EchoMode.Password
+    dialog.show_box.setChecked(True)
+    assert dialog.field.echoMode() == QLineEdit.EchoMode.Normal
+    assert dialog.open_button.isEnabled()
+    assert dialog.password == "segredo"
 
 
 def test_icpc_codes_are_copied(window: MainWindow, tmp_path: Path) -> None:
