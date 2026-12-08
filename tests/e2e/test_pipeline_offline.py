@@ -49,8 +49,7 @@ for name, fx in sorted(fixtures.items()):
             summary["errors"].append(f"{name}: {frame.height} rows")
     elif fx.kind == "sclinico_pdf":
         if java_runtime.find_java() is not None:
-            tables = tabula_runner.read_pdf_tables(fx.path, lattice=True)
-            summary["pdf_rows"] = sum(len(t) for t in tables)
+            summary["pdf_rows"] = sclinico_pdf.read_appointments(fx.path).height
     else:
         raw = read_mimuf_file(fx.path)
         if raw.code != fx.code or raw.spec is None:
@@ -73,6 +72,8 @@ info = ProjectInfo(unit=make_fixtures.UNIT, doctor=make_fixtures.PROJECT_DOCTOR,
                    periods=(Period.year(make_fixtures.YEAR),))
 project = Project.create(out / "projeto", info)
 valid = [f.path for f in fixtures.values() if f.kind == "valid"]
+# the SClínico list too: the PDF when Java runs here (Diogo's tabula script), else the CSV
+valid.append(fixtures["sclinico/pdf" if summary["pdf_rows"] is not None else "sclinico/csv"].path)
 outcomes = project.import_paths(valid)
 states = project.overview()
 summary["imported"] = sum(o.file_id is not None for o in outcomes)
@@ -118,7 +119,7 @@ def test_pipeline_runs_offline(tmp_path: Path) -> None:
     assert summary["mimuf_files"] >= 17 + 44  # header examples + one valid file per slot
     assert summary["mimuf_rows"] > 0
     # M1: a complete import validates and opens the gate; broken fixtures raise their issues
-    assert summary["imported"] == 44
+    assert summary["imported"] == 43
     assert summary["not_valid"] == []
     assert summary["gate"] is True
     assert summary["scenario_mismatches"] == []

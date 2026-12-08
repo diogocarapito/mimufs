@@ -16,6 +16,7 @@ from mimufs.core.project import (
     project_files,
 )
 from mimufs.core.readers.mimuf_header import read_mimuf_file
+from mimufs.core.validation import messages as M
 from mimufs.core.validation.result import Status
 from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
@@ -96,15 +97,15 @@ def test_project_files_spare_a_shared_folder(tmp_path: Path) -> None:
 def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     project = new_project(tmp_path)
     outcomes = project.import_paths(valid_paths(synthetic_fixtures))
-    assert len(outcomes) == 44
+    assert len(outcomes) == 42  # P01.01.L04 and P02.01.R04 are hidden for now
     assert {o.status for o in outcomes} == {Status.VALID}
     assert all(o.slots for o in outcomes)
     overview = project.overview()
     for code, state in overview.items():
         if code.startswith("SCLINICO"):
             assert state.status is Status.PENDING
-            assert not state.available  # waits for the PDF reader (TECH_SPECS §10.1)
-            assert state.passes  # so it doesn't block the gate meanwhile
+            assert state.available
+            assert not state.passes  # required: the gate waits for the appointments list
             continue
         assert state.status is Status.VALID, code
         assert state.filled == len(state.slots), code
@@ -129,7 +130,7 @@ def test_stored_sheet_round_trips(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
     project = new_project(tmp_path)
-    for name in ("valid/P02.01.R04/2024-12", "valid/P01.01.L03/2024-12", "variants/legacy_biff"):
+    for name in ("valid/P02.01.R03/2024-12", "valid/P01.01.L03/2024-12", "variants/legacy_biff"):
         path = synthetic_fixtures[name].path
         (outcome,) = project.import_paths([path])
         assert outcome.file_id is not None
@@ -171,16 +172,72 @@ def test_file_dropped_on_the_wrong_report(
     assert ok.status is Status.VALID
 
 
-def test_sclinico_files_wait_for_the_pdf_reader(
+def test_sclinico_csv_is_imported_and_checked(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
     project = new_project(tmp_path)
-    outcomes = project.import_paths(
-        [synthetic_fixtures["sclinico/pdf"].path, synthetic_fixtures["sclinico/csv"].path]
+    fixture = synthetic_fixtures["sclinico/csv"]
+    (outcome,) = project.import_paths([fixture.path])
+    assert (outcome.code, outcome.status) == ("SCLINICO.consultas", Status.VALID)
+    state = project.report_state("SCLINICO.consultas")
+    assert (state.status, state.passes, state.filled) == (Status.VALID, True, 1)
+    assert state.files[0].n_rows == fixture.n_rows
+    labels, frame = project.file_table(state.files[0].file_id)
+    assert labels[:3] == ["Data", "Hora", "Tipo de consulta"]
+    assert frame.height == fixture.n_rows
+    assert str(frame["data"][0]).startswith(str(mf.YEAR))
+    # the byte copy stays in raw/, like every import
+    assert any(p.name.endswith(fixture.path.name) for p in project.raw_dir.iterdir())
+
+
+def test_sclinico_checks(tmp_path: Path) -> None:
+    project = new_project(tmp_path)
+    csv = tmp_path / "consultas.csv"
+    csv.write_text(
+        "data;utente;tipo_consulta\n"
+        f"15-01-{mf.YEAR};900000001;Aberta\n"
+        f"15-01-{mf.YEAR - 1};900000002;Aberta\n"  # outside the project's year
+        f"sem data;12345;Aberta\n",  # no date, bad SNS number
+        encoding="utf-8",
     )
-    assert {(o.code, o.file_id, o.issues[0].check_id) for o in outcomes} == {
-        ("SCLINICO.consultas", None, "V01")
-    }
+    (outcome,) = project.import_paths([csv])
+    assert outcome.status is Status.WARNING
+    found = {i.check_id: i for i in project.issues("SCLINICO.consultas")}
+    assert set(found) == {"V04", "V10", "S01"}
+    texts = " ".join(i.message for i in project.issues("SCLINICO.consultas"))
+    assert "1 consulta fora do período do projeto" in texts
+    assert "1 consulta sem data válida" in texts
+    assert "Meses sem dados: Fev" in texts
+    (again,) = project.import_paths([csv])  # same file twice → V11
+    assert any(i.check_id == "V11" for i in again.issues)
+
+
+def test_hidden_reports_are_left_out(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """P01.01.L04 and P02.01.R04 have ``enabled: false`` for now (Diogo, 2026-12-08)."""
+    project = new_project(tmp_path)
+    assert not {"P01.01.L04", "P02.01.R04"} & set(project.report_codes())
+    hidden = [f.path for f in synthetic_fixtures.values() if f.kind == "hidden"]
+    outcomes = project.import_paths(hidden)
+    assert {(o.code, o.file_id, o.issues[0].check_id) for o in outcomes} == {(None, None, "V02")}
+    assert "não é usado nesta versão" in outcomes[0].issues[0].message
+    assert not project.files()
+
+
+def test_unreadable_appointments_are_refused(tmp_path: Path) -> None:
+    project = new_project(tmp_path)
+    csv = tmp_path / "consultas.csv"
+    csv.write_text("data;nome\n2024-01-01;X\n", encoding="utf-8")
+    (outcome,) = project.import_paths([csv])
+    assert (outcome.code, outcome.file_id, outcome.status) == ("SCLINICO.consultas", None,
+                                                               Status.ERROR)  # fmt: skip
+    assert outcome.issues[0].message == M.text("V01.appointments_csv", detail="utente, "
+                                               "tipo_consulta")[0]  # fmt: skip
+    pdf = tmp_path / "outro.pdf"
+    pdf.write_bytes(b"%PDF-1.4 not really a pdf")
+    (bad,) = project.import_paths([pdf])
+    assert (bad.code, bad.file_id) == ("SCLINICO.consultas", None)
 
 
 def test_folders_are_imported_recursively(

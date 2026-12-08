@@ -1,4 +1,4 @@
-"""Small reusable widgets: labels, cards, the status pill, the drop zone and the log panel."""
+"""Small reusable widgets: labels, cards, status lines, the drop zone and the log panel."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import icon, pixmap
-from mimufs.gui.status import color, look, status_pixmap
+from mimufs.gui.status import color, status_pixmap
 
 
 def label(
@@ -70,33 +70,6 @@ def restyle(widget: QWidget) -> None:
     """Re-apply the stylesheet after a dynamic property changed."""
     widget.style().unpolish(widget)
     widget.style().polish(widget)
-
-
-class StatusPill(QFrame):
-    """``⊗ Erro``: a bordered pill with icon, colour and label."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.setObjectName("StatusPill")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(10, 3, 12, 3)
-        layout.setSpacing(6)
-        self.icon = QLabel()
-        self.text = QLabel()
-        self.text.setObjectName("StatusPillText")
-        layout.addWidget(self.icon)
-        layout.addWidget(self.text)
-        self.status = Status.PENDING
-
-    def set_status(self, status: Status, text: str | None = None) -> None:
-        self.status = status
-        lk = look(status)
-        self.icon.setPixmap(status_pixmap(status, 14))
-        self.text.setText(text or lk.label)
-        self.setProperty("state", lk.state)
-        self.text.setProperty("state", lk.state)
-        restyle(self)
-        restyle(self.text)
 
 
 class StatusLine(QWidget):
@@ -205,7 +178,6 @@ class LogPanel(QFrame):
         self.toggle.setText(S.LOG_TITLE)
         self.toggle.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.toggle.setCheckable(True)
-        self.toggle.setChecked(True)
         self.toggle.toggled.connect(self._toggled)
         head.addWidget(self.toggle)
         head.addStretch(1)
@@ -219,6 +191,7 @@ class LogPanel(QFrame):
         self.text.setFixedHeight(110)
         self.text.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Fixed)
         layout.addWidget(self.text)
+        self.text.setVisible(False)  # collapsed until opened
         self.refresh_theme()
 
     def refresh_theme(self) -> None:

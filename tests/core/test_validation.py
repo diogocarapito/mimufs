@@ -47,7 +47,7 @@ def run_report(code: str, paths: list[Path], ctx: ProjectCtx = CTX) -> list[Issu
 def test_every_valid_report_has_no_issues(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     by_code: dict[str, list[Path]] = {}
     for f in synthetic_fixtures.values():
-        if f.kind == "valid" and f.code:
+        if f.kind in ("valid", "hidden") and f.code:
             by_code.setdefault(f.code, []).append(f.path)
     assert set(by_code) == set(SPECS)
     problems = {
@@ -59,7 +59,7 @@ def test_every_valid_report_has_no_issues(synthetic_fixtures: dict[str, mf.Fixtu
 
 def test_valid_files_fill_their_slots(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     for f in synthetic_fixtures.values():
-        if f.kind != "valid" or f.code is None:
+        if f.kind not in ("valid", "hidden") or f.code is None:
             continue
         spec = SPECS[f.code]
         placement = check_file(read_mimuf_file(f.path), spec, CTX, f.path.name).placement

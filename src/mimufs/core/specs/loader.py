@@ -40,6 +40,11 @@ def parse_spec(text: str, *, source: str = "<string>") -> ReportSpec:
         raise SpecError(f"{source}: {exc}") from exc
 
 
+def active_specs() -> dict[str, ReportSpec]:
+    """The specs a project uses: ``enabled: false`` ones are left out (still recognised)."""
+    return {code: spec for code, spec in load_specs().items() if spec.enabled}
+
+
 @cache
 def load_specs() -> dict[str, ReportSpec]:
     """All report specs, keyed by code, in file-name order. Cached."""

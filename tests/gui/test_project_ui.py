@@ -1,7 +1,7 @@
 """M1 "Done when": deliberately broken fixtures produce the right 🟢/🟠/🔴 and messages in the UI.
 
 Every scenario of ``tests/fixtures/broken.py`` is imported through the project view (worker
-thread included); the status pill, slot tiles and issue cards must match the expectations.
+thread included); the left bar's status, slot tiles and issue cards must match.
 """
 
 from __future__ import annotations
@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QLabel, QLineEdit, QMessageBox, QPushButton
 from pytestqt.qtbot import QtBot
@@ -30,6 +31,7 @@ from mimufs.gui.remove_project import RemoveProjectDialog
 from mimufs.gui.report_page import SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
+from mimufs.gui.widgets import DropZone
 from mimufs.settings import SettingsStore
 from tests.fixtures import archives as A
 from tests.fixtures import make_fixtures as mf
@@ -63,6 +65,11 @@ def pane_texts(view: ProjectView, name: str) -> list[str]:
     return [w.text() for w in view.pane.findChildren(QLabel) if w.objectName() == name]
 
 
+def nav_status(view: ProjectView, code: str) -> str:
+    """The status the left bar shows for a report (its tooltip: ``code · label``)."""
+    return view.items[("report", code)].toolTip(0).split(" · ", 1)[1]
+
+
 def tile_states(view: ProjectView) -> list[str]:
     return [str(t.property("state")) for t in view.report_page.findChildren(SlotTile)]
 
@@ -82,8 +89,11 @@ def test_broken_fixtures_show_the_right_status_and_messages(
         view.select(("report", sc.code))
         expected = max((s for _, s in sc.expect), default=Status.VALID)
         problems = []
-        if view.pill.text.text() != look(expected).label:
-            problems.append(f"pill {view.pill.text.text()!r}")
+        if nav_status(view, sc.code) != look(expected).label:
+            problems.append(f"left bar {nav_status(view, sc.code)!r}")
+        tab = view.pane.DIAGNOSTICS_TAB if sc.expect else view.pane.METADATA_TAB
+        if view.pane.current_tab() != tab:
+            problems.append(f"opened on tab {view.pane.current_tab()}")
         where = " | ".join(pane_texts(view, "IssueWhere"))
         for check_id, severity in sc.expect:
             if f"{severity_label(severity)} {check_id}" not in where:
@@ -117,19 +127,6 @@ def test_refused_files_are_explained(
     assert view.project.files() == []
 
 
-def test_wrong_report_drop(
-    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
-) -> None:
-    view = open_project(window, tmp_path / "p")
-    import_and_wait(
-        qtbot, view, [synthetic_fixtures["valid/P01.01.L03/2024-12"].path], "P01.01.L01"
-    )
-    view.select(("report", "P01.01.L01"))
-    messages = " | ".join(pane_texts(view, "IssueMessage"))
-    assert "Este ficheiro é o P01.01.L03" in messages
-    assert "não o P01.01.L01" in messages
-
-
 # ------------------------------------------------------------------------- workflow
 
 
@@ -139,16 +136,16 @@ def test_gate_unlocks_after_a_complete_import(
     view = open_project(window, tmp_path / "p")
     view.select(("gate",))
     assert not view.next.isEnabled()
-    assert view.pill.text.text() == S.STATUS_WARNING
     valid = [f.path for f in synthetic_fixtures.values() if f.kind == "valid"]
     import_and_wait(qtbot, view, valid)  # "Importar tudo": sorted into reports by content
+    assert not view.gate_passes  # the SClínico list of appointments is still missing
+    import_and_wait(qtbot, view, [synthetic_fixtures["sclinico/csv"].path])
     assert view.gate_passes
-    assert view.pill.text.text() == S.STATUS_VALID
     assert view.next.isEnabled()
     view.next.click()
     assert view.current == ("locked", "03", "0")
-    assert view.pill.text.text() == S.STATUS_LOCKED
-    assert view.progress == S.RECENT_PROGRESS.format(done=17, total=18)
+    total = len(view.project.report_codes())
+    assert view.progress == S.RECENT_PROGRESS.format(done=total, total=total)
 
 
 def test_acknowledge_warnings_from_the_pane(
@@ -175,12 +172,12 @@ def test_pick_the_doctor_name_from_the_list(
     ]
     import_and_wait(qtbot, view, paths)
     view.select(("report", "P01.01.L01"))
-    assert view.pill.text.text() == S.STATUS_WARNING
+    assert nav_status(view, "P01.01.L01") == S.STATUS_WARNING
     first = view.pane.doctor_buttons[0]
     assert first.text() == S.USE_DOCTOR.format(name="MEDICO SINTETICO UM: M 00001")
     first.click()
     assert view.project.info.doctor == "MEDICO SINTETICO UM: M 00001"
-    assert view.pill.text.text() == S.STATUS_VALID
+    assert nav_status(view, "P01.01.L01") == S.STATUS_VALID
 
 
 def test_remove_a_duplicate(
@@ -189,10 +186,80 @@ def test_remove_a_duplicate(
     view = open_project(window, tmp_path / "p")
     import_and_wait(qtbot, view, list(broken_scenarios["V11_same_file"].files))
     view.select(("report", "P01.01.L03"))
-    assert view.pill.text.text() == S.STATUS_WARNING
+    assert nav_status(view, "P01.01.L03") == S.STATUS_WARNING
     duplicate = max(f.file_id for f in view.project.files("P01.01.L03"))
     view.report_page.remove_requested.emit(duplicate)
-    assert view.pill.text.text() == S.STATUS_VALID
+    assert nav_status(view, "P01.01.L03") == S.STATUS_VALID
+
+
+def test_right_pane_tabs_and_raw_table(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    view = open_project(window, tmp_path / "p")
+    pane = view.pane
+    view.select(("report", "P01.01.L01"))
+    assert pane.current_tab() == pane.METADATA_TAB  # nothing to diagnose yet
+    assert pane.tabs.tabText(pane.DIAGNOSTICS_TAB) == S.TAB_DIAGNOSTICS
+    pane.tabs.setCurrentIndex(pane.TABLE_TAB)
+    assert pane.table.empty.isVisible()
+    fixture = synthetic_fixtures["valid/P01.01.L01/2024-12"]
+    import_and_wait(qtbot, view, [fixture.path])
+    view.select(("report", "P01.01.L01"))
+    # the user was exploring tables: Tabela stays open, now with the file's rows
+    assert pane.current_tab() == pane.TABLE_TAB
+    model = pane.table.model
+    assert model.rowCount() == fixture.n_rows  # data rows only: no metadata block
+    raw = view.project.load_sheet(view.project.files()[0].file_id)
+    assert model.headerData(0, Qt.Orientation.Horizontal) == raw.header[0]
+    assert model.data(model.index(0, 0)) == (raw.rows["c0"][0] or "")
+    # a report with issues opens on Diagnóstico, its tab saying how many
+    pane.tabs.setCurrentIndex(pane.METADATA_TAB)
+    view.select(("report", "P01.01.L03"))
+    assert pane.current_tab() == pane.METADATA_TAB
+    import_and_wait(qtbot, view, [synthetic_fixtures["valid/P01.01.L03/2024-12"].path])
+    import_and_wait(qtbot, view, [fixture.path])  # the same file again: V11
+    view.select(("report", "P01.01.L01"))
+    assert pane.current_tab() == pane.DIAGNOSTICS_TAB
+    n = len(view.states["P01.01.L01"].issues)
+    assert pane.tabs.tabText(pane.DIAGNOSTICS_TAB) == S.TAB_DIAGNOSTICS_COUNT.format(n=n)
+    assert not pane.tabs.tabIcon(pane.DIAGNOSTICS_TAB).isNull()
+    # "Ver tabela" next to a file opens it on the Tabela tab
+    (show, *_) = [b for b in view.report_page.findChildren(QPushButton)
+                  if b.text() == S.SHOW_TABLE]  # fmt: skip
+    show.click()
+    assert pane.current_tab() == pane.TABLE_TAB
+
+
+def test_sclinico_pdf_through_the_left_bar(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    pytest.importorskip("tabula")
+    from mimufs.core.readers import java_runtime
+
+    if java_runtime.find_java() is None:
+        pytest.skip("no Java runtime on this machine")
+    fixture = synthetic_fixtures["sclinico/pdf"]
+    view = open_project(window, tmp_path / "p")
+    view.drop.paths_dropped.emit([fixture.path])
+    qtbot.waitUntil(lambda: not view.busy, timeout=120_000)
+    view.select(("report", "SCLINICO.consultas"))
+    assert nav_status(view, "SCLINICO.consultas") == S.STATUS_VALID
+    view.pane.tabs.setCurrentIndex(view.pane.TABLE_TAB)
+    model = view.pane.table.model
+    assert model.rowCount() == fixture.n_rows
+    assert model.titles[:4] == ["Data", "Hora", "Tipo de consulta", "Nome"]
+
+
+def test_clean_layout(window: MainWindow, tmp_path: Path) -> None:
+    """One import point (the left bar), no status pill, the log starts collapsed."""
+    view = open_project(window, tmp_path / "p")
+    view.select(("report", "P01.01.L01"))
+    assert view.findChildren(DropZone) == [view.drop]
+    assert not hasattr(view, "pill")
+    assert not view.log.text.isVisible()
+    view.log.toggle.click()
+    assert view.log.text.isVisible()
+    assert "*.pdf" in S.IMPORT_FILTER
 
 
 def test_footer_navigation(window: MainWindow, tmp_path: Path) -> None:

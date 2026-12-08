@@ -41,7 +41,7 @@ from mimufs import __version__
 from mimufs.core import db, period
 from mimufs.core.archives import MAX_DEPTH, ArchiveError, archive_kind, expand_paths, extract
 from mimufs.core.period import Period, PeriodError
-from mimufs.core.readers import sclinico_pdf
+from mimufs.core.readers import java_runtime, sclinico_pdf
 from mimufs.core.readers.excel import FileFormat, UnreadableFileError
 from mimufs.core.readers.mimuf_header import (
     HeaderParseError,
@@ -49,8 +49,14 @@ from mimufs.core.readers.mimuf_header import (
     parse_filter,
     read_mimuf_file,
 )
-from mimufs.core.specs import load_specs
-from mimufs.core.specs.models import MimufReportSpec, MonthCoverageSlots, ReportSpec
+from mimufs.core.specs import active_specs
+from mimufs.core.specs.models import (
+    MimufReportSpec,
+    MonthCoverageSlots,
+    ReportSpec,
+    SclinicoReportSpec,
+)
+from mimufs.core.validation import appointments
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.checks import check_file
 from mimufs.core.validation.context import ProjectCtx
@@ -261,7 +267,7 @@ class Project:
         self.raw_dir = self.folder / "raw"
         self.exports_dir = self.folder / "exports"
         self.logs_dir = self.folder / "logs"
-        self._specs = load_specs()
+        self._specs = active_specs()
         self._local = threading.local()
         self._connections: list[duckdb.DuckDBPyConnection] = []
         self._lock = threading.Lock()
@@ -483,10 +489,8 @@ class Project:
             data = path.read_bytes()
         except OSError:
             return _rejected(name, None, "V01.corrupt")
-        if data[:5] == b"%PDF-" or path.suffix.lower() == ".csv":
-            hint = "Ainda não é possível ler a lista de consultas do SClínico nesta versão."
-            return _rejected(name, "SCLINICO.consultas", "V01.unsupported",
-                             what="lista de consultas do SClínico", hint=hint)  # fmt: skip
+        if sclinico_pdf.is_pdf(data) or path.suffix.lower() == ".csv":
+            return self._import_appointments(path, data, expected_code, name)
         try:
             raw = read_mimuf_file(path)
         except UnreadableFileError as exc:
@@ -497,18 +501,88 @@ class Project:
         spec = raw.spec
         if spec is None or raw.code is None:
             return _rejected(name, None, "V02.unknown", title=raw.title or raw.title_raw)
+        if raw.code not in self._specs:  # a known report that projects don't use for now
+            return _rejected(name, None, "V02.disabled", report=raw.code, title=spec.title)
         if expected_code and raw.code != expected_code:
             return _rejected(name, raw.code, "V02.wrong_report", found=raw.code,
                              found_title=spec.title, expected=expected_code)  # fmt: skip
         file_id = self._store(path, data, raw)
         return ImportOutcome(name, raw.code, file_id, Status.PENDING)
 
-    def _store(self, path: Path, data: bytes, raw: RawSheet) -> int:
+    def _sclinico_code(self) -> str | None:
+        return next((c for c, s in self._specs.items() if isinstance(s, SclinicoReportSpec)), None)
+
+    def _import_appointments(self, path: Path, data: bytes, expected_code: str | None,
+                             name: str) -> ImportOutcome:  # fmt: skip
+        """The SClínico list of appointments: a PDF (tabula, Diogo's script) or the CSV fallback."""
+        code = self._sclinico_code()
+        if code is None:
+            return _rejected(name, None, "V02.unknown", title=path.name)
+        if expected_code and expected_code != code:
+            spec = self._specs[code]
+            return _rejected(name, code, "V02.wrong_report", found=code,
+                             found_title=spec.title, expected=expected_code)  # fmt: skip
+        try:
+            frame = sclinico_pdf.read_appointments(path)
+        except java_runtime.JavaUnavailableError:
+            return _rejected(name, code, "V01.java")
+        except sclinico_pdf.SclinicoReadError as exc:
+            if exc.reason == "missing_columns":
+                return _rejected(name, code, "V01.appointments_csv", detail=exc.detail)
+            if exc.reason == "no_table":
+                return _rejected(name, code, "V01.pdf_no_table")
+            return _rejected(name, code, "V01.pdf_unreadable")
+        except Exception as exc:  # tabula errors; never log the message (it may quote the PDF)
+            log.info("sclinico read failed (%s)", type(exc).__name__)
+            return _rejected(name, code, "V01.pdf_unreadable")
+        file_id = self._store_appointments(path, data, code, frame)
+        return ImportOutcome(name, code, file_id, Status.PENDING)
+
+    def _store_appointments(self, path: Path, data: bytes, code: str,
+                            frame: pl.DataFrame) -> int:  # fmt: skip
+        spec = self._specs[code]
+        assert isinstance(spec, SclinicoReportSpec)
+        copy = self._raw_copy(path, data)
+        columns = list(sclinico_pdf.OUTPUT_COLUMNS)
+        labels = [spec.column_labels.get(c, c) for c in columns]
+        rows = frame.select(pl.col(c).cast(pl.Utf8) for c in columns).with_row_index(
+            "_row", offset=1
+        )
+        fmt = "pdf" if sclinico_pdf.is_pdf(data) else "csv"
+        with self.connect() as con:
+            con.execute("BEGIN TRANSACTION")
+            try:
+                (file_id,) = con.execute("SELECT nextval('file_id_seq')").fetchall()[0]
+                con.execute(
+                    "INSERT INTO files (file_id, sha256, original_name, raw_path, report_code, "
+                    "imported_at, format, code_source, title, header, columns, footer, n_rows, "
+                    "max_row, status) VALUES (" + ", ".join(["?"] * 15) + ")",
+                    [
+                        file_id, hashlib.sha256(data).hexdigest(), path.name,
+                        copy.relative_to(self.folder).as_posix(), code,
+                        datetime.now().replace(microsecond=0), fmt, fmt, spec.title,
+                        json.dumps(labels, ensure_ascii=False), json.dumps(columns), "[]",
+                        frame.height, frame.height, int(Status.PENDING),
+                    ],
+                )  # fmt: skip
+                self._store_rows(con, _table(code), file_id, rows, columns)
+                con.execute("COMMIT")
+            except Exception:
+                con.execute("ROLLBACK")
+                raise
+        return int(file_id)
+
+    def _raw_copy(self, path: Path, data: bytes) -> Path:
         sha = hashlib.sha256(data).hexdigest()
         self.raw_dir.mkdir(parents=True, exist_ok=True)
         copy = self.raw_dir / f"{sha[:12]}__{path.name}"
         if not copy.exists():
             shutil.copyfile(path, copy)  # byte-identical (CLAUDE.md rule 4)
+        return copy
+
+    def _store(self, path: Path, data: bytes, raw: RawSheet) -> int:
+        sha = hashlib.sha256(data).hexdigest()
+        copy = self._raw_copy(path, data)
         assert raw.code is not None
         table = _table(raw.code)
         columns = [c for c in raw.rows.columns if c != "_row"]
@@ -615,6 +689,39 @@ class Project:
             spec=spec if isinstance(spec, MimufReportSpec) else None,
         )
 
+    def file_table(self, file_id: int) -> tuple[list[str], pl.DataFrame]:
+        """The data rows of a stored file as imported (no metadata block, no footer), with a
+        readable name per column: what the "Tabela" tab shows. Every value is text."""
+        with self.connect() as con:
+            rec = con.execute(
+                "SELECT report_code, header, header2, columns FROM files WHERE file_id = ?",
+                [file_id],
+            ).fetchall()
+            if not rec:
+                return [], pl.DataFrame()
+            code, header_json, header2_json, columns_json = rec[0]
+            columns: list[str] = json.loads(columns_json)
+            if not columns:
+                return [], pl.DataFrame()
+            select = ", ".join(f'"{c}"' for c in columns)
+            frame = con.sql(
+                f'SELECT {select} FROM "{_table(code)}" WHERE file_id = ? ORDER BY row_num',
+                params=[file_id],
+            ).pl()
+        header: list[str] = json.loads(header_json or "[]")
+        header2: list[str] = json.loads(header2_json) if header2_json else []
+        labels = []
+        for n, column in enumerate(columns):
+            at = int(column[1:]) if re.fullmatch(r"c\d+", column) else n
+            parts = [h[at] for h in (header, header2) if at < len(h) and h[at]]
+            labels.append(" · ".join(dict.fromkeys(parts)) or column)
+        return labels, frame.with_columns(pl.all().cast(pl.Utf8))
+
+    def load_appointments(self, file_id: int) -> pl.DataFrame:
+        """A stored SClínico list, typed again (``data``/``data_nascimento`` as dates)."""
+        _labels, frame = self.file_table(file_id)
+        return sclinico_pdf.typed(frame)
+
     def revalidate(self, code: str) -> list[Issue]:
         """Run every check for one report and store the results."""
         spec = self._specs.get(code)
@@ -636,7 +743,14 @@ class Project:
                 report_files.append(ReportFile(file_id, name, sha, raw, result.placement))
             report_issues = check_report(spec, report_files, ctx)
         else:
-            report_issues = []
+            stored = [
+                appointments.AppointmentFile(file_id, name, sha, self.load_appointments(file_id))
+                for file_id, name, sha in rows
+            ]
+            for f in stored:
+                found, placements[f.file_id] = appointments.check_file(f, ctx)
+                file_issues += found
+            report_issues = appointments.check_report(stored, placements, ctx)
         issues = file_issues + report_issues
         with self.connect() as con:
             con.execute("BEGIN TRANSACTION")

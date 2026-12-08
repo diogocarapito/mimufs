@@ -5,17 +5,33 @@ short_title: Lista de consultas realizadas
 group: Consultas
 level: patient_event
 required: true
-purpose: Consultas realizadas por utente e profissional; base dos tipos de consulta (passo de normalização).
+purpose: Consultas realizadas por utente; base dos tipos de consulta (passo de normalização).
 instructions:
 - 'TODO (Diogo): caminho no SClínico Administrativo para exportar o PDF.'
-- Largue o PDF aqui (ou um CSV com as colunas do contrato).
+- Largue o PDF na zona «Importar tudo», à esquerda. O mimufs lê a tabela de todas as páginas neste computador (ou aceita um CSV com as colunas Data, Utente e Tipo de consulta).
 slots:
   kind: year
 output_contract:
-- data_consulta
-- utente
-- nop
-- profissional
+- data
+- hora
 - tipo_consulta
+- nome
+- utente
+- data_nascimento
 - local
-todo: Opções do tabula.read_pdf, nomes de colunas e limpeza vêm do script do Diogo (passo Claude Code).
+- meio_realizacao
+- iniciativa
+- forma_marcacao
+- estado
+column_labels:
+  data: Data
+  hora: Hora
+  tipo_consulta: Tipo de consulta
+  nome: Nome
+  utente: Nº utente
+  data_nascimento: Data de nascimento
+  local: Local
+  meio_realizacao: Meio de realização
+  iniciativa: Iniciativa
+  forma_marcacao: Forma de marcação
+  estado: Estado

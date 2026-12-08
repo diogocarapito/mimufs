@@ -189,11 +189,27 @@ def check_consistency(spec: MimufReportSpec, files: Sequence[ReportFile]) -> lis
     return issues
 
 
-def check_structure(files: Sequence[ReportFile]) -> list[Issue]:
-    """S04: identical column structure across the files of the report."""
-    groups: dict[tuple[tuple[str, ...], tuple[str, ...] | None], list[str]] = defaultdict(list)
+def _canonical(header: tuple[str, ...] | None, spec: MimufReportSpec | None,
+               row2: bool) -> tuple[str, ...] | None:  # fmt: skip
+    """A header with each accepted alias replaced by the spec's own header text."""
+    if header is None or spec is None:
+        return header
+    cells = list(header)
+    for col in spec.header.columns:
+        if col.row2 == row2 and col.aliases and col.at < len(cells) and col.matches(cells[col.at]):
+            cells[col.at] = col.header
+    return tuple(cells)
+
+
+def check_structure(files: Sequence[ReportFile],
+                    spec: MimufReportSpec | None = None) -> list[Issue]:  # fmt: skip
+    """S04: identical column structure across the files of the report (aliases count as one)."""
+    groups: dict[tuple[tuple[str, ...] | None, tuple[str, ...] | None], list[str]] = defaultdict(
+        list
+    )
     for f in sorted(files, key=lambda f: f.file_id):
-        groups[(f.raw.header, f.raw.header2)].append(f.name)
+        key = (_canonical(f.raw.header, spec, False), _canonical(f.raw.header2, spec, True))
+        groups[key].append(f.name)
     if len(groups) < 2:
         return []
     odd = [name for names in list(groups.values())[1:] for name in names]
@@ -246,6 +262,6 @@ def check_report(
     issues += check_completeness(spec, distinct, slots)
     issues += check_icpc_coverage(spec, distinct)
     issues += check_consistency(spec, distinct)
-    issues += check_structure(distinct)
+    issues += check_structure(distinct, spec)
     issues += check_project_doctor(spec, distinct, project)
     return issues

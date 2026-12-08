@@ -227,15 +227,6 @@ QTreeWidget#PhaseNav::branch {{ background: transparent; }}
 
 #TopBar {{ border-bottom: 1px solid {border}; }}
 #Breadcrumb {{ font-family: "{mono}"; font-size: 13px; color: {muted}; }}
-#StatusPill {{ border: 1px solid {muted}; border-radius: 12px; }}
-#StatusPill[state="ok"] {{ border-color: {ok}; }}
-#StatusPill[state="warn"] {{ border-color: {warn}; }}
-#StatusPill[state="err"] {{ border-color: {err}; }}
-#StatusPillText {{ font-weight: 600; }}
-#StatusPillText[state="ok"] {{ color: {ok}; }}
-#StatusPillText[state="warn"] {{ color: {warn}; }}
-#StatusPillText[state="err"] {{ color: {err}; }}
-#StatusPillText[state="pend"] {{ color: {muted}; }}
 
 #SlotTile {{ background: {panel}; border: 1px solid {border}; border-radius: 6px; }}
 #SlotTile[state="err"] {{ border-color: {err}; }}

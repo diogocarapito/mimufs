@@ -132,10 +132,12 @@ The screen has three panes:
   - **Why**: one line on what the report is used for in the dataset.
   - **How to extract**: numbered, click-by-click MIM@UF instructions, including the exact filters, any on-platform transformations, and screenshots (optional, added later).
   - **Required extractions ("slots")**: a grid of the expected files, e.g. Jan…Dec, T1…T4, ICPC batch 1…n, or one per Tipo Dado. Each slot shows its own status.
-  - **Drop zone**: drag & drop one or many `.xls` files, or a folder. The app **auto-detects** which report and slot each file belongs to from its metadata, so the user doesn't need to name files.
-- **Right: info card** (see §6.3.3) plus the list of validation issues for the selected file or slot.
+  - The imported files, each with **Ver tabela** and **Remover**. There is no drop zone on the report itself (decided 2026-12-08, for a cleaner screen): a short line points to "Importar tudo".
+- **Right: three tabs**: **Metadados** (the info card, §6.3.3), **Diagnóstico** (the validation issues, with their count and worst status as icon + colour in the tab) and **Tabela** (an imported file's data rows as imported: only the table, no metadata block or removed footer, scrollable both ways, one file at a time picked from a list). A report opens on Diagnóstico when it has issues or files were just refused, else on Metadados; someone browsing tables stays on Tabela from report to report.
+- No status pill above the report: the left bar and the step bar already show each status.
+- The validation log at the bottom starts collapsed.
 
-Users can also drop *all* their files at once on a global drop zone (top of the left bar, and on the gate); the app sorts them into reports and slots and lists any it couldn't recognise. Any drop zone also takes **`.zip` and `.7z` archives** (several at once, inside folders, or nested): their files are imported as if dropped one by one. If an archive is **encrypted**, a small window asks for its password ("Arquivo protegido"); a wrong password asks again, "Ignorar este arquivo" skips it (it is then listed as refused, V01), and a password that opened one archive of the drop is tried on the next ones first. Passwords are never saved. Only the extracted report files get a byte copy in `raw/`; the archive itself is not kept.
+Files are imported in one place: the **"Importar tudo"** drop zone at the top of the left bar (drag & drop, or its "Importar…" button: `.xls`/`.xlsx`, the SClínico `.pdf`/`.csv`, folders, `.zip`/`.7z`). The app **auto-detects** which report and slot each file belongs to from its content, so the user doesn't need to name files, and lists any it couldn't recognise. It also takes **`.zip` and `.7z` archives** (several at once, inside folders, or nested): their files are imported as if dropped one by one. If an archive is **encrypted**, a small window asks for its password ("Arquivo protegido"); a wrong password asks again, "Ignorar este arquivo" skips it (it is then listed as refused, V01), and a password that opened one archive of the drop is tried on the next ones first. Passwords are never saved. Only the extracted report files get a byte copy in `raw/`; the archive itself is not kept.
 
 #### 6.3.1 Report catalogue (MVP)
 
@@ -146,11 +148,11 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | 1 | Appointments carried out | SClínico Administrativo (PDF) | 1 per project year | event | yes | Read from the PDF with tabula (Diogo's script); CSV fallback (§7.1) |
 | 2 | Registered patients by family doctor | P01.01.L01 Inscritos > Utente | **2**: Jan Y and Dec Y | patient | yes | Jan vs Dec shows who left the list; reason set by manual review (§6.4) |
 | 3 | Patient data | P01.01.L03 Inscritos > Dados dos Utentes | 1 (Dec Y) | patient | yes | Nationality, education, profession, registration type, fee-exemption reason. **Morada, Código Postal and Telefone are dropped at import** |
-| 4 | Current registration | P01.01.L04 Inscritos > Contactos Actuais | 1 (Dec Y) | patient | no | Registration date (`Data Inscrição`) and `Local` |
+| 4 | Current registration | P01.01.L04 Inscritos > Contactos Actuais | 1 (Dec Y) | patient | no | Registration date (`Data Inscrição`) and `Local`. **Hidden for now** (`enabled: false`, 2026-12-08) |
 | 5 | Families | P01.01.L06 Famílias > Contactos Actuais | 1 (Dec Y) | family | no | Members per family. **No patient ID**: unit-level aggregate only |
 | 6 | Unit indicators | P02.01.R01 | 1 (Dec Y) | unit | yes | ~200 indicators; two header rows (Num., Den., Valor); compared with the indicator dictionary |
 | 7 | Indicators by doctor | P02.01.R03 | 1 (Dec Y) | doctor | yes | Same, per family doctor |
-| 8 | Compliant / non-compliant patients | P02.01.R04 | 1 (Dec Y) | doctor | no | Cumpridores, não cumpridores, total per indicator and doctor |
+| 8 | Compliant / non-compliant patients | P02.01.R04 | 1 (Dec Y) | doctor | no | Cumpridores, não cumpridores, total per indicator and doctor. **Hidden for now** (`enabled: false`, 2026-12-08) |
 | 9 | Problem list by patient | P04.01.L01 Problemas > Utente | **3 ICPC sets**: A01→H99 (205), K01→S73 (251), S74→Z29 (232) | patient | yes | Target = the 688 codes of the MIM@UF sets. The tutorial shows each set with a copy button; the app checks coverage |
 | 10 | Top problems | P04.R06 Top Problemas > UF e Médico | 1 (Dec Y) | unit | no | |
 | 11 | New problems by patient | P04.01.L05 Novos Problemas > Utente | **12**: one per month | patient-event | yes | |
@@ -181,7 +183,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 | V04 | Period (`Mês`) inside the project year and matching an expected slot | 🔴 outside year · 🟠 unexpected month |
 | V05 | Filter expression and "Páginas" agree (e.g. filter `Mês = 2024-01` but page `Mês: 2024-12`). A page value of `Total` where the filter restricts the field is **not** a conflict | 🟠 "Filtro e páginas indicam meses diferentes" |
 | V06 | Required filter/page values present (e.g. `Flag Médico Família = C/ Med Fam` for P01.01.L01; `Tipo Dado` for P10). **Doctor pages** (`Médico Familia`, `Médico de Registo`, `Médico Consulta`, `Médico`): `Total` ✓; the project's doctor ✓ with a note "só os dados de <médico>"; another doctor 🔴 "exportou a página de outro médico" | 🟠 or 🔴, set per report |
-| V07 | Required columns present, in the expected positions (from the spec). Known untitled columns are named by position (e.g. `Nome`, `ICPC_Descricao`); `Métrica` columns are ignored | 🔴 missing required · 🟠 unexpected extra column |
+| V07 | Required columns present, in the expected positions (from the spec). Known untitled columns are named by position (e.g. `Nome`, `ICPC_Descricao`); `Métrica` columns are ignored. A spec can accept other header texts for a column (`aliases`, e.g. `Nº Novos Utentes` for `Nº Novos Ut` in P04.01.L05) | 🔴 missing required · 🟠 unexpected extra column |
 | V08 | Row count > 0 | 🟠 "Relatório vazio" |
 | V09 | Row count not at the format's row ceiling (1,048,576 for `.xlsx`-type files, which is what MIM@UF exports turned out to be; 65,536 for legacy `.xls`) | 🔴 "Exportação provavelmente truncada; divida a extração" |
 | V10 | Patient ID present and well-formed (9-digit SNS number; falls back to NOP) | 🟠 with count of rows using the NOP fallback or with no ID |
@@ -271,9 +273,10 @@ The project database and the patient dataset are designed so that a Visualizatio
 ### 7.1 SClínico importer
 
 - Step 1 lists "Lista de consultas realizadas (SClínico)" as a report.
-- The user drops the **PDF** exported from SClínico Administrativo. The app reads it locally with tabula (it ships its own Java, so nothing needs installing), using the logic from Diogo's working script.
-- Fallback: a CSV with the documented columns, for when the PDF can't be read.
-- Until the importer exists (M4), the report is listed with a note and does **not** block "Rever e continuar" (decided 2026-11-25, so the M1 gate can be passed).
+- The user drops the **PDF** exported from SClínico Administrativo on "Importar tudo". The app reads it locally with tabula (it ships its own Java, so nothing needs installing), using the clean-up from Diogo's working script (TECH_SPECS §10.1): the 11 columns Data, Hora, Tipo de consulta, Nome, Nº utente, Data de nascimento, Local, Meio de realização, Iniciativa, Forma de marcação, Estado.
+- Fallback: a CSV with at least Data, Utente and Tipo de consulta, for when the PDF can't be read.
+- Built 2026-12-08 (earlier than M4): the report is required, so it now blocks "Rever e continuar" until imported (or acknowledged with warnings).
+- Checks (all 🟠): no appointments (V08), appointments without a date or outside the project's periods (V04), SNS numbers that aren't 9 digits (V10), the same file twice (V11), months with no appointment or in more than one file (S01).
 
 ### 7.2 Update notifier
 

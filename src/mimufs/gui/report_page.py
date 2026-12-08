@@ -24,7 +24,7 @@ from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import icon
 from mimufs.gui.status import color, look, status_pixmap
-from mimufs.gui.widgets import DropZone, StatusLine, clear, label, restyle
+from mimufs.gui.widgets import StatusLine, clear, label, restyle
 
 TILE_COLUMNS = 6
 
@@ -52,9 +52,11 @@ class SlotTile(QFrame):
 
 
 class ReportPage(QWidget):
-    import_requested = Signal(list, str)  # paths, expected report code
+    """Files are imported only from the left bar's "Importar tudo" (no drop zone here)."""
+
     remove_requested = Signal(int)
     skip_requested = Signal(str, bool)
+    table_requested = Signal(int)  # file_id: show it on the right pane's Tabela tab
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -62,14 +64,11 @@ class ReportPage(QWidget):
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(24, 20, 24, 24)
         self.layout_.setSpacing(10)
-        self.drop = DropZone(S.DROP_TITLE, S.DROP_SUBTITLE)
-        self.drop.paths_dropped.connect(lambda paths: self.import_requested.emit(paths, self.code))
         self.copy_buttons: list[QPushButton] = []
 
     def show_report(self, state: ReportState, info: ProjectInfo) -> None:
         self.code = state.code
         spec = state.spec
-        self.drop.setParent(None)
         clear(self.layout_)
         self.copy_buttons = []
         lay = self.layout_
@@ -130,9 +129,7 @@ class ReportPage(QWidget):
         if isinstance(spec, MimufReportSpec) and isinstance(spec.slots, IcpcSetsSlots):
             lay.addWidget(self._icpc_helper(spec.slots.sets_file))
 
-        lay.addSpacing(6)
-        lay.addWidget(self.drop)
-        self.drop.refresh_theme()
+        lay.addWidget(label(S.IMPORT_HINT, "small", wrap=True))
 
         if state.files:
             lay.addSpacing(6)
@@ -143,6 +140,10 @@ class ReportPage(QWidget):
                 slots = ", ".join(labels.get(k, k) for k in f.slot_keys) or f.period or "—"
                 text = f"{f.original_name} · " + S.FILE_LINE.format(slots=slots, rows=f.n_rows)
                 row.addWidget(StatusLine(f.status, text), 1)
+                show = QPushButton(S.SHOW_TABLE)
+                show.setProperty("variant", "link")
+                show.clicked.connect(lambda _=False, i=f.file_id: self.table_requested.emit(i))
+                row.addWidget(show)
                 remove = QPushButton(S.REMOVE_FILE)
                 remove.setIcon(icon("trash", color("muted"), 14))
                 remove.clicked.connect(
@@ -193,6 +194,3 @@ class ReportPage(QWidget):
         answer = QMessageBox.question(self, S.REMOVE_FILE, S.REMOVE_CONFIRM.format(name=name))
         if answer == QMessageBox.StandardButton.Yes:
             self.remove_requested.emit(file_id)
-
-    def set_busy(self, text: str | None) -> None:
-        self.drop.set_busy(text)

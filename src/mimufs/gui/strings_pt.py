@@ -183,14 +183,22 @@ ICPC_HELPER = "CÓDIGOS ICPC PARA COLAR NO MIM@UF"
 ICPC_BATCH = "Lote {n} · {first} → {last} · {count} códigos"
 COPY_CODES = "Copiar códigos"
 COPIED = "Copiado ✓"
-DROP_TITLE = "Largue ficheiros (.xls, .xlsx), uma pasta ou um .zip/.7z"
-DROP_SUBTITLE = "Relatório e extração detetados pelo cabeçalho de cada ficheiro"
 DROP_BUSY = "A importar {name}…"
 IMPORT_BUTTON = "Importar…"
-IMPORT_DIALOG = "Importar ficheiros do MIM@UF"
-IMPORT_FILTER = "Exportações do MIM@UF e arquivos (*.xls *.xlsx *.zip *.7z);;Todos os ficheiros (*)"
+IMPORT_DIALOG = "Importar ficheiros"
+IMPORT_FILTER = (
+    "Exportações do MIM@UF, lista de consultas e arquivos (*.xls *.xlsx *.pdf *.csv *.zip *.7z)"
+    ";;Todos os ficheiros (*)"
+)
 SIDEBAR_DROP_TITLE = "Importar tudo"
-SIDEBAR_DROP_SUBTITLE = "Ficheiros, pastas, .zip ou .7z: cada ficheiro vai para o seu relatório."
+SIDEBAR_DROP_SUBTITLE = (
+    "Exportações do MIM@UF, o PDF de consultas do SClínico, pastas, .zip ou .7z: "
+    "cada ficheiro vai para o seu relatório."
+)
+IMPORT_HINT = (
+    "Para importar, largue os ficheiros em «Importar tudo», à esquerda: o mimufs reconhece o "
+    "relatório e a extração pelo conteúdo de cada ficheiro."
+)
 
 # Password for an encrypted .zip/.7z
 PASSWORD_TITLE = "Arquivo protegido"
@@ -226,6 +234,15 @@ LEVELS = {
 DIAGNOSTICS = "DIAGNÓSTICO"
 NO_ISSUES = "Sem problemas."
 METADATA = "METADADOS"
+TAB_METADATA = "Metadados"
+TAB_DIAGNOSTICS = "Diagnóstico"
+TAB_DIAGNOSTICS_COUNT = "Diagnóstico ({n})"
+TAB_TABLE = "Tabela"
+TABLE_FILE = "Ficheiro"
+TABLE_SIZE = "{rows} linhas · {cols} colunas"
+TABLE_EMPTY = "Ainda não há ficheiros importados neste relatório."
+TABLE_NOTE = "Só a tabela de dados, tal como foi importada (sem o cabeçalho do relatório)."
+SHOW_TABLE = "Ver tabela"
 COPY_SUMMARY = "copiar resumo"
 ACKNOWLEDGE = "Continuar mesmo assim"
 ACKNOWLEDGE_DONE = "Avisos confirmados. Pode continuar."
@@ -242,8 +259,6 @@ GATE_BODY = (
 )
 GATE_READY = "Tudo pronto: pode avançar para a Agregação."
 GATE_BLOCKED = "Ainda falta: {n} relatório(s)."
-IMPORT_ALL = "Importar tudo"
-IMPORT_ALL_SUBTITLE = "Largue aqui todos os ficheiros: o mimufs distribui-os pelos relatórios."
 COL_REPORT = "Relatório"
 COL_CODE = "Código"
 COL_STATUS = "Estado"

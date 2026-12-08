@@ -67,7 +67,7 @@ Build these parts against the interfaces in the docs, and mark their tests `xfai
 
 1. **openpyxl patch**: the `openpyxl.worksheet._reader` code he used to read MIM@UF exports, and the openpyxl version → `readers/openpyxl_compat.py` (pin the version; TECH_SPECS §5.0.1).
 2. **Slot value names**: the exact `Exame MCDT` values of the 7 analyses and the 5 `Tipo Dado` values (only `651029:Colesterol total, s/l`, `Altura(Cm)` and `TAd` are known) → tighten the regexes in the P07.03.01.L01 / P10.01.L01 specs. All headers are done.
-3. **SClínico PDF**: his `tabula.read_pdf(...)` call and the cleanup of its result (options, column names, removal of repeated page headers) → `readers/sclinico_pdf.py` (TECH_SPECS §10.1).
+3. ~~SClínico PDF~~: received and ported 2026-12-08 (TECH_SPECS §10.1). Still needed: the SClínico menu path for its instructions, and a check against a real export.
 4. **Real MIM@UF click-paths** for each report's "Como extrair" instructions; the mockup text is placeholder.
 
 Also on the TODO list (not blocking): ICPC-2 PT redistribution terms; the maintainer-only indicator updater script (TECH_SPECS §19); and the open product questions in PRD §12.2 (doctor pages, optional reports, 20 ICPC codes missing from the MIM@UF sets, glyxambi).

@@ -18,15 +18,22 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - Botão X nos projetos recentes para os remover da lista, com confirmação e a opção de mover os ficheiros para o Lixo.
 - Importar arquivos .zip e .7z, também protegidos por palavra-passe: o mimufs pede a palavra-passe e não a guarda.
 - Zona «Importar tudo» no topo da barra lateral da Extração & Importação, para largar de uma vez ficheiros, pastas e arquivos.
+- A «Lista de consultas realizadas» do SClínico já se importa: o mimufs lê a tabela do PDF neste computador (ou um CSV) e verifica datas, números de utente e meses sem consultas.
+- Separador «Tabela» no painel da direita, com os dados importados de cada ficheiro (só a tabela, sem o cabeçalho do relatório); botão «Ver tabela» ao lado de cada ficheiro.
+- Novos problemas › Utente: aceita também a coluna «Nº Novos Utentes».
 - Quando há uma nova versão, aparece no topo da janela o botão «Descarregar atualização», com a ligação para as novidades no site; os projetos ficam como estão.
 
 ### Alterado
 
+- O painel da direita tem três separadores (Metadados, Diagnóstico, Tabela) e abre no Diagnóstico quando há problemas.
+- Os ficheiros importam-se num só sítio, «Importar tudo», à esquerda; o registo de validação começa fechado.
 - Os passos do projeto (01 a 06) passam para uma barra horizontal no topo, com o estado de cada um (concluído, incompleto, com erros, bloqueado); a barra lateral mostra só os sub-passos do passo aberto.
 - Novo logótipo, com barras horizontais.
 
 ### Removido
 
+- Os relatórios «Contactos atuais» (P01.01.L04) e «Cumpridores por médico» (P02.01.R04) saem da lista, por agora.
+- A zona para largar ficheiros em cada relatório e o estado («Válido», «Incompleto», «Erro») no canto superior direito: a mesma informação está na barra lateral.
 - A nota de privacidade da página inicial e o indicador «offline · 0 ligações de rede» na barra do topo (a política não muda: a única ligação continua a ser a verificação de novas versões).
 
 ### Corrigido

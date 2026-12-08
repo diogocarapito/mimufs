@@ -13,8 +13,9 @@ Written (``generate``):
   like the real exports): 2 + 1 + 1 + 1 + 3 + 3 + 12 + … ≈ 45 files.
 * ``variants/``: one ``.xlsx`` copy, one legacy BIFF ``.xls`` (xlwt), one HTML table renamed
   ``.xls`` (V01), the damaged-title header (``1.01.L03.``), and a file with a ``Total`` footer.
-* ``sclinico/``: a SClínico-style appointments PDF (layout is a placeholder until Diogo's
-  tabula script arrives) and the CSV fallback.
+* ``sclinico/``: a SClínico-style appointments PDF with the real 11-column layout (including
+  names that wrap onto a second line and the merged "Telefone Realizado" cells that Diogo's
+  script repairs) and the CSV fallback.
 * ``header_examples/``: each sheet of the header workbook as its own file (no data rows).
 
 M1 adds the deliberately broken variants for the V/S checks.
@@ -129,7 +130,7 @@ TIPO_RISCO = "Risco de Diabetes Tipo 2"
 RISCOS = ("Baixo", "Ligeiramente moderado", "Moderado", "Alto", "Muito alto")
 
 FixtureKind = Literal[
-    "valid", "xlsx", "legacy_biff", "not_excel", "damaged_title", "footer",
+    "valid", "hidden", "xlsx", "legacy_biff", "not_excel", "damaged_title", "footer",
     "header_example", "sclinico_pdf", "sclinico_csv",
 ]  # fmt: skip
 
@@ -831,7 +832,11 @@ def _file_stem(spec: MimufReportSpec, fill: SlotFill) -> str:
 
 # ---------------------------------------------------------------------------------- SClínico
 
-SCLINICO_PDF_HEADER = ("Data", "N.º Utente", "NOP", "Profissional", "Tipo de Consulta", "Local")
+SCLINICO_PDF_HEADER = (
+    "Data", "Hora", "Tipo de Consulta", "Nome", "N.º Utente", "Data Nasc.", "Local",
+    "Meio de Realização", "Iniciativa", "Forma de Marcação", "Estado",
+)  # fmt: skip
+SCLINICO_PDF_WIDTHS = (0.9, 0.5, 2.0, 2.2, 0.9, 0.9, 0.6, 1.0, 0.7, 1.5, 0.8)
 TIPOS_CONSULTA = (
     "Consulta de Saúde de Adultos",
     "Consulta de Diabetes",
@@ -839,16 +844,75 @@ TIPOS_CONSULTA = (
     "Consulta Aberta",
     "Consulta Não Presencial",
 )
+#: (Meio de realização as tabula reads it, Forma de marcação cell, Estado cell)
+SCLINICO_CELLS = (
+    ("Presencial", "Presencial", "Realizado"),
+    ("Telefone ou", "Telefone Realizado", ""),  # cut and merged cells (Diogo's script fixes)
+    ("Através do", "PresenciaRealizado", ""),
+    ("Presencial", "E-mail Realizado", ""),
+)
 
 
-def sclinico_rows(ctx: Context) -> list[tuple[dt.date, Patient, str, str]]:
+@dataclass(frozen=True)
+class Appointment:
+    day: dt.date
+    hour: str
+    patient: Patient
+    tipo: str
+    local: str
+    cells: tuple[str, str, str]
+    wrapped: bool  # the name continues on a second line of the PDF
+
+    @property
+    def name(self) -> str:
+        return f"{self.patient.name.upper()} SINTETICO DA SILVA" if self.wrapped else (
+            self.patient.name.upper()
+        )  # fmt: skip
+
+
+def sclinico_rows(ctx: Context) -> list[Appointment]:
     rng = ctx.rng("sclinico")
     rows = [
-        (_random_day(rng, ctx.year), p, rng.choice(TIPOS_CONSULTA), rng.choice(("Sede", "Polo")))
+        Appointment(
+            _random_day(rng, ctx.year),
+            f"{rng.randint(8, 19):02d}:{rng.choice((0, 20, 40)):02d}",
+            p,
+            rng.choice(TIPOS_CONSULTA),
+            rng.choice(("Sede", "Polo")),
+            rng.choice(SCLINICO_CELLS),
+            rng.random() < 0.1,
+        )
         for p in ctx.patients
         for _ in range(rng.randint(0, 4))
     ]
-    return sorted(rows, key=lambda r: (r[0], r[1].n))
+    # at least one appointment every month, so the list is complete (S01)
+    rows += [
+        Appointment(
+            dt.date(ctx.year, m, 15),
+            "09:00",
+            ctx.patients[m % len(ctx.patients)],
+            TIPOS_CONSULTA[0],
+            "Sede",
+            SCLINICO_CELLS[0],
+            False,
+        )
+        for m in range(1, 13)
+    ]
+    return sorted(rows, key=lambda r: (r.day, r.hour, r.patient.n))
+
+
+def sclinico_pdf_lines(rows: Sequence[Appointment]) -> list[tuple[str, ...]]:
+    lines: list[tuple[str, ...]] = []
+    for a in rows:
+        meio, forma, estado = a.cells
+        name = a.name.removesuffix(" SINTETICO DA SILVA") if a.wrapped else a.name
+        lines.append((
+            a.day.strftime("%d-%m-%Y"), a.hour, a.tipo, name, str(a.patient.sns),
+            a.patient.birth.strftime("%d-%m-%Y"), a.local, meio, "Utente", forma, estado,
+        ))  # fmt: skip
+        if a.wrapped:
+            lines.append(("", "", "", "SINTETICO DA SILVA", "", "", "", "", "", "", ""))
+    return lines
 
 
 def write_sclinico(ctx: Context, out_dir: Path) -> list[Fixture]:
@@ -859,21 +923,17 @@ def write_sclinico(ctx: Context, out_dir: Path) -> list[Fixture]:
     pdf.write_bytes(
         make_table_pdf(
             SCLINICO_PDF_HEADER,
-            [
-                (d.strftime("%d-%m-%Y"), str(p.sns), str(p.nop), p.doctor, tipo, local)
-                for d, p, tipo, local in rows
-            ],
-            widths=(1, 1, 1, 2.2, 2.2, 0.8),
+            sclinico_pdf_lines(rows),
+            widths=SCLINICO_PDF_WIDTHS,
         )
     )
     csv_path = folder / f"consultas_{ctx.year}.csv"
     with csv_path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.writer(fh, delimiter=";")
-        writer.writerow(
-            ["data_consulta", "utente", "nop", "profissional", "tipo_consulta", "local"]
-        )
+        writer.writerow(["Data", "Hora", "Tipo Consulta", "Nome", "Utente", "Local"])
         writer.writerows(
-            (d.isoformat(), p.sns, p.nop, p.doctor, tipo, local) for d, p, tipo, local in rows
+            (a.day.isoformat(), a.hour, a.tipo, a.name.title(), a.patient.sns, a.local)
+            for a in rows
         )
     return [
         Fixture(
@@ -915,8 +975,10 @@ def generate(
             path = write_rows(
                 out_dir / "valid" / code / f"{_file_stem(spec, fill)}.xls", meta + data
             )
+            # "hidden": a valid file of a report projects don't use for now (enabled: false)
+            kind: FixtureKind = "valid" if spec.enabled else "hidden"
             fixtures.append(
-                Fixture(name, path, "valid", code, fill.slot, len(data), fill.filter_value)
+                Fixture(name, path, kind, code, fill.slot, len(data), fill.filter_value)
             )
 
     variants = out_dir / "variants"

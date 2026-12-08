@@ -64,6 +64,8 @@ header:
     type: ignore
   - at: 8
     header: Nº Novos Ut
+    aliases:
+    - Nº Novos Utentes  # some exports write the header in full (Diogo, 2026-12-08)
     name: Nº Novos Ut
     type: int
 filter_expect: {}

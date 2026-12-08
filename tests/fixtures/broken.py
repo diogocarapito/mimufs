@@ -321,10 +321,16 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
     )
     b.add(
         "V07_extra_column",
-        "P01.01.L04",
+        "P01.01.L06",
         [("V07", W)],
         mutate=(f"{y}-12", lambda r: add_column(r, "Observações", "—")),
         contains=["Coluna inesperada «Observações»"],
+    )
+    b.add(  # an accepted alternative header text (Column.aliases): no issue at all
+        "V07_header_alias",
+        "P04.01.L05",
+        [],
+        mutate=(f"{y}-03", lambda r: set_header(r, 8, "Nº Novos Utentes")),
     )
 
     # V08 — empty

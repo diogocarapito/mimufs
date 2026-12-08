@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QTabWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -24,8 +25,9 @@ from mimufs.core.validation.result import Issue, Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
 from mimufs.gui.periods_editor import PeriodsEditor
-from mimufs.gui.status import color, look, severity_label, status_pixmap
-from mimufs.gui.widgets import DropZone, StatusLine, clear, label
+from mimufs.gui.status import color, look, severity_label, status_icon, status_pixmap
+from mimufs.gui.table_view import TableLoader, TableTab
+from mimufs.gui.widgets import FitScrollArea, StatusLine, clear, label
 
 
 class IssueCard(QFrame):
@@ -53,18 +55,76 @@ class IssueCard(QFrame):
 
 
 class ValidationPane(QWidget):
+    """The right pane: three tabs, Metadados · Diagnóstico · Tabela.
+
+    A report opens on Diagnóstico when it has something to say (issues or files just refused),
+    otherwise on Metadados. Someone exploring tables stays on Tabela from report to report.
+    """
+
     acknowledge_requested = Signal(str)
     doctor_chosen = Signal(str)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, loader: TableLoader | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("ValidationPane")
-        self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(20, 20, 20, 20)
-        self.layout_.setSpacing(10)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        self.tabs = QTabWidget()
+        self.tabs.setObjectName("PaneTabs")
+        self.tabs.setDocumentMode(True)
+        self.metadata = QWidget()
+        self.metadata_layout = self._page_layout(self.metadata)
+        self.diagnostics = QWidget()
+        self.layout_ = self._page_layout(self.diagnostics)
+        self.scrolls = [FitScrollArea(self.metadata), FitScrollArea(self.diagnostics)]
+        self.table = TableTab(loader)
+        self.tabs.addTab(self.scrolls[0], S.TAB_METADATA)
+        self.tabs.addTab(self.scrolls[1], S.TAB_DIAGNOSTICS)
+        self.tabs.addTab(self.table, S.TAB_TABLE)
+        self.tabs.currentChanged.connect(lambda _i: self.refit_later())
+        root.addWidget(self.tabs)
         self.summary = ""
         self.copy_button: QPushButton | None = None
         self.doctor_buttons: list[QPushButton] = []
+
+    @staticmethod
+    def _page_layout(page: QWidget) -> QVBoxLayout:
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(20, 16, 20, 20)
+        layout.setSpacing(10)
+        return layout
+
+    # ------------------------------------------------------------------------ tabs
+
+    METADATA_TAB, DIAGNOSTICS_TAB, TABLE_TAB = 0, 1, 2
+
+    def current_tab(self) -> int:
+        return self.tabs.currentIndex()
+
+    def _set_tabs(self, *, diagnostics: bool, table: bool) -> None:
+        self.tabs.setTabVisible(self.DIAGNOSTICS_TAB, diagnostics)
+        self.tabs.setTabVisible(self.TABLE_TAB, table)
+
+    def _diagnostics_label(self, issues: Sequence[Issue]) -> None:
+        n = len(issues)
+        self.tabs.setTabText(
+            self.DIAGNOSTICS_TAB, S.TAB_DIAGNOSTICS_COUNT.format(n=n) if n else S.TAB_DIAGNOSTICS
+        )
+        # icon + colour + count, never colour alone (CLAUDE.md rule 7)
+        severity = max((i.severity for i in issues), default=Status.VALID)
+        self.tabs.setTabIcon(self.DIAGNOSTICS_TAB, status_icon(severity))
+
+    def show_table(self, file_id: int) -> None:
+        """ "Ver tabela" next to a file: that file, on the Tabela tab."""
+        self.table.set_files(self.table.files, select=file_id)
+        self.tabs.setCurrentIndex(self.TABLE_TAB)
+
+    def refit_later(self) -> None:
+        for scroll in self.scrolls:
+            scroll.refit_later()
+
+    # --------------------------------------------------------------------- content
 
     def show_report(
         self,
@@ -75,15 +135,16 @@ class ValidationPane(QWidget):
     ) -> None:
         """``doctors``: names to offer when the project's doctor isn't in the list (S05)."""
         clear(self.layout_)
+        clear(self.metadata_layout)
         self.doctor_buttons = []
         lay = self.layout_
-        if rejected:
+        refused = [issue for outcome in rejected for issue in outcome.issues]
+        if refused:
             lay.addWidget(label(S.LAST_IMPORT, "section"))
-            for outcome in rejected:
-                for issue in outcome.issues:
-                    lay.addWidget(IssueCard(issue))
+            for issue in refused:
+                lay.addWidget(IssueCard(issue))
             lay.addSpacing(8)
-        lay.addWidget(label(S.DIAGNOSTICS, "section"))
+            lay.addWidget(label(S.DIAGNOSTICS, "section"))
         if not state.issues:
             lay.addWidget(label(S.NO_ISSUES, "muted"))
         for issue in state.issues:
@@ -107,7 +168,9 @@ class ValidationPane(QWidget):
                 row.addWidget(button)
                 row.addStretch(1)
                 lay.addLayout(row)
-        lay.addSpacing(10)
+        lay.addStretch(1)
+
+        meta = self.metadata_layout
         head = QHBoxLayout()
         head.addWidget(label(S.METADATA, "section"))
         head.addStretch(1)
@@ -116,7 +179,7 @@ class ValidationPane(QWidget):
         self.summary = card.markdown()
         self.copy_button.clicked.connect(lambda: QGuiApplication.clipboard().setText(self.summary))
         head.addWidget(self.copy_button)
-        lay.addLayout(head)
+        meta.addLayout(head)
         grid = QGridLayout()
         grid.setHorizontalSpacing(14)
         grid.setVerticalSpacing(8)
@@ -124,22 +187,41 @@ class ValidationPane(QWidget):
             grid.addWidget(label(name, name="InfoLabel"), n, 0, Qt.AlignmentFlag.AlignTop)
             grid.addWidget(label(value, "body", wrap=True), n, 1)
         grid.setColumnStretch(1, 1)
-        lay.addLayout(grid)
-        lay.addStretch(1)
+        meta.addLayout(grid)
+        meta.addStretch(1)
+
+        self._set_tabs(diagnostics=True, table=True)
+        self._diagnostics_label([*refused, *state.issues])
+        self.table.set_files(state.files)
+        exploring = self.current_tab() == self.TABLE_TAB and bool(state.files)
+        if not exploring:
+            has_news = bool(refused or state.issues)
+            self.tabs.setCurrentIndex(self.DIAGNOSTICS_TAB if has_news else self.METADATA_TAB)
+        self.refit_later()
 
     def show_rejected(self, outcomes: Sequence[ImportOutcome]) -> None:
         clear(self.layout_)
+        clear(self.metadata_layout)
         self.layout_.addWidget(label(S.LAST_IMPORT, "section"))
-        for outcome in outcomes:
-            for issue in outcome.issues:
-                self.layout_.addWidget(IssueCard(issue))
+        issues = [issue for outcome in outcomes for issue in outcome.issues]
+        for issue in issues:
+            self.layout_.addWidget(IssueCard(issue))
         self.layout_.addStretch(1)
+        self.metadata_layout.addStretch(1)
+        self._set_tabs(diagnostics=True, table=False)
+        self._diagnostics_label(issues)
+        self.tabs.setCurrentIndex(self.DIAGNOSTICS_TAB)
+        self.refit_later()
 
     def show_message(self, title: str, text: str) -> None:
         clear(self.layout_)
-        self.layout_.addWidget(label(title, "section"))
-        self.layout_.addWidget(label(text, "muted", wrap=True))
-        self.layout_.addStretch(1)
+        clear(self.metadata_layout)
+        self.metadata_layout.addWidget(label(title, "section"))
+        self.metadata_layout.addWidget(label(text, "muted", wrap=True))
+        self.metadata_layout.addStretch(1)
+        self._set_tabs(diagnostics=False, table=False)
+        self.tabs.setCurrentIndex(self.METADATA_TAB)
+        self.refit_later()
 
 
 class GatePage(QWidget):
@@ -148,19 +230,15 @@ class GatePage(QWidget):
     open_report = Signal(str)
     acknowledge_requested = Signal(str)
     skip_requested = Signal(str, bool)
-    import_requested = Signal(list, str)
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(24, 20, 24, 24)
         self.layout_.setSpacing(10)
-        self.drop = DropZone(S.IMPORT_ALL, S.IMPORT_ALL_SUBTITLE)
-        self.drop.paths_dropped.connect(lambda paths: self.import_requested.emit(paths, ""))
         self.passes = False
 
     def show_overview(self, states: Sequence[ReportState]) -> None:
-        self.drop.setParent(None)
         clear(self.layout_)
         lay = self.layout_
         lay.addWidget(label(S.GATE_TITLE, "title"))
@@ -170,9 +248,7 @@ class GatePage(QWidget):
         status = Status.VALID if self.passes else Status.WARNING
         text = S.GATE_READY if self.passes else S.GATE_BLOCKED.format(n=len(blocking))
         lay.addWidget(StatusLine(status, text))
-        lay.addSpacing(6)
-        lay.addWidget(self.drop)
-        self.drop.refresh_theme()
+        lay.addWidget(label(S.IMPORT_HINT, "small", wrap=True))
         lay.addSpacing(6)
         grid = QGridLayout()
         grid.setHorizontalSpacing(16)
@@ -218,9 +294,6 @@ class GatePage(QWidget):
         grid.setVerticalSpacing(10)
         lay.addLayout(grid)
         lay.addStretch(1)
-
-    def set_busy(self, text: str | None) -> None:
-        self.drop.set_busy(text)
 
 
 class ProjectPage(QWidget):

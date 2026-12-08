@@ -31,6 +31,24 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Este tipo de ficheiro ainda não é suportado ({what}).",
         "{hint}",
     ),
+    "V01.pdf_unreadable": (
+        "Não foi possível ler a tabela deste PDF.",
+        "Confirme que é a «Lista de consultas realizadas» exportada do SClínico, sem alterações. "
+        "Em alternativa, use um CSV com as colunas Data, Utente e Tipo de consulta.",
+    ),
+    "V01.pdf_no_table": (
+        "O PDF não tem a tabela da lista de consultas (11 colunas: Data, Hora, Tipo de consulta…).",
+        "Exporte a «Lista de consultas realizadas» do SClínico e largue esse PDF.",
+    ),
+    "V01.java": (
+        "O leitor de PDF (Java) não arrancou neste computador.",
+        "Pode ser bloqueado pelo antivírus. Em alternativa, use um CSV com as colunas Data, "
+        "Utente e Tipo de consulta.",
+    ),
+    "V01.appointments_csv": (
+        "O CSV da lista de consultas não tem as colunas necessárias ({detail}).",
+        "O CSV precisa, pelo menos, das colunas Data, Utente e Tipo de consulta.",
+    ),
     "V01.archive_password": (
         "O arquivo está protegido por palavra-passe e não foi indicada nenhuma.",
         "Largue o arquivo de novo e escreva a palavra-passe quando o mimufs a pedir.",
@@ -59,6 +77,10 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V02.unknown": (
         "Relatório não reconhecido: «{title}».",
         "Confirme que exportou um dos relatórios da lista e largue o ficheiro sem o alterar.",
+    ),
+    "V02.disabled": (
+        "O relatório {report} ({title}) não é usado nesta versão do mimufs.",
+        "Não precisa de o importar.",
     ),
     "V02.wrong_report": (
         "Este ficheiro é o {found} ({found_title}), não o {expected}.",
@@ -97,6 +119,15 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V04.unknown_icpc_set": (
         "Os códigos ICPC do filtro não correspondem a nenhum dos lotes ({n} códigos).",
         "Use o botão «Copiar códigos» de cada lote e cole a lista no filtro ICPC do MIM@UF.",
+    ),
+    "V04.appointments_undated": (
+        "{n} consulta{s} sem data válida.",
+        "Confirme essas linhas no PDF; sem data não entram nos cálculos.",
+    ),
+    "V04.appointments_outside": (
+        "{n} consulta{s} fora do período do projeto ({period}): de {first} a {last}.",
+        "Não é grave: essas consultas não são usadas. Para as evitar, exporte só o período do "
+        "projeto.",
     ),
     # V05 — filter vs pages
     "V05.conflict": (
@@ -152,6 +183,10 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V10.ids": (
         "{summary}",
         "É normal em poucos casos. Se forem muitas linhas, confirme a coluna Utente na exportação.",
+    ),
+    "V10.appointment_ids": (
+        "{n} consulta{s} sem número de utente válido (9 dígitos).",
+        None,
     ),
     # V11 — duplicates
     "V11.same_file": (

@@ -40,9 +40,13 @@ def _raw(fixtures: dict[str, mf.Fixture], name: str) -> RawSheet:
 def test_every_slot_of_every_report_has_a_valid_file(
     synthetic_fixtures: dict[str, mf.Fixture],
 ) -> None:
-    valid = {name for name, f in synthetic_fixtures.items() if f.kind == "valid"}
+    valid = {name for name, f in synthetic_fixtures.items() if f.kind in ("valid", "hidden")}
     assert valid == set(VALID)
-    assert {f.code for f in synthetic_fixtures.values() if f.kind == "valid"} == set(SPECS)
+    assert {f.code for f in synthetic_fixtures.values() if f.kind in ("valid", "hidden")} == set(
+        SPECS
+    )
+    hidden = {f.code for f in synthetic_fixtures.values() if f.kind == "hidden"}
+    assert hidden == {c for c, s in SPECS.items() if not s.enabled}
 
 
 def _expected_slot(raw: RawSheet, spec: MimufReportSpec) -> str | None:
@@ -200,17 +204,18 @@ def test_sclinico_csv_fallback_reads(synthetic_fixtures: dict[str, mf.Fixture]) 
     frame = sclinico_pdf.read_appointments(fixture.path)
     assert frame.columns == list(sclinico_pdf.OUTPUT_COLUMNS)
     assert frame.height == fixture.n_rows
-    assert frame["data_consulta"].dtype == pl.Date
-    assert frame["data_consulta"].null_count() == 0
-    assert frame["data_consulta"].dt.year().unique().to_list() == [mf.YEAR]
+    assert frame["data"].dtype == pl.Date
+    assert frame["data"].null_count() == 0
+    assert frame["data"].dt.year().unique().to_list() == [mf.YEAR]
 
 
 @pytest.mark.requires_java
 @pytest.mark.skipif(java_runtime.find_java() is None, reason="no Java runtime on this machine")
 def test_sclinico_style_pdf_reads_with_tabula(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     fixture = synthetic_fixtures["sclinico/pdf"]
-    tables = tabula_runner.read_pdf_tables(
-        fixture.path, lattice=True, pandas_options={"dtype": str}
-    )
-    assert sum(len(t) for t in tables) == fixture.n_rows
+    tables = tabula_runner.read_pdf_tables(fixture.path, pages="all", pandas_options={"dtype": str})
     assert all(t.shape[1] == len(mf.SCLINICO_PDF_HEADER) for t in tables)
+    frame = sclinico_pdf.read_appointments(fixture.path)  # wrapped names joined again
+    assert frame.height == fixture.n_rows
+    assert frame["estado"].to_list() == ["Realizado"] * fixture.n_rows
+    assert frame["nome"].str.contains("Sintetico Da Silva").any()

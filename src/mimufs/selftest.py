@@ -126,6 +126,21 @@ def check_java(tmp: Path) -> str:
     n = sum(len(t) for t in tables)
     if n != len(rows):
         raise RuntimeError(f"tabula read {n} rows, expected {len(rows)}")
+    # the SClínico reader itself (Diogo's script): 11 columns, a name wrapped onto a 2nd line
+    from mimufs.core.readers import sclinico_pdf
+
+    line = ["07-01-2024", "11:20", "Consulta Aberta", "UTENTE TESTE", "900000001", "11-05-1940",
+            "Sede", "Presencial", "Utente", "Telefone Realizado", ""]  # fmt: skip
+    wrapped = ["", "", "", "DA SILVA", "", "", "", "", "", "", ""]
+    header = ["Data", "Hora", "Tipo", "Nome", "Utente", "Nasc.", "Local", "Meio", "Iniciativa",
+              "Forma de marcação", "Estado"]  # fmt: skip
+    widths = (0.9, 0.5, 2.0, 2.2, 0.9, 0.9, 0.6, 1.0, 0.7, 1.5, 0.8)
+    pdf = tmp / "consultas.pdf"
+    pdf.write_bytes(make_table_pdf(header, [line, wrapped, line], widths=widths))
+    frame = sclinico_pdf.read_pdf(pdf)
+    got = (frame.height, frame["nome"][0], frame["forma_marcacao"][0], frame["estado"][0])
+    if got != (2, "Utente Teste Da Silva", "Telefone", "Realizado"):
+        raise RuntimeError(f"SClínico reader: unexpected result {got[:1]}")
     kind = "bundled JRE" if runtime.bundled else "system Java"
     return f"{kind}: {runtime.version}"
 

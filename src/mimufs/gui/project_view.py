@@ -36,7 +36,7 @@ from mimufs.gui.password_dialog import ask_password
 from mimufs.gui.report_page import ReportPage
 from mimufs.gui.status import color, locked_icon, look, status_icon
 from mimufs.gui.stepper import StepBar
-from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, StatusPill, label
+from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -82,7 +82,6 @@ class ProjectView(QWidget):
         self.phase = ""
         self.ask_password: PasswordPrompt = lambda name, wrong: ask_password(name, wrong, self)
         self.last_outcomes: list[ImportOutcome] = []
-        self.last_target = ""  # the report page the last import was dropped on ("" = gate)
         self.busy = False
         self.gate_passes = False
 
@@ -157,24 +156,21 @@ class ProjectView(QWidget):
         top.setObjectName("TopBar")
         top_layout = QHBoxLayout(top)
         top_layout.setContentsMargins(20, 10, 20, 10)
+        # no status pill: the left bar and the step bar already show each status
         self.breadcrumb = label("", name="Breadcrumb")
-        self.pill = StatusPill()
         top_layout.addWidget(self.breadcrumb, 1)
-        top_layout.addWidget(self.pill)
         lay.addWidget(top)
 
         self.stack = QStackedWidget()
         self.project_page = ProjectPage()
         self.project_page.save_requested.connect(self._save_info)
         self.report_page = ReportPage()
-        self.report_page.import_requested.connect(self.import_paths)
         self.report_page.remove_requested.connect(self._remove_file)
         self.report_page.skip_requested.connect(self._skip)
         self.gate_page = GatePage()
         self.gate_page.open_report.connect(lambda code: self.select(("report", code)))
         self.gate_page.acknowledge_requested.connect(self._acknowledge)
         self.gate_page.skip_requested.connect(self._skip)
-        self.gate_page.import_requested.connect(self.import_paths)
         self.locked_page = LockedPage()
         self.scrolls: dict[QWidget, FitScrollArea] = {}
         for page in (self.project_page, self.report_page, self.gate_page, self.locked_page):
@@ -183,16 +179,15 @@ class ProjectView(QWidget):
             self.stack.addWidget(area)
         content = self.stack
 
-        self.pane = ValidationPane()
+        self.pane = ValidationPane(self.project.file_table)
         self.pane.acknowledge_requested.connect(self._acknowledge)
         self.pane.doctor_chosen.connect(self._choose_doctor)
-        pane_scroll = FitScrollArea(self.pane)
-        pane_scroll.setMinimumWidth(340)
-        self.pane_scroll = pane_scroll
+        self.pane.setMinimumWidth(340)
+        self.report_page.table_requested.connect(self.pane.show_table)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(content)
-        splitter.addWidget(pane_scroll)
+        splitter.addWidget(self.pane)
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
         splitter.setSizes([680, 420])
@@ -376,21 +371,18 @@ class ProjectView(QWidget):
         phase_name = dict(S.PHASES)[phase]
         crumbs = [f"{phase} {phase_name}"]
         rejected = [o for o in self.last_outcomes if o.file_id is None]
-        self.pane_scroll.setVisible(key[0] != "gate" or bool(rejected))
+        self.pane.setVisible(key[0] != "gate" or bool(rejected))
         if key[0] == "project":
             self.project_page.show_info(info, self.project.folder)
             self._show_page(self.project_page)
-            self.pill.set_status(Status.VALID)
             self.pane.show_message(S.METADATA, str(self.project.db_path))
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])
         elif key[0] == "report":
             state = self.states[key[1]]
             self.report_page.show_report(state, info)
             self._show_page(self.report_page)
-            self.pill.set_status(state.status)
             card = build_card(self.project, state)
-            dropped_here = self.last_target == state.code
-            mine = [o for o in rejected if dropped_here or o.code in (None, state.code)]
+            mine = [o for o in rejected if o.code in (None, state.code)]
             doctors = (
                 self.project.doctor_candidates(state.code)
                 if any(i.check_id == "S05" for i in state.issues)
@@ -401,7 +393,6 @@ class ProjectView(QWidget):
         elif key[0] == "gate":
             self.gate_page.show_overview(list(self.states.values()))
             self._show_page(self.gate_page)
-            self.pill.set_status(Status.VALID if self.gate_passes else Status.WARNING)
             if rejected:
                 self.pane.show_rejected(rejected)
             else:
@@ -411,11 +402,10 @@ class ProjectView(QWidget):
             title = S.PHASE_SUBSTEPS.get(phase, ("",))[int(key[2])] if len(key) > 2 else phase_name
             self.locked_page.show_phase(title)
             self._show_page(self.locked_page)
-            self.pill.set_status(Status.PENDING, S.STATUS_LOCKED)
             self.pane.show_message(S.PHASE_LOCKED_TITLE, S.PHASE_LOCKED_BODY)
             crumbs.append(title)
         self.breadcrumb.setText("  ›  ".join(crumbs))
-        self.pane_scroll.refit_later()
+        self.pane.refit_later()
         self._update_footer()
 
     def _show_page(self, page: QWidget) -> None:
@@ -456,7 +446,6 @@ class ProjectView(QWidget):
             return
         passwords = self._passwords(paths)
         self.busy = True
-        self.last_target = code
         self._set_busy(S.DROP_BUSY.format(name=paths[0].name))
         started = time.perf_counter()
         worker = Worker(self.project.import_paths, paths, code or None, with_progress=True,
@@ -492,8 +481,6 @@ class ProjectView(QWidget):
         return found
 
     def _set_busy(self, text: str | None) -> None:
-        self.report_page.set_busy(text)
-        self.gate_page.set_busy(text)
         self.drop.set_busy(text)
 
     def _imported(self, outcomes: Any, seconds: float) -> None:

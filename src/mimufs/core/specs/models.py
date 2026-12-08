@@ -56,11 +56,14 @@ class Column(_Model):
     export_default: bool = True
     row2: bool = Field(False, description="The header text lives in the second header row")
     match: Literal["exact", "startswith"] = "exact"
+    aliases: tuple[str, ...] = Field((), description="Other header texts accepted (exact)")
     parse: Literal["decimal_pt"] | None = None
 
     def matches(self, cell: str) -> bool:
         """Whether a (whitespace-normalised) header cell matches this column."""
         got = _normalise_cell(cell)
+        if got in self.aliases:
+            return True
         if self.match == "startswith":
             return got.startswith(self.header)
         return got == self.header
@@ -208,6 +211,7 @@ class _SpecBase(_Model):
     group: str = Field(min_length=1, description="Section of the report checklist (PT-PT)")
     level: Level
     required: bool
+    enabled: bool = Field(True, description="False: hidden from projects for now")
     purpose: str = Field(min_length=1, description="PT-PT, one line")
     instructions: tuple[str, ...] = Field(min_length=1, description="PT-PT steps")
     slots: Slots
@@ -265,6 +269,7 @@ class MimufReportSpec(_SpecBase):
 class SclinicoReportSpec(_SpecBase):
     source: Literal["sclinico_pdf"]
     output_contract: tuple[str, ...] = Field(min_length=1)
+    column_labels: dict[str, str] = Field(default_factory=dict)  # contract column -> PT-PT
     todo: str | None = None
 
     @field_validator("code")
