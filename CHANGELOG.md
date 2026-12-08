@@ -13,6 +13,10 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ## [Não publicado]
 
+### Adicionado
+
+- Botão X nos projetos recentes para os remover da lista, com confirmação e a opção de mover os ficheiros para o Lixo.
+
 ### Alterado
 
 - Novo logótipo, com barras horizontais.
