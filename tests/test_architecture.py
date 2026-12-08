@@ -103,5 +103,6 @@ def test_selftest_passes(tmp_path: Path) -> None:
     lines = report.read_text(encoding="utf-8").splitlines()
     assert lines[-1] == "selftest passed"
     assert {line.split(":")[0] for line in lines if line.startswith("ok ")} == {
-        "ok   specs", "ok   duckdb", "ok   excel", "ok   java+tabula", "ok   netguard", "ok   qt",
+        "ok   specs", "ok   duckdb", "ok   excel", "ok   archives", "ok   java+tabula",
+        "ok   netguard", "ok   qt",
     }  # fmt: skip

@@ -33,6 +33,8 @@ dependencies = [
     "platformdirs>=4.3",
     "truststore>=0.10",
     "packaging>=24",
+    "pyzipper>=0.4.0",
+    "py7zr>=1.1.4",
 ]
 
 [project.urls]
@@ -86,7 +88,7 @@ plugins = ["pydantic.mypy"]
 files = ["src/mimufs"]
 
 [[tool.mypy.overrides]]
-module = ["openpyxl.*", "xlrd.*", "tabula.*", "xlwt.*"]
+module = ["openpyxl.*", "xlrd.*", "tabula.*", "xlwt.*", "pyzipper.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

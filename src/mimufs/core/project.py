@@ -25,8 +25,9 @@ import json
 import logging
 import re
 import shutil
+import tempfile
 import threading
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
@@ -38,6 +39,7 @@ import polars as pl
 
 from mimufs import __version__
 from mimufs.core import db, period
+from mimufs.core.archives import MAX_DEPTH, ArchiveError, archive_kind, expand_paths, extract
 from mimufs.core.period import Period, PeriodError
 from mimufs.core.readers import sclinico_pdf
 from mimufs.core.readers.excel import FileFormat, UnreadableFileError
@@ -406,19 +408,22 @@ class Project:
         paths: Iterable[Path],
         expected_code: str | None = None,
         progress: Callable[[int, str], None] | None = None,
+        passwords: Mapping[Path, str] | None = None,
     ) -> list[ImportOutcome]:
-        """Import files and folders (recursively). ``expected_code``: the report page they
-        were dropped on (a file of another report is then refused with V02)."""
-        files = sorted(_expand(paths))
+        """Import files, folders (recursively) and .zip/.7z archives. ``expected_code``: the
+        report page they were dropped on (a file of another report is then refused with V02).
+        ``passwords``: per encrypted archive; archives inside it try the same password."""
         outcomes: list[ImportOutcome] = []
         touched: set[str] = set()
-        for n, path in enumerate(files, start=1):
-            if progress:
-                progress(int(100 * (n - 1) / max(len(files), 1)), path.name)
-            outcome = self._import_one(path, expected_code)
-            outcomes.append(outcome)
-            if outcome.code and outcome.file_id is not None:
-                touched.add(outcome.code)
+        with self._unpacked(paths, passwords or {}) as (files, refused):
+            outcomes += refused
+            for n, (path, name) in enumerate(files, start=1):
+                if progress:
+                    progress(int(100 * (n - 1) / max(len(files), 1)), name)
+                outcome = self._import_one(path, expected_code, name)
+                outcomes.append(outcome)
+                if outcome.code and outcome.file_id is not None:
+                    touched.add(outcome.code)
         report_issues: dict[str, list[Issue]] = {}
         for code in touched:
             issues = self.revalidate(code)
@@ -433,8 +438,47 @@ class Project:
             progress(100, "")
         return final
 
-    def _import_one(self, path: Path, expected_code: str | None) -> ImportOutcome:
-        name = path.name
+    @contextmanager
+    def _unpacked(
+        self, paths: Iterable[Path], passwords: Mapping[Path, str]
+    ) -> Iterator[tuple[list[tuple[Path, str]], list[ImportOutcome]]]:
+        """The files to import as (path, name shown to the user), with archives unpacked into
+        a hidden folder inside the project (deleted afterwards), and the refused archives."""
+        work: Path | None = None
+        files: list[tuple[Path, str]] = []
+        refused: list[ImportOutcome] = []
+        queue = [(p, p.name, 0, passwords.get(p)) for p in sorted(expand_paths(paths))]
+        try:
+            while queue:
+                path, name, depth, password = queue.pop(0)
+                if archive_kind(path) is None:
+                    files.append((path, name))
+                    continue
+                if depth >= MAX_DEPTH:
+                    refused.append(_rejected(name, None, "V01.archive_nested"))
+                    continue
+                if work is None:
+                    work = Path(tempfile.mkdtemp(prefix=".a-importar-", dir=self.folder))
+                dest = Path(tempfile.mkdtemp(dir=work))
+                try:
+                    inside = extract(path, dest, password)
+                except ArchiveError as exc:
+                    refused.append(_rejected(name, None, f"V01.archive_{exc.reason}"))
+                    continue
+                if not inside:
+                    refused.append(_rejected(name, None, "V01.archive_empty"))
+                for member in inside:
+                    shown = f"{name} › {member.relative_to(dest).as_posix()}"
+                    queue.append((member, shown, depth + 1, passwords.get(member, password)))
+            files.sort(key=lambda item: item[1])
+            yield files, refused
+        finally:
+            if work is not None:
+                shutil.rmtree(work, ignore_errors=True)
+
+    def _import_one(self, path: Path, expected_code: str | None,
+                    name: str | None = None) -> ImportOutcome:  # fmt: skip
+        name = name or path.name
         try:
             data = path.read_bytes()
         except OSError:
@@ -778,18 +822,6 @@ class Project:
 
 
 # ----------------------------------------------------------------------------- helpers
-
-
-def _expand(paths: Iterable[Path]) -> set[Path]:
-    out: set[Path] = set()
-    for path in paths:
-        if path.is_dir():
-            out |= {
-                p for p in path.rglob("*") if p.is_file() and not p.name.startswith((".", "~$"))
-            }
-        elif path.is_file():
-            out.add(path)
-    return out
 
 
 def _rejected(name: str, code: str | None, template: str, **values: object) -> ImportOutcome:

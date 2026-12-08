@@ -85,6 +85,34 @@ def check_excel(tmp: Path) -> str:
     return f"openpyxl {openpyxl.__version__}"
 
 
+def check_archives(tmp: Path) -> str:
+    """Encrypted .zip (AES) and .7z round trips: the compiled py7zr/pyzipper deps load."""
+    import zipfile
+
+    import py7zr
+    import pyzipper
+
+    from mimufs.core.archives import check_password, extract, needs_password
+
+    data = b"mimufs selftest" * 64
+    zip_path, sz_path = tmp / "selftest.zip", tmp / "selftest.7z"
+    with pyzipper.AESZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED,
+                             encryption=pyzipper.WZ_AES) as zf:  # fmt: skip
+        zf.setpassword(b"selftest")
+        zf.writestr("a.txt", data)
+    with py7zr.SevenZipFile(sz_path, "w", password="selftest", header_encryption=True) as sz:
+        sz.writestr(data, "a.txt")
+    for path in (zip_path, sz_path):
+        if not needs_password(path) or not check_password(path, "selftest"):
+            raise RuntimeError(f"{path.suffix}: password not recognised")
+        dest = tmp / f"out{path.suffix}"
+        dest.mkdir()
+        (out,) = extract(path, dest, "selftest")
+        if out.read_bytes() != data:
+            raise RuntimeError(f"{path.suffix}: wrong content")
+    return f"py7zr {py7zr.__version__}, pyzipper"
+
+
 def check_java(tmp: Path) -> str:
     from mimufs.core.readers import java_runtime, tabula_runner
     from mimufs.selftest_pdf import make_table_pdf
@@ -143,6 +171,7 @@ CHECKS: tuple[tuple[str, Callable[[Path], str]], ...] = (
     ("specs", check_specs),
     ("duckdb", check_duckdb),
     ("excel", check_excel),
+    ("archives", check_archives),
     ("java+tabula", check_java),
     ("netguard", check_netguard),
     ("qt", check_qt),

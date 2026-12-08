@@ -31,6 +31,30 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Este tipo de ficheiro ainda não é suportado ({what}).",
         "{hint}",
     ),
+    "V01.archive_password": (
+        "O arquivo está protegido por palavra-passe e não foi indicada nenhuma.",
+        "Largue o arquivo de novo e escreva a palavra-passe quando o mimufs a pedir.",
+    ),
+    "V01.archive_wrong_password": (
+        "A palavra-passe não abre este arquivo.",
+        "Largue o arquivo de novo e confirme a palavra-passe (maiúsculas e minúsculas contam).",
+    ),
+    "V01.archive_corrupt": (
+        "O arquivo (.zip ou .7z) está danificado ou incompleto.",
+        "Crie o arquivo de novo, ou largue diretamente os ficheiros ou a pasta.",
+    ),
+    "V01.archive_too_big": (
+        "O arquivo é demasiado grande para importar (mais de 2 GB depois de aberto).",
+        "Abra-o no computador e largue apenas os ficheiros do MIM@UF.",
+    ),
+    "V01.archive_empty": (
+        "O arquivo não tem ficheiros para importar.",
+        "Confirme que juntou as exportações do MIM@UF ao arquivo.",
+    ),
+    "V01.archive_nested": (
+        "O arquivo tem demasiados arquivos uns dentro dos outros.",
+        "Abra-o no computador e largue a pasta com os ficheiros do MIM@UF.",
+    ),
     # V02 — report recognised
     "V02.unknown": (
         "Relatório não reconhecido: «{title}».",
