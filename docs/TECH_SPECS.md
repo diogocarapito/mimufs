@@ -582,7 +582,7 @@ def _hook(event, args):
 ```
 
 - `_updater_active` is a `contextvars.ContextVar` set only inside `update.check()`.
-- As built (M0), the hook also vetoes `socket.sendto`, `socket.sendmsg` and `urllib.Request`; loopback and `AF_UNIX` traffic is allowed (it never leaves the machine, and Windows builds `socket.socketpair()` on localhost). Blocked attempts are counted and shown in the title-bar badge tooltip.
+- As built (M0), the hook also vetoes `socket.sendto`, `socket.sendmsg` and `urllib.Request`; loopback and `AF_UNIX` traffic is allowed (it never leaves the machine, and Windows builds `socket.socketpair()` on localhost). Blocked attempts are counted (`netguard.stats()`) and logged as warnings (the title-bar badge that showed them was removed on 2026-12-08).
 - Any library that tries to phone home fails loudly in development and silently (logged) in release.
 - This only covers Python-level sockets, which is why no Qt networking is used and DuckDB extension downloads are disabled. The **Java subprocess** used by tabula is outside Python, so the hook can't see it. tabula-java makes no network calls, and the OS-level offline test below covers it.
 
@@ -608,6 +608,7 @@ The Sobre page and the in-app "Sobre" dialog state exactly what the update reque
   "released": "2027-01-15",
   "min_supported": "0.1.0",
   "download_url": "https://mimufs.com/#download",
+  "changelog_url": "https://mimufs.com/changelog.html",
   "notes_pt": ["Novo relatório P05.01.L02", "Correção na validação de trimestres"]
 }
 ```
@@ -617,8 +618,9 @@ Flow:
 1. At start-up, if `settings.update_check` is on and the last check was more than 24 h ago, run the check in a worker thread.
 2. Use `urllib.request` with a 5 s timeout, the **operating system's certificate store via `truststore`** (always on: SPMS networks probably inspect HTTPS, and their root certificate lives in the Windows store, not in Python's bundled certificates), User-Agent `mimufs/<ver>`, and no other headers.
 3. Compare versions with `packaging.version.Version`. If `latest > current` and `latest != settings.ignored_version`, show the dialog (Descarregar / Lembrar mais tarde / Ignorar esta versão).
-4. "Descarregar" opens `download_url` in the system browser (`QDesktopServices.openUrl`). There is no in-app downloading.
-5. Settings: `update_check: bool` (default `true`), `ignored_version: str | null`, `last_check: iso8601`.
+4. "Descarregar" opens `download_url` in the system browser (`QDesktopServices.openUrl`). There is no in-app downloading. `download_url` and `changelog_url` must start with `https://mimufs.com/` or the GitHub repo, or the document is rejected.
+5. The title bar's `UpdateNotice` (`gui/update_dialog.py`) shows **Novidades da X.Y.Z** (`changelog_url#vX.Y.Z`; `build_site.py` gives each release that anchor) and **Descarregar atualização** (`download_url`). The last `version.json` read is kept in `settings.version_doc`, and `update.known_update()` re-evaluates it at every launch with no request, so the button stays until the version is installed (the running version catches up) or ignored. A failed check keeps the previous document.
+6. Settings: `update_check: bool` (default `true`), `ignored_version: str | null`, `last_check: iso8601`, `version_doc: object | null`.
 
 ---
 
@@ -629,7 +631,7 @@ Flow:
 Chosen direction: **B v2, console style**. The window is fixed, and the panes inside it scroll independently. There is no page-level scrolling. Reference mockups, screenshots and the theme token table: `docs/ui/` (start with `docs/ui/README.md`).
 
 ```
-┌ TitleBar: app · project file · offline badge · theme toggle · settings ───────────────┐
+┌ TitleBar: app · project file · [Novidades · ⤓ Descarregar atualização] · theme · settings ┐
 ├ StepBar: ✓ 01 Projeto ── ⚠ 02 Extração & Importação 9/18 ── 🔒 03 Agregação ── … 06 ──┤
 ├ Left bar (296px) ───────────────────────┬ Breadcrumb · status pill ────────────────────┤
 │ PROJETO · title · doctor                │ ContentPane (QScrollArea) │ ValidationPane    │

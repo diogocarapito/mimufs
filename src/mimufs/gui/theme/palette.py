@@ -133,9 +133,7 @@ QToolTip {{ background: {panel}; color: {text}; border: 1px solid {border}; padd
     background: transparent; border: none; padding: 0;
 }}
 #ProjectName {{ font-family: "{mono}"; font-size: 12px; color: {muted}; }}
-#NetBadge {{ font-family: "{mono}"; font-size: 12px; }}
-#NetBadge[state="ok"] {{ color: {ok}; }}
-#NetBadge[state="warn"] {{ color: {warn}; }}
+QPushButton#UpdateDownload {{ padding: 5px 12px; }}
 
 QLabel[role="kicker"], QLabel[role="section"] {{
     font-family: "{mono}"; font-size: 11px; font-weight: 600; color: {muted};

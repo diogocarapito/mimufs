@@ -22,6 +22,7 @@ from changelog import ROOT, Release, load, plain
 
 SITE = ROOT / "site"
 DOWNLOAD_URL = "https://mimufs.com/#download"
+CHANGELOG_URL = "https://mimufs.com/changelog.html"
 MAX_NOTES = 5
 
 _PAGE = """<!doctype html>
@@ -94,6 +95,7 @@ def version_json(releases: list[Release], min_supported: str | None) -> str:
         "released": latest.date,
         "min_supported": min_supported,
         "download_url": DOWNLOAD_URL,
+        "changelog_url": CHANGELOG_URL,
         "notes_pt": [plain(item) for item in latest.bullets[:MAX_NOTES]],
     }
     return json.dumps(doc, ensure_ascii=False, indent=2) + "\n"

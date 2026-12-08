@@ -105,7 +105,6 @@ A step's status is the worst status among its items, ignoring skipped optional i
 - An **X** on each recent project asks for confirmation ("Remover projeto"). By default the project only leaves the list and its files stay on disk; a checkbox also moves its files to the OS trash (Lixo / Reciclagem), where they can be recovered: the `.mimufs` file, plus `raw/`, `exports/` and `logs/` unless another project shares the folder. A project whose file is missing is greyed out but keeps its X.
 - Buttons **"+ Novo projeto"** (primary) and **"Abrir projeto…"** (pick a `.mimufs` file).
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
-- Privacy note: no data leaves the computer; the only connection is the update check.
 - Clicking the `mimufs` name in the title bar returns to this page from any project.
 
 **"Novo projeto" dialog** (modal, mockup: `docs/ui/mimufs-ui-v2-new-project-dark.png`):
@@ -279,7 +278,9 @@ The project database and the patient dataset are designed so that a Visualizatio
 ### 7.2 Update notifier
 
 - **On by default.** At start-up (at most once every 24 h), the app fetches `https://mimufs.com/version.json`. The request carries no identifiers, cookies or usage data, only the app version in the User-Agent.
-- If a newer version exists, a non-blocking dialog shows the version, release date and a short changelog (PT-PT), with buttons: **Descarregar** (opens the download page in the browser), **Lembrar mais tarde**, **Ignorar esta versão**.
+- If a newer version exists, a non-blocking dialog shows the version, release date and a short changelog (PT-PT), a link to the full changelog on mimufs.com, and buttons: **Descarregar** (opens the download page in the browser), **Lembrar mais tarde**, **Ignorar esta versão**.
+- The title bar then shows **Novidades da X.Y.Z** (opens that version's entry on mimufs.com/changelog.html) and **Descarregar atualização** (opens the download page). They stay on later launches, with no new request, until that version is installed or ignored. Installing the new version keeps projects (their own folders), edited dictionaries and settings (the user's data folder) as they are.
+- There is no privacy note on the home page and no network badge in the title bar (removed 2026-12-08); the privacy statement lives in Definições › Sobre and on the site.
 - Settings: turn off automatic checks entirely; silence notifications for a specific version; "Verificar agora" button.
 - If offline, it fails silently (logged locally).
 

@@ -13,21 +13,13 @@ NO_PROJECT = "Nenhum projeto aberto"
 THEME_TO_LIGHT = "Mudar para o tema claro"
 THEME_TO_DARK = "Mudar para o tema escuro"
 SETTINGS_SOON = "Definições (disponível em breve)"
-NETGUARD_ACTIVE_TOOLTIP = (
-    "Proteção de rede ativa: nenhum dado sai deste computador.\n"
-    "A única ligação permitida é a verificação de novas versões (mimufs.com).\n"
-    "Tentativas bloqueadas desde o arranque: {blocked}."
+UPDATE_AVAILABLE = "Descarregar atualização"
+UPDATE_AVAILABLE_TOOLTIP = (
+    "Está disponível a versão {latest} (tem a {current}).\n"
+    "A transferência abre no navegador; os seus projetos não são alterados."
 )
-NETGUARD_INACTIVE = "proteção de rede inativa"
-NETGUARD_INACTIVE_TOOLTIP = (
-    "A proteção de rede não está ativa nesta sessão (modo de desenvolvimento ou testes)."
-)
-
-
-def offline_badge(connections: int) -> str:
-    """``offline · 0 ligações de rede`` (connections made by the update check)."""
-    noun = "ligação" if connections == 1 else "ligações"
-    return f"offline · {connections} {noun} de rede"
+UPDATE_WHATS_NEW = "Novidades da {latest}"
+UPDATE_WHATS_NEW_TOOLTIP = "Abre a página de novidades em mimufs.com"
 
 
 # Home (no project open)
@@ -39,10 +31,6 @@ NEW_PROJECT = "+ Novo projeto"
 COMING_SOON = "Disponível na próxima versão de teste."
 RECENT_PROJECTS = "PROJETOS RECENTES"
 NO_RECENT_PROJECTS = "Ainda não há projetos. Crie o primeiro com “+ Novo projeto”."
-PRIVACY_NOTE = (
-    "Nenhum dado sai deste computador. A única ligação à internet é a verificação de novas "
-    "versões, que pode desligar nas Definições."
-)
 
 # Update dialog
 UPDATE_TITLE = "Nova versão disponível"
@@ -50,7 +38,11 @@ UPDATE_BODY = "Está disponível a versão {latest} do mimufs. Tem instalada a v
 UPDATE_RELEASED = "Publicada em {date}."
 UPDATE_UNSUPPORTED = "Esta versão já não é suportada. Atualize antes de continuar a trabalhar."
 UPDATE_NOTES = "Novidades"
-UPDATE_HOWTO = "A transferência abre no navegador. Os seus projetos não são alterados."
+UPDATE_HOWTO = (
+    "A transferência abre no navegador. Instale a nova versão como da primeira vez: os seus "
+    "projetos, dicionários e definições ficam como estão."
+)
+UPDATE_CHANGELOG = "Ver todas as novidades no site"
 UPDATE_DOWNLOAD = "Descarregar"
 UPDATE_LATER = "Lembrar mais tarde"
 UPDATE_IGNORE = "Ignorar esta versão"

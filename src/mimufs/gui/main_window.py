@@ -8,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import cast
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QDialog,
@@ -25,60 +25,21 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from mimufs import netguard, update
+from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.core.project import Project, ProjectError
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import HomePage
-from mimufs.gui.iconset import icon, pixmap
+from mimufs.gui.iconset import icon
 from mimufs.gui.new_project import NewProjectDialog
 from mimufs.gui.project_view import ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog, describe, move_to_trash
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.theme.palette import TOKENS, ThemeName, apply_theme, current_theme, effective_theme
-from mimufs.gui.update_dialog import UpdateDialog
+from mimufs.gui.update_dialog import UpdateDialog, UpdateNotice
 from mimufs.gui.workers import Worker, WorkerPool, install_gc_guard
 from mimufs.settings import RecentProject, SettingsStore, data_dir
-
-BADGE_REFRESH_MS = 2000
-
-
-class NetBadge(QWidget):
-    """``✓ offline · 0 ligações de rede``: icon + colour + label, never colour alone."""
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(6)
-        self.icon = QLabel()
-        self.text = QLabel()
-        self.text.setObjectName("NetBadge")
-        layout.addWidget(self.icon)
-        layout.addWidget(self.text)
-        self.theme: ThemeName = "dark"
-        self.refresh()
-
-    @property
-    def state(self) -> str:
-        return cast(str, self.text.property("state"))
-
-    def refresh(self) -> None:
-        stats = netguard.stats()
-        if stats.installed:
-            state, glyph, text = "ok", "shield-check", S.offline_badge(stats.allowed)
-            tooltip = S.NETGUARD_ACTIVE_TOOLTIP.format(blocked=stats.blocked)
-        else:
-            state, glyph, text = "warn", "alert-triangle", S.NETGUARD_INACTIVE
-            tooltip = S.NETGUARD_INACTIVE_TOOLTIP
-        if self.text.text() != text or self.text.property("state") != state:
-            self.text.setText(text)
-            self.text.setProperty("state", state)
-            self.text.style().unpolish(self.text)
-            self.text.style().polish(self.text)
-        self.icon.setPixmap(pixmap(glyph, TOKENS[self.theme][state], 16))
-        self.setToolTip(tooltip)
 
 
 class TitleBar(QFrame):
@@ -96,7 +57,7 @@ class TitleBar(QFrame):
         self.app_name.setFlat(True)
         self.project_name = QLabel(S.NO_PROJECT)
         self.project_name.setObjectName("ProjectName")
-        self.net_badge = NetBadge()
+        self.update_notice = UpdateNotice()
 
         self.theme_button = QToolButton()
         self.theme_button.setObjectName("IconButton")
@@ -109,15 +70,14 @@ class TitleBar(QFrame):
         layout.addWidget(self.app_name)
         layout.addWidget(self.project_name)
         layout.addStretch(1)
-        layout.addWidget(self.net_badge)
+        layout.addWidget(self.update_notice)
         layout.addSpacing(4)
         layout.addWidget(self.theme_button)
         layout.addWidget(self.settings_button)
 
     def apply_theme(self, theme: ThemeName) -> None:
         t = TOKENS[theme]
-        self.net_badge.theme = theme
-        self.net_badge.refresh()
+        self.update_notice.apply_theme(theme)
         self.theme_button.setIcon(icon("brightness", t["text"]))
         self.theme_button.setToolTip(S.THEME_TO_LIGHT if theme == "dark" else S.THEME_TO_DARK)
         self.settings_button.setIcon(icon("settings", t["muted"]))
@@ -166,10 +126,9 @@ class MainWindow(QMainWindow):
         self.home.dictionaries_requested.connect(self.open_dictionaries)
         self.apply_theme(effective_theme(self.store.load().theme))
         self.refresh_home()
-
-        self._badge_timer = QTimer(self)
-        self._badge_timer.timeout.connect(self.title_bar.net_badge.refresh)
-        self._badge_timer.start(BADGE_REFRESH_MS)
+        known = update.known_update(self.store.load())  # found on an earlier launch
+        if known is not None:
+            self.title_bar.update_notice.show_info(known)
 
     # ------------------------------------------------------------------------------ theme
 
@@ -332,11 +291,19 @@ class MainWindow(QMainWindow):
         )
 
     def _on_update_result(self, info: object) -> None:
-        self.title_bar.net_badge.refresh()
         if isinstance(info, update.UpdateInfo):
             self.show_update(info)
 
     def show_update(self, info: update.UpdateInfo) -> UpdateDialog:
-        self.update_dialog = UpdateDialog(info, self.store, self)
-        self.update_dialog.open()
-        return self.update_dialog
+        """The dialog, plus the title-bar button that stays until installed or ignored."""
+        notice = self.title_bar.update_notice
+        notice.show_info(info)
+        dialog = UpdateDialog(info, self.store, self, open_url=notice.open_url)
+        dialog.finished.connect(lambda _result: self._after_update_dialog(dialog))
+        self.update_dialog = dialog
+        dialog.open()
+        return dialog
+
+    def _after_update_dialog(self, dialog: UpdateDialog) -> None:
+        if dialog.ignored:
+            self.title_bar.update_notice.clear()

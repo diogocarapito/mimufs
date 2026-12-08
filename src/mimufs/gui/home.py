@@ -172,16 +172,6 @@ class HomePage(QWidget):
         right.setSpacing(16)
         self.dict_card, self.dict_layout = card()
         right.addWidget(self.dict_card)
-        self.privacy_card = QFrame()
-        self.privacy_card.setObjectName("Card")
-        privacy = QHBoxLayout(self.privacy_card)
-        privacy.setContentsMargins(16, 16, 16, 16)
-        privacy.setSpacing(10)
-        self.privacy_icon = QLabel()
-        self.privacy_icon.setAlignment(Qt.AlignmentFlag.AlignTop)
-        privacy.addWidget(self.privacy_icon)
-        privacy.addWidget(label(S.PRIVACY_NOTE, "body", wrap=True), 1)
-        right.addWidget(self.privacy_card)
         right.addStretch(1)
         columns.addLayout(right, 1)
         body.addLayout(columns, 1)
@@ -225,6 +215,5 @@ class HomePage(QWidget):
         self.dict_layout.addLayout(row)
 
     def refresh_theme(self) -> None:
-        self.privacy_icon.setPixmap(pixmap("shield-check", color("ok"), 18))
         for widget in self.recent_cards:
             widget.refresh_theme()

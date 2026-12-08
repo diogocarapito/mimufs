@@ -3,6 +3,7 @@
   "released": "2026-12-02",
   "min_supported": null,
   "download_url": "https://mimufs.com/#download",
+  "changelog_url": "https://mimufs.com/changelog.html",
   "notes_pt": [
     "Página inicial com projetos recentes, «Novo projeto» e «Abrir projeto…».",
     "O período do projeto define-se por datas (início e fim, ao dia), com períodos extra para interrupções como uma licença; as extrações pedidas seguem o período.",

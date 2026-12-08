@@ -14,7 +14,7 @@ import os
 import tempfile
 from datetime import datetime
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 import platformdirs
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -44,6 +44,7 @@ class Settings(BaseModel):
     update_check: bool = True
     ignored_version: str | None = None
     last_check: datetime | None = None
+    version_doc: dict[str, Any] | None = None  # the last version.json read (update.known_update)
     theme: Literal["system", "dark", "light"] = "system"
     recent_projects: list[RecentProject] = Field(default_factory=list)
     splitter_sizes: dict[str, list[int]] = Field(default_factory=dict)

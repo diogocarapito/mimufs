@@ -121,3 +121,42 @@ def test_startup_check_throttled_and_switchable(tmp_path: Path) -> None:
     store.update(update_check=False)
     assert update.startup_check(store, now + timedelta(days=9), fetch) is None
     assert len(calls) == 2
+
+
+def test_changelog_link_points_at_the_new_version() -> None:
+    info = update.check("0.1.0", None, fetcher())
+    assert info is not None
+    assert info.changelog_url == "https://mimufs.com/changelog.html#v0.2.0"
+    bad = {**DOC, "changelog_url": "https://example.com/phish"}
+    assert update.check("0.1.0", None, fetcher(bad)) is None  # only mimufs.com or GitHub
+
+
+def test_a_found_update_is_remembered_until_installed_or_ignored(tmp_path: Path) -> None:
+    store = SettingsStore(tmp_path / "settings.json")
+    assert update.known_update(store.load()) is None
+    now = datetime(2026, 11, 24, 10, tzinfo=UTC)
+    doc = update.VersionDoc.model_validate({**DOC, "latest": "99.0.0"})
+    assert update.startup_check(store, now, lambda: doc) is not None
+    info = update.known_update(store.load())  # next launch: no network
+    assert info is not None
+    assert (info.latest, info.download_url) == ("99.0.0", DOC["download_url"])
+    assert update.known_update(store.load(), current="99.0.0") is None  # installed
+    store.update(ignored_version="99.0.0")
+    assert update.known_update(store.load()) is None
+    store.update(ignored_version=None, update_check=False)
+    assert update.known_update(store.load()) is None
+    store.update(update_check=True, version_doc={"latest": "not a version"})
+    assert update.known_update(store.load()) is None
+
+
+def test_a_failed_check_keeps_the_last_known_update(tmp_path: Path) -> None:
+    store = SettingsStore(tmp_path / "settings.json")
+    now = datetime(2026, 11, 24, 10, tzinfo=UTC)
+    doc = update.VersionDoc.model_validate({**DOC, "latest": "99.0.0"})
+    update.startup_check(store, now, lambda: doc)
+
+    def offline() -> update.VersionDoc:
+        raise urllib.error.URLError("offline")
+
+    assert update.startup_check(store, now + timedelta(days=2), offline) is None
+    assert update.known_update(store.load()) is not None

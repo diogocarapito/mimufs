@@ -1,4 +1,4 @@
-"""The M0 GUI shell: window, themes, network badge, update dialog, workers (pytest-qt)."""
+"""The M0 GUI shell: window, themes, update dialog and button, workers (pytest-qt)."""
 
 from __future__ import annotations
 
@@ -45,6 +45,7 @@ def _info(*, supported: bool = True) -> update.UpdateInfo:
         download_url="https://mimufs.com/#download",
         notes_pt=("Leitura mais rápida.",),
         supported=supported,
+        changelog_url="https://mimufs.com/changelog.html#v0.0.2",
     )
 
 
@@ -54,7 +55,8 @@ def test_window_opens_on_the_home_page(window: MainWindow) -> None:
     assert window.title_bar.project_name.text() == S.NO_PROJECT
     assert window.pages.currentWidget() is window.home
     texts = {label.text() for label in window.home.findChildren(QLabel)}
-    assert {S.HOME_TITLE, S.PRIVACY_NOTE, S.NO_RECENT_PROJECTS, S.DICTIONARIES} <= texts
+    assert {S.HOME_TITLE, S.NO_RECENT_PROJECTS, S.DICTIONARIES} <= texts
+    assert not window.title_bar.update_notice.isVisible()  # no update known yet
     assert window.home.open_button.isEnabled()
     assert window.home.new_button.isEnabled()
     assert window.title_bar.settings_button.isEnabled()
@@ -92,19 +94,6 @@ def test_qss_has_no_unfilled_tokens() -> None:
         assert all(TOKENS[theme][k] in qss for k in ("bg", "panel", "accent", "ok", "warn"))
 
 
-def test_badge_shows_icon_colour_and_label(window: MainWindow) -> None:
-    badge = window.title_bar.net_badge
-    # The guard is not installed inside pytest (it's irreversible): the badge says so.
-    assert badge.state == "warn"
-    assert badge.text.text() == S.NETGUARD_INACTIVE
-    assert not badge.icon.pixmap().isNull()
-
-
-def test_offline_badge_wording() -> None:
-    assert S.offline_badge(0) == "offline · 0 ligações de rede"
-    assert S.offline_badge(1) == "offline · 1 ligação de rede"
-
-
 # ------------------------------------------------------------------------------- updates
 
 
@@ -114,8 +103,12 @@ def test_update_dialog_download_opens_the_browser(qtbot: QtBot, store: SettingsS
     qtbot.addWidget(dialog)
     assert dialog.download_button.text() == S.UPDATE_DOWNLOAD
     assert dialog.download_button.isDefault()
+    dialog.changelog_button.click()
     dialog.download_button.click()
-    assert [u.toString() for u in opened] == ["https://mimufs.com/#download"]
+    assert [u.toString() for u in opened] == [
+        "https://mimufs.com/changelog.html#v0.0.2",
+        "https://mimufs.com/#download",
+    ]
     assert store.load().ignored_version is None
 
 
@@ -154,6 +147,56 @@ def test_startup_check_shows_the_dialog(
     assert dialog.info.latest == "0.0.2"
     buttons = {b.text() for b in dialog.findChildren(QPushButton)}
     assert {S.UPDATE_DOWNLOAD, S.UPDATE_LATER, S.UPDATE_IGNORE} <= buttons
+
+
+def test_update_button_in_the_title_bar(
+    qtbot: QtBot, window: MainWindow, store: SettingsStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(update, "startup_check", lambda _store: _info())
+    opened: list[str] = []
+    notice = window.title_bar.update_notice
+    notice.open_url = lambda url: opened.append(url.toString()) or True
+    window.start_update_check()
+    qtbot.waitUntil(lambda: window.update_dialog is not None, timeout=5000)
+    dialog = window.update_dialog
+    assert dialog is not None
+    dialog.later_button.click()
+    # "Lembrar mais tarde": the button stays, with icon + label
+    assert notice.isVisible()
+    assert notice.download.text() == S.UPDATE_AVAILABLE
+    assert not notice.download.icon().isNull()
+    assert notice.whats_new.text() == S.UPDATE_WHATS_NEW.format(latest="0.0.2")
+    notice.whats_new.click()
+    notice.download.click()
+    assert opened == ["https://mimufs.com/changelog.html#v0.0.2", "https://mimufs.com/#download"]
+    assert store.load().ignored_version is None
+
+
+def test_ignoring_the_version_hides_the_button(
+    qtbot: QtBot, window: MainWindow, store: SettingsStore
+) -> None:
+    dialog = window.show_update(_info())
+    qtbot.addWidget(dialog)
+    assert window.title_bar.update_notice.isVisible()
+    assert dialog.changelog_button.text() == S.UPDATE_CHANGELOG
+    dialog.ignore_button.click()
+    assert store.load().ignored_version == "0.0.2"
+    assert not window.title_bar.update_notice.isVisible()
+
+
+def test_an_update_found_earlier_shows_on_launch(
+    qtbot: QtBot, store: SettingsStore, tmp_path: Path
+) -> None:
+    """No network on launch: the version.json read by the last check is kept in the settings."""
+    store.update(version_doc={"latest": "99.0.0", "download_url": "https://mimufs.com/#download"})
+    win = MainWindow(store, Dictionaries(tmp_path / "dicionarios"))
+    qtbot.addWidget(win)
+    win.show()
+    notice = win.title_bar.update_notice
+    assert notice.isVisible()
+    assert notice.info is not None
+    assert notice.info.changelog_url == "https://mimufs.com/changelog.html#v99.0.0"
+    assert win.update_dialog is None  # the dialog only comes with a fresh check
 
 
 def test_startup_check_respects_the_setting(
