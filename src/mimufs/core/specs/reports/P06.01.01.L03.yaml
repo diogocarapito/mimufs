@@ -22,6 +22,17 @@ pages_expect:
   Flag Médico Família: Total
   Médico Familia: Total
   Grupo Farmoterapeutico N2/CNPEM: Total
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - [Mês, Trimestre]
+  - Unidade Funcional
+  pages:
+  - [Mês, Trimestre]
+  - Unidade Funcional
+  - Flag Médico Família
+  - Médico Familia
+  - Grupo Farmoterapeutico N2/CNPEM
 header:
   rows: 1
   columns:

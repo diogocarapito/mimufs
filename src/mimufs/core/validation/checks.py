@@ -1,4 +1,4 @@
-"""File-level checks V03–V10 (PRD §6.3.2) on a parsed, spec-bound MIM@UF export.
+"""File-level checks V03–V10 and V13 (PRD §6.3.2) on a parsed, spec-bound MIM@UF export.
 
 V01 (readable) and V02 (recognised report) happen at import, before there is a parsed sheet;
 V04 (period/slot) and the slot part of V06 happen while placing the file (``slots.place``);
@@ -11,7 +11,7 @@ Each check is a pure function ``FileCtx -> list[Issue]`` registered in ``FILE_CH
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 
 import polars as pl
@@ -23,8 +23,9 @@ from mimufs.core.readers.mimuf_header import (
     bind_columns,
     is_total,
     key_alias,
+    norm,
 )
-from mimufs.core.specs.models import MimufReportSpec
+from mimufs.core.specs.models import KeyChoice, MetadataExpect, MimufReportSpec
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
@@ -101,7 +102,7 @@ def check_unit(ctx: FileCtx) -> list[Issue]:
     elif page is not None and not is_total(page):
         where = "Páginas"
     else:
-        where = f"coluna {column_letter(unit_cols[0].at)}" if unit_cols else ""
+        where = f"coluna {column_letter(ctx.bound.position(unit_cols[0]))}" if unit_cols else ""
     expected = " ou ".join(ctx.project.units)
     if not found:
         return [_issue(ctx, "V03.missing", Status.WARNING, "", expected=expected)]
@@ -183,41 +184,89 @@ def check_required_values(ctx: FileCtx) -> list[Issue]:
 
 
 def check_columns(ctx: FileCtx) -> list[Issue]:
-    """V07: the spec's columns at their positions; unknown titled columns are a warning."""
+    """V07: every spec column is present, by title and in any order; unknown titled columns
+    are a warning."""
     issues: list[Issue] = []
     for m in ctx.bound.mismatches:
-        position = column_letter(m.at)
-        where = "Cabeçalho"
-        if m.found is None:
-            issues.append(
-                _issue(
-                    ctx, "V07.missing", Status.ERROR, where, expected=m.expected, position=position
-                )
-            )
-        elif m.found == "":
-            issues.append(
-                _issue(
-                    ctx, "V07.blank", Status.ERROR, where, expected=m.expected, position=position
-                )
-            )
+        if m.expected:
+            issue = _issue(ctx, "V07.missing", Status.ERROR, "Cabeçalho", expected=m.expected)
+            issues.append(issue)
         else:
-            issues.append(
-                _issue(
-                    ctx,
-                    "V07.mismatch",
-                    Status.ERROR,
-                    where,
-                    expected=m.expected,
-                    found=m.found,
-                    position=position,
-                )
-            )
+            issues.append(_issue(ctx, "V07.untitled", Status.ERROR, "Cabeçalho", name=m.name,
+                                 beside=m.beside))  # fmt: skip
     issues += [
         _issue(
             ctx, "V07.extra", Status.WARNING, "Cabeçalho", found=found, position=column_letter(at)
         )
         for at, found in ctx.bound.extra_columns
     ]
+    return issues
+
+
+HOW_FOUND = {
+    "title_text": "pelo nome e pelas colunas",
+    "header_signature": "pelas colunas",
+}
+
+
+def same_key(found: str, expected: str) -> bool:
+    """Two metadata keys name the same field (case and accents ignored; unit aliases)."""
+    if norm_text(found) == norm_text(expected):
+        return True
+    alias = key_alias(found)
+    return alias is not None and alias == key_alias(expected)
+
+
+def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
+    """What a file's metadata block lacks or adds, by part (empty when complete): the keys
+    missing from the filter and Páginas, filter keys not asked for, Páginas keys not asked for
+    that restrict the data (``Key: value``; ``Total`` restricts nothing)."""
+    expect = spec.metadata
+
+    def missing(keys: Sequence[str], wanted: Sequence[KeyChoice]) -> list[str]:
+        def present(w: KeyChoice) -> bool:
+            return any(same_key(k, c) for k in keys for c in MetadataExpect.choices(w))
+
+        return [MetadataExpect.label(w) for w in wanted if not present(w)]
+
+    def unasked(key: str, wanted: Sequence[KeyChoice]) -> bool:
+        return not any(same_key(key, c) for w in wanted for c in MetadataExpect.choices(w))
+
+    filter_keys = [c.key for c in raw.filter]
+    gaps: dict[str, list[str]] = {
+        "filter_missing": missing(filter_keys, expect.filter),
+        "filter_extra": list(dict.fromkeys(k for k in filter_keys if unasked(k, expect.filter))),
+    }
+    if expect.pages:
+        if not raw.has_pages:
+            gaps["pages_section"] = ["Páginas"]
+        else:
+            gaps["pages_missing"] = missing(list(raw.pages), expect.pages)
+            gaps["pages_extra"] = [f"{k}: {v}" for k, v in raw.pages.items()
+                                   if unasked(k, expect.pages) and not is_total(v)]  # fmt: skip
+    return {part: items for part, items in gaps.items() if items}
+
+
+def check_metadata(ctx: FileCtx) -> list[Issue]:
+    """V13: the metadata block is complete: the report name, the filter (the prompt answers)
+    and Páginas name every field the report needs, and nothing that restricts it more."""
+    raw, spec = ctx.raw, ctx.spec
+    issues: list[Issue] = []
+    expected_title = f"{spec.code}. {spec.title}"
+    if raw.code_source != "title":
+        how = HOW_FOUND.get(raw.code_source, "")
+        issues.append(_issue(ctx, "V13.title", Status.WARNING, "Título", found=norm(raw.title_raw),
+                             code=spec.code, how=how, expected=expected_title))  # fmt: skip
+    elif norm_text(raw.title) != norm_text(spec.title):
+        issues.append(_issue(ctx, "V13.title_text", Status.WARNING, "Título", found=raw.title,
+                             expected=spec.title, code=spec.code))  # fmt: skip
+    gaps = metadata_gaps(raw, spec)
+    where = {"filter_missing": "Filtro", "filter_extra": "Filtro", "pages_section": "Páginas",
+             "pages_missing": "Páginas", "pages_extra": "Páginas"}  # fmt: skip
+    for part, items in gaps.items():
+        name = "items" if part == "pages_extra" else "keys"
+        values = {name: M.listing(items)}
+        issues.append(_issue(ctx, f"V13.{part}", Status.WARNING, where[part], **values))
     return issues
 
 
@@ -275,7 +324,11 @@ def check_ids(ctx: FileCtx) -> list[Issue]:
     sns_col = ctx.spec.header.by_role("sns")[0]
     return [
         _issue(
-            ctx, "V10.ids", Status.WARNING, f"coluna {column_letter(sns_col.at)}", summary=summary
+            ctx,
+            "V10.ids",
+            Status.WARNING,
+            f"coluna {column_letter(ctx.bound.position(sns_col))}",
+            summary=summary,
         )
     ]
 
@@ -288,6 +341,7 @@ FILE_CHECKS: dict[str, Callable[[FileCtx], list[Issue]]] = {
     "V08": check_rows,
     "V09": check_truncation,
     "V10": check_ids,
+    "V13": check_metadata,
 }
 
 

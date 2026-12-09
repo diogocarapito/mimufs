@@ -12,7 +12,7 @@ from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from mimufs.core.readers.mimuf_header import RawSheet, bind_columns, is_total
+from mimufs.core.readers.mimuf_header import RawSheet, bind_columns, is_total, locate_columns
 from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec, MonthCoverageSlots
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
@@ -197,27 +197,30 @@ def check_consistency(spec: MimufReportSpec, files: Sequence[ReportFile]) -> lis
     return issues
 
 
-def _canonical(header: tuple[str, ...] | None, spec: MimufReportSpec | None,
-               row2: bool) -> tuple[str, ...] | None:  # fmt: skip
-    """A header with each accepted alias replaced by the spec's own header text."""
-    if header is None or spec is None:
-        return header
-    cells = list(header)
-    for col in spec.header.columns:
-        if col.row2 == row2 and col.aliases and col.at < len(cells) and col.matches(cells[col.at]):
-            cells[col.at] = col.header
-    return tuple(cells)
+def _columns(raw: RawSheet, spec: MimufReportSpec | None) -> tuple[tuple[str, str], ...]:
+    """A file's columns as (header row 1, header row 2) pairs, sorted (the order does not
+    count), with each accepted alias replaced by the spec's own header text."""
+    row1 = list(raw.header)
+    row2 = list(raw.header2 or ())
+    if spec is not None:
+        located = locate_columns(raw.header, raw.header2, spec)
+        for col in spec.header.columns:
+            at = located.get(col.name)
+            if col.aliases and at is not None:
+                row = row2 if col.row2 and raw.header2 is not None else row1
+                row[at] = col.header
+    width = max(len(row1), len(row2))
+    cells = [(row1[i] if i < len(row1) else "", row2[i] if i < len(row2) else "")
+             for i in range(width)]  # fmt: skip
+    return tuple(sorted(c for c in cells if any(c)))
 
 
 def check_structure(files: Sequence[ReportFile],
                     spec: MimufReportSpec | None = None) -> list[Issue]:  # fmt: skip
-    """S04: identical column structure across the files of the report (aliases count as one)."""
-    groups: dict[tuple[tuple[str, ...] | None, tuple[str, ...] | None], list[str]] = defaultdict(
-        list
-    )
+    """S04: the same columns in every file of the report, in any order (aliases count as one)."""
+    groups: dict[tuple[tuple[str, str], ...], list[str]] = defaultdict(list)
     for f in sorted(files, key=lambda f: f.file_id):
-        key = (_canonical(f.raw.header, spec, False), _canonical(f.raw.header2, spec, True))
-        groups[key].append(f.name)
+        groups[_columns(f.raw, spec)].append(f.name)
     if len(groups) < 2:
         return []
     odd = [name for names in list(groups.values())[1:] for name in names]

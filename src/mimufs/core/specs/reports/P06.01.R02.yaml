@@ -19,6 +19,15 @@ pages_expect:
   Flag Médico Família: C/ Med Fam
 doctor_pages:
 - Médico
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Ano
+  pages:
+  - Ano
+  - Unidade Funcional / Polo Hospitalar
+  - Flag Médico Família
+  - Médico
 header:
   rows: 1
   columns:

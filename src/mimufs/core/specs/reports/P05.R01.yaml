@@ -23,6 +23,19 @@ pages_expect:
   Area ICPC: Total
 doctor_pages:
 - Médico Consulta
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Ano
+  pages:
+  - Grupo Etário 7
+  - Sexo
+  - Unidade Funcional / Polo Hospitalar
+  - Ano
+  - Flag Médico Família
+  - Médico Familia
+  - Médico Consulta
+  - Area ICPC
 header:
   rows: 1
   columns:

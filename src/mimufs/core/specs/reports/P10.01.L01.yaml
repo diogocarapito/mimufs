@@ -34,6 +34,16 @@ slots:
   note: 'Exemplos reais: ''Altura(Cm)'', ''TAd''. Padrões a confirmar com os 5 nomes reais.'
 pages_expect:
   Flag Médico Família: C/ Med Fam
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Tipo Dado
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  pages:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Flag Médico Família
 header:
   rows: 1
   columns:

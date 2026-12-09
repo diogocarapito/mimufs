@@ -100,6 +100,7 @@ def build_card(project: Project, state: ReportState) -> InfoCard:
         )
         filters[spec.slots.filter_key] = ", ".join(values)
     rows.append(("Filtros", "; ".join(f"{k}: {v}" for k, v in filters.items()) or "—"))
+    rows.append(("Metadados", _metadata_text(state)))
 
     names = M.listing((f.original_name for f in state.files), limit=3)
     rows.append(("Ficheiros", f"{len(state.files)} · {names}"))
@@ -163,6 +164,18 @@ def build_card(project: Project, state: ReportState) -> InfoCard:
         }
         rows.append(("Médicos", number(len(doctors))))
     return InfoCard(spec.code, spec.title, subtitle, tuple(rows))
+
+
+METADATA_PARTS = "título, filtro, páginas e colunas"
+
+
+def _metadata_text(state: ReportState) -> str:
+    """Whether every file's metadata block and columns are complete (checks V13 and V07)."""
+    files = {i.file_id for i in state.issues if i.check_id in ("V13", "V07")}
+    if not files:
+        return f"completos ({METADATA_PARTS})"
+    n = len(files)
+    return f"incompletos em {n} ficheiro{'s' if n > 1 else ''} ({METADATA_PARTS}; ver Diagnóstico)"
 
 
 def _status_text(state: ReportState) -> str:

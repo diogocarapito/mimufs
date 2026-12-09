@@ -241,9 +241,35 @@ class _SpecBase(_Model):
         return out
 
 
+#: A metadata key, or the keys that may stand in for one another (``[Mês, Trimestre]``).
+KeyChoice = str | tuple[str, ...]
+
+
+class MetadataExpect(_Model):
+    """What a complete export's metadata block names (check V13), from the real headers.
+
+    Keys are compared ignoring case and accents; the unit key matches both
+    ``Unidade Funcional / Polo Hospitalar`` and ``Unidade Funcional``.
+    """
+
+    filter: tuple[KeyChoice, ...] = Field(
+        min_length=1, description="Keys of «Filtro do relatório» (the prompt answers)"
+    )
+    pages: tuple[KeyChoice, ...] = Field((), description="Keys of «Páginas» (empty: no section)")
+
+    @staticmethod
+    def choices(item: KeyChoice) -> tuple[str, ...]:
+        return (item,) if isinstance(item, str) else item
+
+    @staticmethod
+    def label(item: KeyChoice) -> str:
+        return " ou ".join(MetadataExpect.choices(item))
+
+
 class MimufReportSpec(_SpecBase):
     source: Literal["mimuf"]
     header: Header
+    metadata: MetadataExpect
     pages_expect: dict[str, str] = Field(default_factory=dict)
     filter_expect: dict[str, str] = Field(default_factory=dict)
     doctor_pages: tuple[str, ...] = ()
@@ -259,6 +285,12 @@ class MimufReportSpec(_SpecBase):
         if not MIMUF_CODE_RE.match(code):
             raise ValueError(f"not a MIM@UF report code: {code!r}")
         return code
+
+    @model_validator(mode="after")
+    def _pages_agree(self) -> MimufReportSpec:
+        if self.no_pages == bool(self.metadata.pages):
+            raise ValueError("metadata.pages must be empty exactly when no_pages is true")
+        return self
 
     @property
     def id_columns(self) -> tuple[Column, ...]:

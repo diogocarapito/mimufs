@@ -21,6 +21,16 @@ slots:
 pages_expect:
   Flag Médico Família: Total
   Frequentador Actual: Total
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  pages:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Flag Médico Família
+  - Frequentador Actual
 header:
   rows: 1
   columns:

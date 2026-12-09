@@ -16,6 +16,7 @@ from mimufs.core.readers.mimuf_header import (
     read_mimuf_file,
 )
 from mimufs.core.specs import mimuf_specs
+from mimufs.core.validation.checks import metadata_gaps
 from tests.fixtures.make_fixtures import write_rows
 
 # ------------------------------------------------------------------- every real header
@@ -41,6 +42,7 @@ def test_real_header_parses_and_binds(code: str, header_example_files: dict[str,
     assert bound.data.columns == expected
     assert raw.filter, "every export has a filter"
     assert raw.has_pages is (not raw.spec.no_pages)
+    assert metadata_gaps(raw, raw.spec) == {}  # the spec's metadata keys are the real ones (V13)
 
 
 def test_damaged_title_found_by_title_text_and_signature(

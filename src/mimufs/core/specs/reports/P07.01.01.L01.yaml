@@ -19,6 +19,16 @@ filter_expect:
   Area MCDT: ANÁLISES CLÍNICAS
 doctor_pages:
 - Médico
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Ano
+  - Area MCDT
+  pages:
+  - Unidade Funcional / Polo Hospitalar
+  - Ano
+  - Area MCDT
+  - Médico
 header:
   rows: 1
   columns:

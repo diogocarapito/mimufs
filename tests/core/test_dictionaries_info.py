@@ -128,6 +128,7 @@ def test_card_of_a_multi_file_report(
     assert rows["Sem nº SNS"] == "nenhuma"
     assert "sem título → Nome" in rows["Colunas"]
     assert "Tipo Dado: " in rows["Filtros"]
+    assert rows["Metadados"].startswith("completos")
     md = card.markdown()
     assert md.startswith("### P10.01.L01 · Resultados Biométricos > Utente")
     assert "900" not in md  # no patient values in the summary
@@ -161,3 +162,11 @@ def test_card_of_a_pending_report(project: Project) -> None:
 def test_number_format() -> None:
     assert number(23149) == "23 149"
     assert number(7) == "7"
+
+
+def test_card_says_when_metadata_is_incomplete(
+    project: Project, broken_scenarios: dict[str, Scenario]
+) -> None:
+    project.import_paths(list(broken_scenarios["V13_no_pages_section"].files))
+    rows = dict(build_card(project, project.report_state("P07.03.01.L01")).rows)
+    assert rows["Metadados"].startswith("incompletos em 1 ficheiro (")

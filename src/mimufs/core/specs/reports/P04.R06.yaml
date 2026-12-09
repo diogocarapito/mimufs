@@ -19,6 +19,14 @@ slots:
   - end
 pages_expect:
   Médico Familia: Total
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  pages:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Médico Familia
 header:
   rows: 1
   columns:

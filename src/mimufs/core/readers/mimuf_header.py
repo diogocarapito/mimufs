@@ -380,13 +380,19 @@ def parse_sheet(
     data = list(rows[first_data:end])
     row_numbers = list(range(first_data + 1, end + 1))
 
+    positions = locate_columns(header1, header2, spec) if spec else {}
     footer: list[tuple[str, ...]] = []
-    while data and _is_footer(data[-1], spec):
+    while data and _is_footer(data[-1], spec, positions):
         footer.insert(0, tuple(data.pop()))
         row_numbers.pop()
 
     width = max(len(header1), sheet.width)
-    dropped = {c.at for c in spec.header.columns if c.drop} if spec else set()
+    # dropped by title, wherever the column is (data minimisation, TECH_SPECS §5.2)
+    dropped = (
+        {at for c in spec.header.columns if c.drop and (at := positions.get(c.name)) is not None}
+        if spec
+        else set()
+    )
     columns: dict[str, list[str | None]] = {
         f"c{i}": [(r[i] if i < len(r) and r[i] != "" else None) for r in data]
         for i in range(width)
@@ -428,17 +434,14 @@ def _identify(
         return meta.code, "title", specs.get(meta.code)
 
     def signature_ok(spec: MimufReportSpec) -> bool:
+        """Every titled column of the spec is in the header (in any order)."""
         h2 = (
             tuple(norm(c) for c in rows[meta.header_row + 1])
             if spec.header.rows == 2 and meta.header_row + 1 < len(rows)
-            else ()
+            else None
         )
-        return all(
-            _cell_at(h2 if col.row2 else header1, col.at) is not None
-            and col.matches(_cell_at(h2 if col.row2 else header1, col.at) or "")
-            for col in spec.header.columns
-            if col.header
-        )
+        found = locate_columns(header1, h2, spec)
+        return all(found.get(col.name) is not None for col in spec.header.columns if col.header)
 
     by_title = [s for s in specs.values() if norm(s.title) == meta.title]
     matches = [s for s in by_title if signature_ok(s)]
@@ -454,7 +457,8 @@ def _cell_at(row: Sequence[str], at: int) -> str | None:
     return row[at] if at < len(row) else None
 
 
-def _is_footer(row: Sequence[str], spec: MimufReportSpec | None) -> bool:
+def _is_footer(row: Sequence[str], spec: MimufReportSpec | None,
+               positions: Mapping[str, int | None] | None = None) -> bool:  # fmt: skip
     """``Total`` in the first cell and the ID (or, without IDs, dimension) columns empty."""
     if not row or not is_total(row[0]):
         return False
@@ -468,11 +472,17 @@ def _is_footer(row: Sequence[str], spec: MimufReportSpec | None) -> bool:
         while cells and _looks_numeric(cells[-1]):
             cells.pop()
         return not any(cells)
-    ids = [c.at for c in spec.id_columns if c.at != 0]
+    where = positions or {}
+
+    def at(col: Column) -> int:
+        found = where.get(col.name)
+        return col.at if found is None else found
+
+    ids = [at(c) for c in spec.id_columns if at(c) != 0]
     if ids:
-        return all(empty(at) for at in ids)
-    dims = [c.at for c in spec.header.columns if c.at != 0 and c.type in ("str", "cat", "date")]
-    return all(empty(at) for at in dims)
+        return all(empty(i) for i in ids)
+    dims = [at(c) for c in spec.header.columns if at(c) != 0 and c.type in ("str", "cat", "date")]
+    return all(empty(i) for i in dims)
 
 
 def _looks_numeric(text: str) -> bool:
@@ -482,13 +492,67 @@ def _looks_numeric(text: str) -> bool:
 # ---------------------------------------------------------------------- binding to a spec
 
 
+def locate_columns(header: Sequence[str], header2: Sequence[str] | None,
+                   spec: MimufReportSpec) -> dict[str, int | None]:  # fmt: skip
+    """Where each spec column is in this file (0-based), or None when it is missing.
+
+    Titled columns are found by their header text (or an alias), **in any order** (V07 checks
+    that they are present, not where): first at the spec's position, else at the first unused
+    cell that matches. Untitled columns (names, descriptions) keep their offset from the nearest
+    titled column before them (after them when there is none) and must be blank there.
+    """
+
+    def cell(col: Column, at: int) -> str | None:
+        row = header2 if col.row2 and header2 is not None else header
+        return row[at] if 0 <= at < len(row) else None
+
+    titled = [c for c in spec.header.columns if c.header]
+    found: dict[str, int | None] = {}
+    taken: set[int] = set()
+    for col in titled:  # already in place: the usual case
+        here = cell(col, col.at)
+        if here is not None and col.matches(here):
+            found[col.name] = col.at
+            taken.add(col.at)
+    width = max(len(header), len(header2 or ()))
+    for col in titled:  # moved: the first unused cell with this title
+        if col.name in found:
+            continue
+        moved = next((i for i in range(width)
+                      if i not in taken and (c := cell(col, i)) is not None and col.matches(c)),
+                     None)  # fmt: skip
+        found[col.name] = moved
+        if moved is not None:
+            taken.add(moved)
+    for col in spec.header.columns:
+        if col.header:
+            continue
+        before = [c for c in titled if c.at < col.at]
+        anchor = before[-1] if before else next((c for c in titled if c.at > col.at), None)
+        anchor_at = found.get(anchor.name) if anchor else None
+        if anchor is None:
+            at: int | None = col.at
+        elif anchor_at is None:
+            at = None
+        else:
+            at = anchor_at + (col.at - anchor.at)
+        here = cell(col, at) if at is not None else None
+        if at is not None and (at in taken or here is None or not col.matches(here)):
+            at = None
+        found[col.name] = at
+        if at is not None:
+            taken.add(at)
+    return found
+
+
 @dataclass(frozen=True, slots=True)
 class ColumnMismatch:
-    at: int
+    """A spec column not found in the file (check V07)."""
+
     name: str
-    expected: str
-    found: str | None  # None = the column is missing
+    expected: str  # the header text ('' = an untitled column)
     required: bool
+    beside: str = ""  # untitled columns: the titled column next to which it should be
 
 
 @dataclass(frozen=True)
@@ -501,31 +565,41 @@ class BoundSheet:
     mismatches: tuple[ColumnMismatch, ...]
     extra_columns: tuple[tuple[int, str], ...]  # titled cells the spec does not describe
     untitled_named: tuple[tuple[int, str], ...]  # (position, spec name) for blank header cells
+    positions: Mapping[str, int] = field(default_factory=dict)  # spec name -> column in file
+    moved: tuple[str, ...] = ()  # columns found away from the spec's position (not an issue)
 
     @property
     def ok(self) -> bool:
         return not self.mismatches and not self.extra_columns
 
+    def position(self, col: Column) -> int:
+        """Where a column is in this file (the spec's position when it is missing)."""
+        return self.positions.get(col.name, col.at)
+
 
 def bind_columns(raw: RawSheet, spec: MimufReportSpec) -> BoundSheet:
-    """Name the positional columns after the spec (check V07 uses the mismatches)."""
+    """Name the columns after the spec, by title (check V07 uses the mismatches)."""
+    located = locate_columns(raw.header, raw.header2, spec)
     mismatches: list[ColumnMismatch] = []
     rename: dict[str, str] = {}
     untitled: list[tuple[int, str]] = []
+    positions: dict[str, int] = {}
     for col in spec.header.columns:
-        row = raw.header2 if col.row2 and raw.header2 is not None else raw.header
-        found = _cell_at(row, col.at)
-        if found is None or not col.matches(found):
-            mismatches.append(_mismatch(col, found))
+        at = located.get(col.name)
+        if at is None:
+            mismatches.append(_mismatch(col, spec))
             continue
+        positions[col.name] = at
         if col.header == "":
-            untitled.append((col.at, col.name))
+            untitled.append((at, col.name))
         if col.type != "ignore" and not col.drop:
-            rename[f"c{col.at}"] = col.name
-    described = {c.at for c in spec.header.columns}
+            rename[f"c{at}"] = col.name
+    described = set(positions.values())
     extra = tuple((i, cell) for i, cell in enumerate(raw.header) if cell and i not in described)
     keep = [c for c in rename if c in raw.rows.columns]
     data = raw.rows.select([pl.col(c).alias(rename[c]) for c in keep] + [pl.col("_row")])
+    moved = tuple(c.name for c in spec.header.columns if positions.get(c.name, c.at) != c.at
+                  and c.name in positions)  # fmt: skip
     return BoundSheet(
         raw=raw,
         spec=spec,
@@ -533,10 +607,15 @@ def bind_columns(raw: RawSheet, spec: MimufReportSpec) -> BoundSheet:
         mismatches=tuple(mismatches),
         extra_columns=extra,
         untitled_named=tuple(untitled),
+        positions=positions,
+        moved=moved,
     )
 
 
-def _mismatch(col: Column, found: str | None) -> ColumnMismatch:
-    return ColumnMismatch(
-        at=col.at, name=col.name, expected=col.header, found=found, required=col.required
-    )
+def _mismatch(col: Column, spec: MimufReportSpec) -> ColumnMismatch:
+    if col.header:
+        return ColumnMismatch(col.name, col.header, col.required)
+    titled = [c for c in spec.header.columns if c.header]
+    before = [c for c in titled if c.at < col.at]
+    anchor = before[-1] if before else next((c for c in titled if c.at > col.at), None)
+    return ColumnMismatch(col.name, "", col.required, anchor.header if anchor else "")

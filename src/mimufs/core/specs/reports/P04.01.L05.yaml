@@ -21,6 +21,18 @@ pages_expect:
   Médico Familia: Total
 doctor_pages:
 - Médico de Registo
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Unidade Funcional
+  - Nº Novos Utentes
+  pages:
+  - Mês
+  - Unidade Funcional
+  - Flag Médico Família
+  - Médico Familia
+  - Médico de Registo
 header:
   rows: 1
   columns:

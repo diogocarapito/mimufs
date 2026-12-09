@@ -22,6 +22,19 @@ filter_expect:
   Ano Contratual: '{ano}'
   Alvo Indicador: Utente
   Grupo de Indicadores: Todos os Indicadores
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Alvo Indicador
+  - Tipo Indicador
+  - Mês
+  - Ano Contratual
+  - Grupo de Indicadores
+  pages:
+  - Ano Contratual
+  - Tipo Indicador
+  - Grupo de Indicadores
+  - Com ou Sem MdF
 header:
   rows: 2
   columns:

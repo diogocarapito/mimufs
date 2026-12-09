@@ -18,6 +18,12 @@ slots:
   months: all
   note: 'Uma extração cujo filtro lista vários meses. O exemplo lista jan–nov: avisar (🟠) se faltar algum mês.'
 no_pages: true
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Tipo Risco (ID)
 header:
   rows: 1
   columns:

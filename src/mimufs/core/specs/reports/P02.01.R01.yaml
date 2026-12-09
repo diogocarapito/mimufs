@@ -20,6 +20,18 @@ slots:
 filter_expect:
   Ano Contratual: '{ano}'
   Grupo de Indicadores: Todos os Indicadores
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Tipo Indicador
+  - Ano Contratual
+  - Grupo de Indicadores
+  pages:
+  - Ano Contratual
+  - Tipo FX/FL
+  - Grupo de Indicadores
+  - Com ou Sem MdF
 header:
   rows: 2
   note: 'Linha 1: dimensões + ''Mês'' e o mês em cada coluna de métrica; linha 2: ''Métrica'' e os nomes das métricas. Colunas 2–4 sem título: confirmar conteúdo com um ficheiro real.'

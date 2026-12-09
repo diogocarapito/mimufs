@@ -17,7 +17,7 @@ from mimufs.core.specs import (
     mimuf_specs,
 )
 from mimufs.core.specs.loader import parse_spec
-from mimufs.core.specs.models import ValuesSlots
+from mimufs.core.specs.models import MetadataExpect, ValuesSlots
 
 MIMUF_CODES = {
     "P01.01.L01", "P01.01.L03", "P01.01.L04", "P01.01.L06",
@@ -93,6 +93,7 @@ def _minimal_spec(**overrides: object) -> dict[str, object]:
         "purpose": "Teste.",
         "instructions": ["Passo 1."],
         "slots": {"kind": "months", "months": ["end"]},
+        "metadata": {"filter": ["Mês"], "pages": ["Mês", ["Sexo", "Género"]]},
         "header": {
             "rows": 1,
             "columns": [{"at": 0, "header": "Utente", "name": "Utente", "type": "str"}],
@@ -152,6 +153,17 @@ def test_unknown_key_is_rejected() -> None:
 def test_invalid_specs_fail_loudly(overrides: dict[str, object], message: str) -> None:
     with pytest.raises(SpecError, match=message):
         parse_spec(json.dumps(_minimal_spec(**overrides)))
+
+
+def test_pages_keys_agree_with_no_pages() -> None:
+    with pytest.raises(SpecError, match=r"metadata\.pages"):
+        parse_spec(json.dumps(_minimal_spec(no_pages=True)))
+    with pytest.raises(SpecError, match=r"metadata\.pages"):
+        parse_spec(json.dumps(_minimal_spec(metadata={"filter": ["Mês"]})))
+    spec = parse_spec(json.dumps(_minimal_spec()))
+    assert isinstance(spec, MimufReportSpec)
+    assert spec.metadata.pages[1] == ("Sexo", "Género")
+    assert MetadataExpect.label(spec.metadata.pages[1]) == "Sexo ou Género"
 
 
 def test_minimal_spec_is_valid() -> None:

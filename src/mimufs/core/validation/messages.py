@@ -157,16 +157,12 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     ),
     # V07 — columns
     "V07.missing": (
-        "Falta a coluna «{expected}» (coluna {position}).",
-        "Exporte o relatório sem esconder, mover ou acrescentar colunas.",
+        "Falta a coluna «{expected}».",
+        "Exporte o relatório sem esconder colunas (a ordem das colunas não importa).",
     ),
-    "V07.mismatch": (
-        "A coluna {position} devia ser «{expected}», mas é «{found}».",
-        "Exporte o relatório sem esconder, mover ou acrescentar colunas.",
-    ),
-    "V07.blank": (
-        "A coluna {position} devia ser «{expected}», mas está sem título.",
-        "Exporte o relatório sem esconder, mover ou acrescentar colunas.",
+    "V07.untitled": (
+        "Falta a coluna sem título com {name}, junto a «{beside}».",
+        "Exporte o relatório sem esconder colunas (a ordem das colunas não importa).",
     ),
     "V07.extra": (
         "Coluna inesperada «{found}» (coluna {position}); será ignorada.",
@@ -191,6 +187,38 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V10.appointment_ids": (
         "{n} consulta{s} sem número de utente válido (9 dígitos).",
         None,
+    ),
+    # V13 — the metadata block is complete (report name, filter, Páginas)
+    "V13.title": (
+        "O nome do relatório está incompleto ou alterado («{found}»); o mimufs reconheceu-o "
+        "como {code} {how}.",
+        "Exporte de novo sem editar o ficheiro: a primeira linha deve ser «{expected}».",
+    ),
+    "V13.title_text": (
+        "O nome do relatório é «{found}», mas o esperado é «{expected}».",
+        "Confirme que exportou o relatório {code} e não outro parecido.",
+    ),
+    "V13.filter_missing": (
+        "Faltam campos no «Filtro do relatório»: {keys}.",
+        "No MIM@UF, responda a todos os parâmetros pedidos ({keys}) antes de exportar.",
+    ),
+    "V13.filter_extra": (
+        "O «Filtro do relatório» tem campos que não são pedidos: {keys}. Os dados podem estar "
+        "restringidos.",
+        "Exporte de novo só com os filtros indicados em «Como extrair».",
+    ),
+    "V13.pages_section": (
+        "Falta a secção «Páginas» no cabeçalho do ficheiro.",
+        "Exporte de novo sem editar o ficheiro, com as páginas indicadas em «Como extrair».",
+    ),
+    "V13.pages_missing": (
+        "Faltam campos em «Páginas»: {keys}.",
+        "Exporte de novo sem retirar páginas do relatório.",
+    ),
+    "V13.pages_extra": (
+        "«Páginas» tem campos que não são pedidos, com um valor escolhido: {items}. Os dados podem "
+        "estar restringidos.",
+        "Escolha Total nesses campos (ou retire-os) e exporte de novo.",
     ),
     # V11 — duplicates
     "V11.same_file": (

@@ -96,7 +96,7 @@ def test_broken_fixtures_produce_exactly_the_expected_issues(
 def test_every_check_has_a_triggering_fixture(broken_scenarios: dict[str, Scenario]) -> None:
     triggered = {cid for sc in broken_scenarios.values() for cid, _ in sc.expect}
     # V09 needs a 1,048,576-row sheet: covered by test_truncated_sheet below instead.
-    expected = {f"V{n:02d}" for n in range(1, 12) if n != 9} | {"S01", "S02", "S03", "S04"}
+    expected = {f"V{n:02d}" for n in (*range(1, 12), 13) if n != 9} | {"S01", "S02", "S03", "S04"}
     assert expected <= triggered
 
 
@@ -295,3 +295,31 @@ def test_column_letters() -> None:
     ]  # fmt: skip
     assert M.month_label("2024-07") == "Jul 2024"
     assert M.listing([str(i) for i in range(20)], limit=3) == "0, 1, 2, … (+17)"
+
+
+def test_columns_in_another_order(broken_scenarios: dict[str, Scenario]) -> None:
+    """V07 checks the columns by title: moved columns bind by name, and a moved column marked
+    ``drop`` (Morada) is still never kept."""
+    sc = broken_scenarios["V07_reordered_columns"]
+    raw = read_mimuf_file(next(p for p in sc.files if p.name == sc.mutated))
+    bound = check_file(raw, SPECS["P01.01.L03"], CTX, "x").bound
+    assert bound.mismatches == ()
+    assert {"Sexo", "Morada", "Nome"} <= set(bound.moved)
+    assert bound.positions["Sexo"] == 1
+    assert bound.data["Sexo"].drop_nulls().is_in(["F", "M"]).all()
+    assert "Morada" not in bound.data.columns
+    values = {v for col in raw.rows.columns if col != "_row" for v in raw.rows[col].drop_nulls()}
+    assert not any(str(v).startswith("Rua Sintética") for v in values)
+
+
+def test_metadata_completeness_on_the_real_damaged_title(
+    header_example_files: dict[str, Path],
+) -> None:
+    """V13: the real P01.01.L03 example has a damaged title cell; the rest is complete."""
+    raw = read_mimuf_file(header_example_files["P01.01.L03"])
+    issues = [i for i in check_file(raw, SPECS["P01.01.L03"], CTX, "x").issues
+              if i.check_id == "V13"]  # fmt: skip
+    assert [i.severity for i in issues] == [Status.WARNING]
+    assert "1.01.L03." in issues[0].message
+    assert issues[0].fix_hint is not None
+    assert "P01.01.L03. Inscritos > Dados dos Utentes" in issues[0].fix_hint

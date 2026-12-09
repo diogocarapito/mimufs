@@ -23,6 +23,17 @@ pages_expect:
   Flag Médico Família: C/ Med Fam
   Frequentador: Total
   Grupo Etário: Total
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  pages:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Flag Médico Família
+  - Frequentador
+  - Grupo Etário
 header:
   rows: 1
   columns:

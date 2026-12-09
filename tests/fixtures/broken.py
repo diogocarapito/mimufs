@@ -96,6 +96,30 @@ def add_column(rows: RowsT, title: str, value: object) -> RowsT:
     return rows
 
 
+def move_column(rows: RowsT, at: int, to: int) -> RowsT:
+    """Move a column (header and data) to another position."""
+    _, _, header = _layout(rows)
+    width = max(len(r) for r in rows[header:])
+    for row in rows[header:]:
+        row.extend([None] * (width - len(row)))
+        row.insert(to, row.pop(at))
+    return rows
+
+
+def set_title(rows: RowsT, text: str) -> RowsT:
+    """Replace the title cell (the first non-empty cell of the sheet)."""
+    first = next(r for r in rows if any(c not in (None, "") for c in r))
+    first[0] = text
+    return rows
+
+
+def drop_pages_section(rows: RowsT) -> RowsT:
+    """Remove «Páginas:» and its lines."""
+    _, pages, _ = _layout(rows)
+    del rows[pages[0] - 1 : pages[-1] + 1]
+    return rows
+
+
 def set_header(rows: RowsT, at: int, title: str) -> RowsT:
     _, _, header = _layout(rows)
     rows[header][at] = title
@@ -250,7 +274,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
     b.add(
         "V04_no_period",
         "P04.R06",
-        [("V04", E), ("S01", W)],
+        [("V04", E), ("S01", W), ("V13", W)],
         mutate=(
             f"{y}-12",
             lambda r: drop_page(set_filter(r, f"Mês = {y}-12", f"Ano Civil = {y}"), "Mês"),
@@ -285,7 +309,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
     b.add(
         "V06_missing_value",
         "P01.01.L01",
-        [("V06", W)],
+        [("V06", W), ("V13", W)],
         mutate=(f"{y}-12", lambda r: drop_page(r, "Frequentador")),
         contains=["Não foi possível confirmar Frequentador = Total"],
     )
@@ -299,7 +323,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
     b.add(
         "V06_no_slot_filter",
         "P10.01.L01",
-        [("V06", E), ("S01", W)],
+        [("V06", E), ("S01", W), ("V13", W)],
         mutate=("peso", lambda r: set_filter(r, "({Tipo Dado} = Peso(Kg)) E ", "")),
         contains=["Falta o filtro Tipo Dado", "Peso"],
     )
@@ -310,14 +334,14 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "P10.01.L01",
         [("V07", E), ("S04", E)],
         mutate=("pad", lambda r: delete_column(r, 3)),
-        contains=["devia ser «Sexo», mas é «Idade»"],
+        contains=["Falta a coluna «Sexo»"],
     )
     b.add(
         "V07_blank_header",
         "P01.01.L03",
         [("V07", E)],
         mutate=(f"{y}-12", lambda r: set_header(r, 5, "")),
-        contains=["devia ser «Idade», mas está sem título"],
+        contains=["Falta a coluna «Idade»"],
     )
     b.add(
         "V07_extra_column",
@@ -331,6 +355,20 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "P04.01.L05",
         [],
         mutate=(f"{y}-03", lambda r: set_header(r, 8, "Nº Novos Utentes")),
+    )
+
+    b.add(  # the same columns in another order: no issue at all (V07 checks presence only)
+        "V07_reordered_columns",
+        "P01.01.L03",
+        [],
+        mutate=(f"{y}-12", lambda r: move_column(move_column(r, 9, 15), 4, 1)),
+    )
+    b.add(  # an untitled column (the patient name) whose place now has a title
+        "V07_untitled_missing",
+        "P01.01.L01",
+        [("V07", E), ("V07", W), ("S04", E)],
+        mutate=(f"{y}-12", lambda r: set_header(r, 2, "Nome do utente")),
+        contains=["Falta a coluna sem título com Nome, junto a «Utente»"],
     )
 
     # V08 — empty
@@ -406,6 +444,43 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         [("S02", W)],
         drop=["set3"],
         contains=["Falta o lote 3 (S74 → Z29, 232 códigos)"],
+    )
+
+    # V13 — the metadata block (report name, filter, Páginas)
+    narrowed = f"(Mês = {y}-12) E (Sexo = F)"
+    b.add(
+        "V13_damaged_title",
+        "P01.01.L06",
+        [("V13", W)],
+        mutate=(f"{y}-12", lambda r: set_title(r, "1.01.L06. Famílias &gt; Contactos Actuais")),
+        contains=["O nome do relatório está incompleto ou alterado", "pelo nome e pelas colunas"],
+    )
+    b.add(
+        "V13_extra_filter",
+        "P04.R06",
+        [("V13", W)],
+        mutate=(f"{y}-12", lambda r: set_filter(r, f"Mês = {y}-12", narrowed)),
+        contains=["campos que não são pedidos: Sexo"],
+    )
+    b.add(
+        "V13_extra_page",
+        "P07.03.01.L01",
+        [("V13", W)],
+        mutate=("hba1c", lambda r: set_page(r, "Sexo", "F")),
+        contains=["Sexo: F"],
+    )
+    b.add(  # a page key with Total restricts nothing: no issue
+        "V13_extra_page_total",
+        "P07.03.01.L01",
+        [],
+        mutate=("hba1c", lambda r: set_page(r, "Sexo", "Total")),
+    )
+    b.add(
+        "V13_no_pages_section",
+        "P07.03.01.L01",
+        [("V13", W), ("V06", W)],  # V06: Flag Médico Família was only in Páginas
+        mutate=("hba1c", drop_pages_section),
+        contains=["Falta a secção «Páginas»"],
     )
 
     # S04 — structure (one month exported with an extra column)

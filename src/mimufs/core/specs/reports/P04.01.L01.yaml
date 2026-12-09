@@ -23,6 +23,18 @@ pages_expect:
   Flag Médico Família: Total
   Médico Familia: Total
   Médico de Registo: Total
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - ICPC
+  pages:
+  - Mês
+  - Unidade Funcional / Polo Hospitalar
+  - Flag Médico Família
+  - Médico Familia
+  - Médico de Registo
 header:
   rows: 1
   columns:

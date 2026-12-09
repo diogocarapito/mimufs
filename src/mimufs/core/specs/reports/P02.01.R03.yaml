@@ -20,6 +20,18 @@ slots:
 filter_expect:
   Ano Contratual: '{ano}'
   Grupo de Indicadores: Todos os Indicadores
+metadata:
+  # keys of the metadata block in a complete export (check V13), from the real headers
+  filter:
+  - Mês
+  - Tipo Indicador
+  - Ano Contratual
+  - Grupo de Indicadores
+  pages:
+  - Ano Contratual
+  - Tipo FX/FL
+  - Grupo de Indicadores
+  - Com ou Sem MdF
 header:
   rows: 2
   note: 'Coluna 5 sem título a seguir a ''Médico Familia'': confirmar conteúdo.'
