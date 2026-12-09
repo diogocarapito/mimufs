@@ -78,12 +78,12 @@ Family medicine units (USF/UCSP) in Portugal hold a large amount of clinical act
 
 The app is a **linear wizard with a persistent step list**. Each step has a status badge, and later steps unlock when earlier ones pass.
 
-**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**. The phases (01–06) sit in a horizontal **step bar** under the title bar, in order, each with its status as icon + colour + label (✓ Concluído green, ⚠ Incompleto amber, ⊗ Com erros red, ○ Por fazer / 🔒 Bloqueado grey); clicking one opens it where it was left (locked phases open as a preview). The **left bar** lists only the current phase's sub-steps. In the extraction phase it starts with an **"Importar tudo" drop zone** for files, folders and `.zip`/`.7z` archives (for when everything is already extracted), then every report is a sub-step, and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
+**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**. The phases (01–07) sit in a horizontal **step bar** under the title bar, in order, each with its status as icon + colour + label (✓ Concluído green, ⚠ Incompleto amber, ⊗ Com erros red, ○ Por fazer / 🔒 Bloqueado grey); clicking one opens it where it was left (locked phases open as a preview). The **left bar** lists only the current phase's sub-steps. **Extraction and import are separate phases** (decided 2026-12-09): in **02 Extração** every report is a sub-step that teaches how to get it out of MIM@UF (or SClínico), with no import and no diagnostics pane; in **03 Importação** the left bar starts with an **"Importar tudo" drop zone** for files, folders and `.zip`/`.7z` archives, every report is a sub-step showing its imported files and checks, and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
 
 ```
-0. Projeto  →  1. Extração & Importação  →  2. Agregação  →  3. Qualidade dos dados
-           →  4. Normalização (tipos de consulta)  →  5. Tabelas & Exportação
-           →  [Phase 2: 6. Visualização]
+01 Projeto  →  02 Extração  →  03 Importação  →  04 Agregação  →  05 Qualidade dos dados
+           →  06 Normalização (tipos de consulta)  →  07 Tabelas & Exportação
+           →  [Phase 2: 08 Visualização]
 ```
 
 ### 6.1 Step status model
@@ -101,7 +101,7 @@ A step's status is the worst status among its items, ignoring skipped optional i
 ### 6.2 Landing page and Step 0 — New project
 
 **Landing page ("Projetos")** — what the app shows on start when no project is open (mockup: `docs/ui/mimufs-ui-v2-home-*.png`):
-- **Recent projects**: name (unit · year), doctor and description, folder path, progress ("Passo 02 · 9/18 relatórios" or "Concluído"), last opened. Click opens the project where it was left.
+- **Recent projects**: name (unit · year), doctor and description, folder path, progress ("Passo 03 · 9/18 relatórios", reports done in Importação, or "Concluído"), last opened. Click opens the project where it was left.
 - An **X** on each recent project asks for confirmation ("Remover projeto"). By default the project only leaves the list and its files stay on disk; a checkbox also moves its files to the OS trash (Lixo / Reciclagem), where they can be recovered: the `.mimufs` file, plus `raw/`, `exports/` and `logs/` unless another project shares the folder. A project whose file is missing is greyed out but keeps its X.
 - Buttons **"+ Novo projeto"** (primary) and **"Abrir projeto…"** (pick a `.mimufs` file).
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
@@ -120,19 +120,24 @@ A step's status is the worst status among its items, ignoring skipped optional i
 
 - Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation.
 - Warning shown in the dialog: *the folder will contain identifiable clinical data; keep it only on an encrypted disk.*
-- **After "Criar projeto"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extração & Importação)**, with every report "Por importar".
+- **After "Criar projeto"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extraçãoportação)**, with every report "Por importar".
 - After P01.01.L01 is imported, the app checks the main orientador's name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from; in phase 01 the orientador fields suggest those names while typing.
 - Phase 01 edits every field (units, médico, orientadores, descrição, períodos); changing units, orientadores or periods re-validates every report.
 - A project = one folder holding a single project database file (`<name>.mimufs`), a `raw/` copy of every imported file, `exports/`, and `logs/`. Opening a project restores every step's state.
 
-### 6.3 Step 1 — Extraction & Import (MVP focus)
+### 6.3 Steps 02 Extração and 03 Importação (MVP focus)
 
-The screen has three panes:
+Each report appears twice, once per phase (decided 2026-12-09, so learning how to extract and importing don't share one crowded screen):
+
+- **02 Extração** (the tutorial): the report's code, title and purpose, its required extractions (tiles say only *Extraído* / *Por extrair*), the numbered **"Como extrair"** steps (one more step per extra unit), the ICPC copy helper (P04.01.L01), and a card **"O ficheiro exportado deve ter"**: the report name, the filter fields (the parameters MIM@UF asks for), the Páginas fields and the columns (in any order), i.e. what check V13 and V07 confirm at import. "Ir para a Importação ›" opens the same report in 03. No diagnostics pane. A report is ✓ here when every slot has a file (whatever its checks say), ⚠ when some do, ○ when none; the phase is ✓ when every required report is extracted.
+- **03 Importação**: the screen below, without the extraction steps; "Como extrair ›" goes back to the report's 02 sub-step.
+
+The Importação screen has three panes:
 
 - **Left: report checklist**, grouped by source/theme. Each item shows a status icon and a progress counter (e.g. `P04.01.L05 · 9/12 meses`).
 - **Centre: the selected report**:
   - **Why**: one line on what the report is used for in the dataset.
-  - **How to extract**: numbered, click-by-click MIM@UF instructions, including the exact filters, any on-platform transformations, and screenshots (optional, added later).
+  - **How to extract**: in 02 Extração (above): numbered, click-by-click MIM@UF instructions, including the exact filters, any on-platform transformations, and screenshots (optional, added later).
   - **Required extractions ("slots")**: a grid of the expected files, e.g. Jan…Dec, T1…T4, ICPC batch 1…n, or one per Tipo Dado. Each slot shows its own status.
   - The imported files, each with **Ver tabela** and **Remover**. There is no drop zone on the report itself (decided 2026-12-08, for a cleaner screen): a short line points to "Importar tudo".
 - **Right: three tabs**: **Metadados** (the info card, §6.3.3), **Diagnóstico** (the validation issues, with their count and worst status as icon + colour in the tab) and **Tabela** (an imported file's data rows as imported: only the table, no metadata block or removed footer, scrollable both ways, one file at a time picked from a list). A report opens on Diagnóstico when it has issues or files were just refused, else on Metadados; someone browsing tables stays on Tabela from report to report.
@@ -185,12 +190,13 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 | V04 | Period (`Mês`) inside the project year and matching an expected slot | 🔴 outside year · 🟠 unexpected month |
 | V05 | Filter expression and "Páginas" agree (e.g. filter `Mês = 2024-01` but page `Mês: 2024-12`). A page value of `Total` where the filter restricts the field is **not** a conflict | 🟠 "Filtro e páginas indicam meses diferentes" |
 | V06 | Required filter/page values present (e.g. `Flag Médico Família = C/ Med Fam` for P01.01.L01; `Tipo Dado` for P10). **Doctor pages** (`Médico Familia`, `Médico de Registo`, `Médico Consulta`, `Médico`): `Total` ✓; an orientador or the project's médico ✓ with a note "só os dados de <médico>"; another doctor 🔴 "exportou a página de outro médico" | 🟠 or 🔴, set per report |
-| V07 | Required columns present, in the expected positions (from the spec). Known untitled columns are named by position (e.g. `Nome`, `ICPC_Descricao`); `Métrica` columns are ignored. A spec can accept other header texts for a column (`aliases`, e.g. `Nº Novos Utentes` for `Nº Novos Ut` in P04.01.L05) | 🔴 missing required · 🟠 unexpected extra column |
+| V07 | Every column of the spec is present, found **by its title, in any order** (decided 2026-12-09: a moved column is not an issue, and columns to drop, such as `Morada`, are dropped by title wherever they are). Known untitled columns (e.g. `Nome`, `ICPC_Descricao`) are found by their offset from the titled column beside them and must be blank there; `Métrica` columns are ignored. A spec can accept other header texts for a column (`aliases`, e.g. `Nº Novos Utentes` for `Nº Novos Ut` in P04.01.L05) | 🔴 missing required · 🟠 unexpected extra column |
 | V08 | Row count > 0 | 🟠 "Relatório vazio" |
 | V09 | Row count not at the format's row ceiling (1,048,576 for `.xlsx`-type files, which is what MIM@UF exports turned out to be; 65,536 for legacy `.xls`) | 🔴 "Exportação provavelmente truncada; divida a extração" |
 | V10 | Patient ID present and well-formed (9-digit SNS number; falls back to NOP) | 🟠 with count of rows using the NOP fallback or with no ID |
 | V11 | Same file / same slot imported twice | 🟠 duplicate; the user chooses which to keep |
 | V12 | Footer row at the bottom of the table: first cell `Total`, empty middle cells, totals in the last columns (e.g. `Total … 23149 · 67.830`) | Removed automatically (status unchanged); its numbers are discarded. The info card shows "Rodapé removido"; the row is kept in the raw copy |
+| V13 | **Metadata complete** (decided 2026-12-09): the report name in the first row (code and title as in the spec; a damaged title found by title text or columns is flagged), every field of «Filtro do relatório» the report needs (the prompt answers, e.g. `Mês`, `Unidade Funcional`, `ICPC`), the «Páginas» section and its fields, and no extra filter field, nor an extra Páginas field with a value other than `Total` (they restrict the data). The expected fields come from the real headers (`metadata:` in each spec); the unit key matches with or without `/ Polo Hospitalar`, and alternatives are allowed (`[Mês, Trimestre]`). The info card says "Metadados: completos" or in how many files they are incomplete | 🟠 one issue per part (name, filter missing/extra, Páginas section/missing/extra) |
 
 **Report-level (set) checks**
 
@@ -349,7 +355,7 @@ No analytics, cookies or third-party scripts/fonts on the website either.
 | Milestone | Content |
 |---|---|
 | **M0 — Foundations** | Repo restructure, core/GUI split, report spec format, `.xls` reader and metadata parser, synthetic fixtures, CI builds for 3 OSes, website skeleton plus `version.json` |
-| **M1 — PoC: Extraction & Import** | Landing page + new-project dialog, dictionaries (medication editable), report checklist, instructions, drop zone, auto-detection, validation V01–V12 / S01–S04, info cards (5–6 reports) |
+| **M1 — PoC: Extraction & Import** | Landing page + new-project dialog, dictionaries (medication editable), report checklist, instructions, drop zone, auto-detection, validation V01–V13 / S01–S05, info cards (5–6 reports) |
 | **M2 — Aggregation** | All MIM@UF reports in the catalogue, patient dataset, aggregate tables, join diagnostics |
 | **M3 — Quality** | Rule engine, labs and biometrics rules, review UI, audit log |
 | **M4 — Normalisation & Export** | Mapping tool, SClínico PDF importer (+ CSV fallback), tables A/B, exports, data dictionary → **v0.1.0 public release** |

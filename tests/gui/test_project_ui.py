@@ -148,7 +148,7 @@ def test_gate_unlocks_after_a_complete_import(
     assert view.gate_passes
     assert view.next.isEnabled()
     view.next.click()
-    assert view.current == ("locked", "03", "0")
+    assert view.current == ("locked", "04", "0")
     total = len(view.project.report_codes())
     assert view.progress == S.RECENT_PROGRESS.format(done=total, total=total)
 
@@ -273,6 +273,53 @@ def test_clean_layout(window: MainWindow, tmp_path: Path) -> None:
     assert "*.pdf" in S.IMPORT_FILTER
 
 
+def test_extraction_and_import_are_separate_steps(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """02 Extração teaches (no import, no diagnostics); 03 Importação imports and checks."""
+    view = open_project(window, tmp_path / "p")
+    assert view.current == view.substeps("02")[0]
+    assert view.current[0] == "extract"
+    view.select(("extract", "P01.01.L01"))
+    texts = [w.text() for w in view.extract_page.findChildren(QLabel)]
+    assert S.HOW_TO_EXTRACT in texts
+    assert S.EXPECTED_METADATA in texts  # what the import will check
+    assert "P01.01.L01. Inscritos > Utente" in texts
+    assert "Mês, Unidade Funcional / Polo Hospitalar" in texts
+    assert any("sem título: Nome" in t for t in texts)
+    assert not view.pane.isVisible()
+    assert not view.drop_box.isVisible()
+    assert view.items[("extract", "P01.01.L01")].text(1) == "0/2"
+    # the import page has no tutorial, but links to it
+    view.extract_page.go_import.click()
+    assert view.current == ("report", "P01.01.L01")
+    assert S.HOW_TO_EXTRACT not in [w.text() for w in view.report_page.findChildren(QLabel)]
+    assert view.pane.isVisible()
+    january = synthetic_fixtures[f"valid/P01.01.L01/{mf.YEAR}-01"].path
+    import_and_wait(qtbot, view, [january])
+    assert view.items[("extract", "P01.01.L01")].text(1) == "1/2"
+    view.select(("extract", "P01.01.L01"))
+    tiles = [t.findChild(QLabel, "SlotTileState").text()
+             for t in view.extract_page.findChildren(SlotTile)]  # fmt: skip
+    assert tiles == [S.EXTRACT_STATE_TEXT["VALID"], S.EXTRACT_STATE_TEXT["PENDING"]]
+    view.select(("report", "P01.01.L01"))
+    view.report_page.how_button.click()
+    assert view.current == ("extract", "P01.01.L01")
+    tooltip = view.items[("extract", "P01.01.L01")].toolTip(0)
+    assert tooltip == f"P01.01.L01 · {S.EXTRACT_STATE_TEXT['WARNING']}"
+
+
+def test_import_shows_incomplete_metadata(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, broken_scenarios: dict[str, Scenario]
+) -> None:
+    """V13: a file without its «Páginas» section is flagged in Diagnóstico."""
+    view = open_project(window, tmp_path / "p")
+    import_and_wait(qtbot, view, list(broken_scenarios["V13_no_pages_section"].files))
+    view.select(("report", "P07.03.01.L01"))
+    assert nav_status(view, "P07.03.01.L01") == S.STATUS_WARNING
+    assert any("Falta a secção «Páginas»" in t for t in pane_texts(view, "IssueMessage"))
+
+
 def test_footer_navigation(window: MainWindow, tmp_path: Path) -> None:
     view = open_project(window, tmp_path / "p")
     steps = view.substeps("02")
@@ -291,29 +338,32 @@ def test_step_bar_shows_each_phase_status(
     view = open_project(window, tmp_path / "p")
     items = view.stepbar.items
     assert [i.number for i in items.values()] == [n for n, _ in S.PHASES]
-    assert (items["01"].state, items["02"].state) == ("ok", "pend")
-    assert all(items[n].state == "locked" for n in ("03", "04", "05", "06"))
-    assert items["03"].state_label.text() == S.PHASE_STATE["locked"]
-    assert items["02"].property("current") is True
+    assert [items[n].state for n in ("01", "02", "03")] == ["ok", "pend", "pend"]
+    assert all(items[n].state == "locked" for n in ("04", "05", "06", "07"))
+    assert items["04"].state_label.text() == S.PHASE_STATE["locked"]
+    assert items["02"].property("current") is True  # a new project opens on Extração
     import_and_wait(qtbot, view, [next(f.path for f in synthetic_fixtures.values()
                                        if f.kind == "valid")])  # fmt: skip
-    assert items["02"].state == "warn"
-    assert items["02"].state_label.text().startswith(S.PHASE_STATE["warn"])
-    assert not items["02"].icon.pixmap().isNull()  # icon + colour + label (rule 7)
+    for number in ("02", "03"):
+        assert items[number].state == "warn"
+        assert items[number].state_label.text().startswith(S.PHASE_STATE["warn"])
+        assert not items[number].icon.pixmap().isNull()  # icon + colour + label (rule 7)
 
 
 def test_step_bar_scopes_the_left_bar(window: MainWindow, tmp_path: Path) -> None:
     view = open_project(window, tmp_path / "p")
     view.select(("report", "P04.01.L05"))
     visible = [k for k, item in view.items.items() if not item.isHidden()]
-    assert visible == view.substeps("02")
-    assert view.drop_box.isVisible()
-    view.stepbar.items["03"].clicked.emit("03")
-    assert view.current == view.substeps("03")[0]
-    assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("03")
-    assert not view.drop_box.isVisible()
-    assert view.stepbar.items["03"].property("current") is True
+    assert visible == view.substeps("03")
+    assert view.drop_box.isVisible()  # "Importar tudo" only in Importação
     view.stepbar.items["02"].clicked.emit("02")
+    assert view.current == view.substeps("02")[0]
+    assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("02")
+    assert not view.drop_box.isVisible()
+    assert view.stepbar.items["02"].property("current") is True
+    view.stepbar.items["04"].clicked.emit("04")
+    assert view.current == view.substeps("04")[0]
+    view.stepbar.items["03"].clicked.emit("03")
     assert view.current == ("report", "P04.01.L05")  # back where it was left
 
 
@@ -360,13 +410,13 @@ def test_password_dialog(qtbot: QtBot) -> None:
 
 def test_icpc_codes_are_copied(window: MainWindow, tmp_path: Path) -> None:
     view = open_project(window, tmp_path / "p")
-    view.select(("report", "P04.01.L01"))
-    assert len(view.report_page.copy_buttons) == 3
-    view.report_page.copy_buttons[2].click()
+    view.select(("extract", "P04.01.L01"))
+    assert len(view.extract_page.copy_buttons) == 3
+    view.extract_page.copy_buttons[2].click()
     text = QGuiApplication.clipboard().text()
     assert text.startswith("S74, S75")
     assert text.count(",") == 231
-    assert view.report_page.copy_buttons[2].text() == S.COPIED
+    assert view.extract_page.copy_buttons[2].text() == S.COPIED
 
 
 def test_edit_project_info_revalidates(
@@ -412,7 +462,9 @@ def test_project_page_edits_units_and_orientadores(
     headings = [w.text() for w in view.report_page.findChildren(QLabel)]
     assert mf.UNIT in headings
     assert OTHER_UNIT in headings
-    assert S.EXTRACT_PER_UNIT.format(units=f"{mf.UNIT} · {OTHER_UNIT}") in headings
+    view.select(("extract", "P01.01.L03"))
+    steps = [w.text() for w in view.extract_page.findChildren(QLabel)]
+    assert S.EXTRACT_PER_UNIT.format(units=f"{mf.UNIT} · {OTHER_UNIT}") in steps
 
 
 # ------------------------------------------------------------------- home and dialogs

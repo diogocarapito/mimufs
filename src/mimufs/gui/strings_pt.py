@@ -60,7 +60,7 @@ SEVERITY_ERROR = "Erro"
 COUNTS_FOOTER = "{ok} ok · {warn} aviso · {err} erro · {pending} falta"
 
 # Home: recent projects and dictionaries
-RECENT_PROGRESS = "Passo 02 · {done}/{total} relatórios"
+RECENT_PROGRESS = "Passo 03 · {done}/{total} relatórios"
 RECENT_OPENED = "Aberto {when}"
 RECENT_MISSING = "Projeto não encontrado"
 RECENT_REMOVE = "Remover da lista"
@@ -159,18 +159,22 @@ PROJECT_ORIENTADOR = "Orientador: {name}"
 PROJECT_UNITS = "+ {others}"
 PHASES = (
     ("01", "Projeto"),
-    ("02", "Extração & Importação"),
-    ("03", "Agregação"),
-    ("04", "Qualidade dos dados"),
-    ("05", "Normalização"),
-    ("06", "Tabelas & Exportação"),
+    ("02", "Extração"),
+    ("03", "Importação"),
+    ("04", "Agregação"),
+    ("05", "Qualidade dos dados"),
+    ("06", "Normalização"),
+    ("07", "Tabelas & Exportação"),
 )
+#: the phase that teaches how to extract, the one that imports and checks (its last sub-step
+#: is the gate), and the last phase
+EXTRACT_PHASE, IMPORT_PHASE, LAST_PHASE = "02", "03", "07"
 PHASE_SUBSTEPS = {
     "01": ("Dados do projeto",),
-    "03": ("Construir dataset", "Saídas da lista"),
-    "04": ("Regras de qualidade",),
-    "05": ("Tipos de consulta",),
-    "06": ("Tabelas e exportação",),
+    "04": ("Construir dataset", "Saídas da lista"),
+    "05": ("Regras de qualidade",),
+    "06": ("Tipos de consulta",),
+    "07": ("Tabelas e exportação",),
 }
 GROUP_ORDER = (
     "Consultas", "Inscritos", "Indicadores", "Problemas", "Medicação & MCDT", "Biometrias",
@@ -181,8 +185,8 @@ NEXT = "Seguinte ›"
 SUBSTEP_OF = "Sub-passo {n} de {total}"
 PHASE_LOCKED_TITLE = "Este passo ainda não está disponível"
 PHASE_LOCKED_BODY = (
-    "Termine «Rever e continuar» na Extração & Importação. A agregação dos dados chega numa "
-    "próxima versão do mimufs."
+    "Termine «Rever e continuar» na Importação. A agregação dos dados chega numa próxima "
+    "versão do mimufs."
 )
 
 # Phase 01 page
@@ -218,8 +222,33 @@ SIDEBAR_DROP_SUBTITLE = (
 )
 IMPORT_HINT = (
     "Para importar, largue os ficheiros em «Importar tudo», à esquerda: o mimufs reconhece o "
-    "relatório e a extração pelo conteúdo de cada ficheiro."
+    "relatório e a extração pelo conteúdo de cada ficheiro, e confirma que o cabeçalho está "
+    "completo (nome, filtro, páginas e colunas)."
 )
+HOW_TO_EXTRACT_LINK = "Como extrair ›"
+EXPECTED_METADATA = "O FICHEIRO EXPORTADO DEVE TER"
+EXPECTED_TITLE = "Nome do relatório (1.ª linha)"
+EXPECTED_FILTER = "Filtro do relatório (os parâmetros pedidos)"
+EXPECTED_PAGES = "Páginas"
+EXPECTED_NO_PAGES = "Sem secção «Páginas»."
+EXPECTED_COLUMNS = "Colunas (por qualquer ordem)"
+EXPECTED_UNTITLED = "sem título: {name}"
+EXPECTED_NOTE = (
+    "Ao importar, o mimufs confirma cada um destes pontos. Não edite o ficheiro depois de o "
+    "exportar."
+)
+EXTRACT_NEXT = (
+    "Depois de exportar, importe os ficheiros no passo 03 Importação: pode importar todos de uma "
+    "vez."
+)
+GO_IMPORT = "Ir para a Importação ›"
+#: a report's status in phase 02 (the left bar's tooltip), by Status name
+EXTRACT_STATE_TEXT = {
+    "PENDING": "Por extrair",
+    "SKIPPED": "Dispensado",
+    "VALID": "Extraído",
+    "WARNING": "Extração incompleta",
+}
 
 # Password for an encrypted .zip/.7z
 PASSWORD_TITLE = "Arquivo protegido"

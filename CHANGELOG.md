@@ -15,6 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
+- Ao importar, o mimufs confirma que o cabeçalho de cada ficheiro está completo: nome do relatório, campos do filtro (os parâmetros pedidos) e das páginas; o cartão «Metadados» diz se estão completos.
 - Botão X nos projetos recentes para os remover da lista, com confirmação e a opção de mover os ficheiros para o Lixo.
 - Importar arquivos .zip e .7z, também protegidos por palavra-passe: o mimufs pede a palavra-passe e não a guarda.
 - Zona «Importar tudo» no topo da barra lateral da Extração & Importação, para largar de uma vez ficheiros, pastas e arquivos.
@@ -26,6 +27,8 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- A Extração e a Importação passam a ser passos separados: 02 Extração ensina a tirar cada relatório do MIM@UF (e mostra o que o ficheiro deve ter); 03 Importação recebe os ficheiros e verifica-os.
+- As colunas são procuradas pelo título, por qualquer ordem: um ficheiro com as colunas noutra ordem já não dá erro.
 - O campo «Médico» passa a ser quem faz o projeto; o nome verificado na lista de médicos de família é o do médico orientador.
 - O painel da direita tem três separadores (Metadados, Diagnóstico, Tabela) e abre no Diagnóstico quando há problemas.
 - Os ficheiros importam-se num só sítio, «Importar tudo», à esquerda; o registo de validação começa fechado.

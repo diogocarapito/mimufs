@@ -103,7 +103,7 @@ mimufs/
 │   │   │   ├── tabula_runner.py   # tabula in subprocess mode, no console window, quiet logs
 │   │   │   └── java_runtime.py    # points tabula at the bundled JRE
 │   │   ├── validation/
-│   │   │   ├── checks.py          # V01–V12 file checks
+│   │   │   ├── checks.py          # V03–V10, V13 file checks
 │   │   │   ├── set_checks.py      # S01–S04 report-level checks
 │   │   │   └── result.py          # Status, Issue, ValidationResult
 │   │   ├── ingest.py              # raw_* and stg_* tables
@@ -294,7 +294,7 @@ Variations that the parser must handle (all seen in the real headers):
 4. **Páginas** (optional): rows after `Páginas:` of the form `Key: Value` **or** `Key = Value`, split on the **first** separator only, until a blank row.
    - **Key aliases** normalised before checks: `Unidade Funcional / Polo Hospitalar` and `Unidade Funcional` → `unidade`; `Mês` → `mes`; `Trimestre` → `trimestre`; `Ano` → `ano`.
    - **Effective value** of a field = filter value if present, else page value (unless `Total`), else, for the unit, the distinct values of a `role: unit` column. `Total` in Páginas never conflicts with a filter restriction (P06.01.01.L03: filter `{Unidade Funcional} = USF Exemplo`, page `Unidade Funcional: Total` → unit = `USF Exemplo`).
-5. **Header**: the first row with ≥ 2 non-empty cells after the metadata; `header.rows: 2` in the spec takes the next row too (metric names come from row 2). Columns are matched **by position** (`at`) against the spec; untitled cells get their spec `name`; `match: startswith` allows a cut header; `type: ignore` columns (`Métrica`, `Mês` label) are dropped.
+5. **Header**: the first row with ≥ 2 non-empty cells after the metadata; `header.rows: 2` in the spec takes the next row too (metric names come from row 2). Columns are matched **by title, in any order** (`locate_columns`, 2026-12-09): at the spec position (`at`) when the title is there, else at the first unused cell with that title; an untitled column keeps its offset from the titled column before it (after it when it is first) and must be blank there. `drop: true` columns are dropped by title wherever they are; the report signature (for a damaged title) is "every titled column present". S04 compares each file's set of columns, not their order; untitled cells get their spec `name`; `match: startswith` allows a cut header; `type: ignore` columns (`Métrica`, `Mês` label) are dropped.
 6. **Data rows**: everything below the header until the first fully blank row.
    - **Footer removal (V12)**: scanning up from the last row, drop rows whose first cell is `Total` (trimmed, case-insensitive) **and** whose patient-ID columns are empty (for reports without patient IDs: whose dimension columns are empty). Stop at the first normal data row. The footer's numbers are **discarded**. Footer rows stay in `raw/` (byte copy) but not in `raw_<report>`.
    - Columns with `drop: true` (e.g. `Morada`, `Código Postal`, `Telefone` in P01.01.L03) are removed **here**, before anything is stored in the project database.
@@ -338,6 +338,9 @@ filter_expect: {}                                            # e.g. { Area MCDT:
 doctor_pages: []                    # page keys holding a doctor (V06 doctor rule)
 doctor_pages_default: total_or_project_doctor
 no_pages: false                     # true for P05.01.L02
+metadata:                           # V13: what a complete metadata block names (from the real headers)
+  filter: [Tipo Dado, Mês, Unidade Funcional / Polo Hospitalar]   # [Mês, Trimestre] = either
+  pages: [Mês, Unidade Funcional / Polo Hospitalar, Flag Médico Família]  # [] exactly when no_pages
 header:
   rows: 1                           # 2 for P02.*
   columns:
@@ -348,7 +351,7 @@ header:
     - { at: 8, header: Resultado Último Registo, name: Resultado Último Registo, type: str, parse: decimal_pt }
 ```
 
-Report keys added in M1 (optional): `short_title` (PT-PT label in the navigation), `doctor_list` (check S05), and `slots.labels` for `values` slots (tile labels such as `PAs`, `HbA1c`).
+Report key `metadata` (required, 2026-12-09; check V13, test: every real header has no gaps). Report keys added in M1 (optional): `short_title` (PT-PT label in the navigation), `doctor_list` (check S05), and `slots.labels` for `values` slots (tile labels such as `PAs`, `HbA1c`).
 
 Column keys: `at` (0-based position), `header` (exact text in the file, `""` = untitled), `name` (canonical), `type` (`str | cat | int | float | date | ignore`), `role` (`sns | nop | doctor | unit | icpc | medication | exam | indicator | prescriber | period`), `required`, `pii`, `drop`, `export_default`, `row2` (metric name lives in header row 2), `match: startswith`, `aliases` (other exact header texts accepted, e.g. `Nº Novos Utentes`; S04 treats them as the same column), `parse: decimal_pt`. Spec-level `enabled: false` hides a report from projects (`active_specs()`) while it is still recognised, so its files are refused with V02 "não é usado nesta versão" (P01.01.L04 and P02.01.R04 since 2026-12-08).
 
@@ -408,8 +411,8 @@ class ValidationResult:
     info: dict  # data for the info card
 ```
 
-- File checks (V01–V12) and set checks (S01–S05) are pure functions `(RawSheet | list[RawSheet], ReportSpec, ProjectCtx) -> list[Issue]`, registered in a dict so specs can disable or override severities.
-- As built (M1), in `core/validation/`: `slots.py` (expected slots per kind and year; placing a file in its slot(s) from metadata, which is where V04 and the slot part of V06 happen), `checks.py` (V03, V05–V10), `set_checks.py` (V11, S01–S05), `result.py`, `info.py` (the info card). V01/V02 happen at import in `core/project.py`: refused files are never stored, only explained. V12 is not an issue: the footer is removed and shown on the info card.
+- File checks (V01–V13) and set checks (S01–S05) are pure functions `(RawSheet | list[RawSheet], ReportSpec, ProjectCtx) -> list[Issue]`, registered in a dict so specs can disable or override severities.
+- As built (M1), in `core/validation/`: `slots.py` (expected slots per kind and year; placing a file in its slot(s) from metadata, which is where V04 and the slot part of V06 happen), `checks.py` (V03, V05–V10, V13), `set_checks.py` (V11, S01–S05), `result.py`, `info.py` (the info card). V01/V02 happen at import in `core/project.py`: refused files are never stored, only explained. V12 is not an issue: the footer is removed and shown on the info card.
 - Status aggregation: file → slot (worst file in the slot; a quarter partly covered by monthly files is 🟠) → report (worst file and report issue) → step. A report **passes** the gate when it is 🟢, skipped (optional only), 🟠 and acknowledged, or pending and optional. Acknowledgement records a hash of the issues it accepted: when the issues change, the user confirms again. Errors can't be acknowledged.
 - V09 (truncation): the ceiling depends on the **real** format found by sniffing (§5.0): 1,048,576 rows for OOXML (what openpyxl reads), 65,536 for legacy BIFF. A file at the ceiling is 🔴. If MIM@UF has its own export row limit, it is added to the spec as `max_export_rows` once known.
 - Messages and fix hints come from PT-PT templates in **`core/validation/messages.py`** (not `gui/strings_pt.py`: checks live in `core`, which must not import the GUI), with placeholders such as `{period}`, `{expected}`, `{key}`. A test renders every template.
@@ -634,10 +637,10 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 
 ```
 ┌ TitleBar: app · project file · [Novidades · ⤓ Descarregar atualização] · theme · settings ┐
-├ StepBar: ✓ 01 Projeto ── ⚠ 02 Extração & Importação 9/18 ── 🔒 03 Agregação ── … 06 ──┤
+├ StepBar: ✓ 01 Projeto ── ⚠ 02 Extração 9/18 ── ⚠ 03 Importação 7/18 ── 🔒 04 … 07 ──┤
 ├ Left bar (296px) ───────────────────────┬ Breadcrumb ──────────────────────────────────┤
 │ PROJETO · title · doctor                │ ContentPane (QScrollArea) │ ValidationPane    │
-│ 02 · EXTRAÇÃO & IMPORTAÇÃO              │  title · slots · steps ·  │ [Metadados |      │
+│ 03 · IMPORTAÇÃO                         │  title · slots ·          │ [Metadados |      │
 │ ┌ ⇪ Importar tudo (xls/pdf/csv/zip/7z)┐ │  import hint · files      │  Diagnóstico (n) |│
 │ └ [Importar…]                    ┘      │  (Ver tabela · Remover)   │  Tabela]          │
 │ INSCRITOS                               ├───────────────────────────┴───────────────────┤
@@ -650,10 +653,10 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 
 - **Start**: with no project open, the central area shows `HomePage` (no PhaseNav). Creating or opening a project switches to the layout above. Mockups: `docs/ui/mimufs-ui-v2-home-*.png`, `…-new-project-dark.png`.
 - Python's cyclic GC is switched off while the GUI runs and run by a timer in the GUI thread (`workers.MainThreadGC`): otherwise it can run in a worker thread and destroy Qt widgets there, which crashes (seen on Linux CI).
-- **As built (M1)**: `gui/home.py`, `new_project.py`, `project_view.py` (PhaseNav as a `QTreeWidget`, breadcrumb, footer, log), `report_page.py` (slot tiles, steps, ICPC helper, file list), `panes.py` (validation pane, gate, phase 01, locked phases), `table_view.py` (the Tabela tab), `settings_dialog.py`, `dictionaries_dialog.py`, `status.py` (status → icon + colour token + PT-PT label), `widgets.py`. Pages and the validation pane sit in `FitScrollArea`, which sizes content by height-for-width (Qt's `widgetResizable` ignores it and squashes wrapped labels). The validation pane is hidden on the gate unless files were just refused, so the table gets the width.
+- **As built (M1)**: `gui/home.py`, `new_project.py`, `project_view.py` (PhaseNav as a `QTreeWidget`, breadcrumb, footer, log), `report_page.py` (`ExtractPage` for 02: slot tiles, steps, ICPC helper, expected metadata; `ReportPage` for 03: slot tiles, file list), `panes.py` (validation pane, gate, phase 01, locked phases), `table_view.py` (the Tabela tab), `settings_dialog.py`, `dictionaries_dialog.py`, `status.py` (status → icon + colour token + PT-PT label), `widgets.py`. Pages and the validation pane sit in `FitScrollArea`, which sizes content by height-for-width (Qt's `widgetResizable` ignores it and squashes wrapped labels). The validation pane is hidden on the gate unless files were just refused, so the table gets the width.
 - **Since 2026-12-08**: one import point, the left bar's "Importar tudo" (no drop zone on report pages or the gate); no status pill in the top bar; the log starts collapsed. `ValidationPane` is a `QTabWidget`: **Metadados** (info card), **Diagnóstico** (issue cards; tab text `Diagnóstico (n)` with the worst severity's icon), **Tabela** (`TableTab`: a file picker, `QTableView` over a read-only `FrameModel`, rows from `Project.file_table(file_id)`: the stored data rows only, every value text, column titles from the file's header). A report opens on Diagnóstico when it has issues or refused files, else Metadados; Tabela stays selected while browsing reports. The table is read only when its tab is visible; column widths come from the first 200 rows, capped at 320 px.
-- `StepBar` (`gui/stepper.py`, since 2026-12-08; replaced the phase tree): the 6 phases left to right with connectors; each `StepItem` shows icon + number + name + a status label (`Concluído`, `Incompleto · 9/18`, `Com erros`, `Por fazer`, `Bloqueado`) coloured by state, and the current phase is outlined in the accent colour. Clicking a phase reopens its last-visited sub-step (locked phases open as a preview).
-- `PhaseNav` (left bar): a flat `QTreeWidget` holding every phase's rows; only the current phase's are visible. Phase 02 shows group headers (non-selectable), the reports with status icon and `filled/slots`, and the gate; above them a compact `DropZone` ("Importar tudo", imports with no target report) and below them the counts line.
+- `StepBar` (`gui/stepper.py`, since 2026-12-08; replaced the phase tree): the 7 phases left to right with connectors; each `StepItem` shows icon + number + name + a status label (`Concluído`, `Incompleto · 9/18`, `Com erros`, `Por fazer`, `Bloqueado`) coloured by state, and the current phase is outlined in the accent colour. Clicking a phase reopens its last-visited sub-step (locked phases open as a preview).
+- `PhaseNav` (left bar): a flat `QTreeWidget` holding every phase's rows; only the current phase's are visible. Phases 02 and 03 show group headers (non-selectable) and the reports (keys `("extract", code)` and `("report", code)`) with status icon and `filled/slots`; 02's status is extraction progress (a slot with any file counts; tooltip *Extraído* / *Extração incompleta* / *Por extrair*), and the validation pane is hidden there. 03 ends with the gate and has, above the reports, a compact `DropZone` ("Importar tudo", imports with no target report) and below them the counts line.
 - Each phase defines an ordered list of sub-steps, which drives the footer *Anterior / Seguinte* buttons and the "Sub-passo n de N" counter. The last sub-step of each phase is a **gate** ("Rever e continuar") that unlocks the next phase.
 - Splitters (`QSplitter`) between nav/content, content/validation and content/log, with sizes persisted in settings.
 - Style: **Fusion** style plus QSS generated from a **token palette with two themes** (`dark`, `light`; same token names as the mockup: `bg, chrome, panel, panel2, border, line, text, strong, muted, accent, ok, warn, err, pend`). A theme toggle in the title bar is persisted in settings, with "seguir o sistema" as the default. Inter and JetBrains Mono are bundled in `gui/fonts/` (static TTFs + OFL licences, loaded at start-up; never downloaded); icons are Tabler, recoloured from the theme tokens.
@@ -781,7 +784,7 @@ Then:
 | Milestone | Engineering tasks | Done when |
 |---|---|---|
 | **M0** | Tag `legacy-autogui`; new layout and `pyproject`; netguard + update module; openpyxl reader (with compat patch) + format sniffing + header/filter parser; jlinked JRE + tabula smoke test on all 3 OSes; spec models + 3 sample specs; fixture generator; CI matrix; Briefcase bundles (zip, msi, dmg ×2, deb, flatpak) with `--selftest`; site skeleton + DNS + `version.json` | A bundle downloaded from mimufs.com launches on all 3 OSes and detects a newer test version. *Scoped to Windows + macOS on 2026-11-25 (Linux deferred, §19)* |
-| **M1 (PoC)** | HomePage + NewProjectDialog (Unidade, Médico, Descrição) → opens phase 02; dictionaries loaded (medication editable in DictionaryManager); parser passes on every sheet of `MIMUF_Header_examples.xlsx`; PhaseNav with sub-steps + footer navigation + "Rever e continuar" gate; SlotGrid + DropZone + InfoCard + IssueList + LogPanel; dark/light themes; ICPC copy helper; checks V01–V12, S01–S04; specs for P01.01.L01, P04.01.L01, P04.01.L05, P06.01.01.L03, P10.01.L01, P07.03.01.L01 | Deliberately broken fixtures produce the right 🟢/🟠/🔴 and messages in the UI. *Built 2026-11-25: all 17 MIM@UF reports import and validate (not only the 6 listed), plus check S05 (project doctor); the SClínico importer stays for M4.* |
+| **M1 (PoC)** | HomePage + NewProjectDialog (Unidade, Médico, Descrição) → opens phase 02 (Extração; Importação became its own phase 03 on 2026-12-09); dictionaries loaded (medication editable in DictionaryManager); parser passes on every sheet of `MIMUF_Header_examples.xlsx`; PhaseNav with sub-steps + footer navigation + "Rever e continuar" gate; SlotGrid + DropZone + InfoCard + IssueList + LogPanel; dark/light themes; ICPC copy helper; checks V01–V12, S01–S04; specs for P01.01.L01, P04.01.L01, P04.01.L05, P06.01.01.L03, P10.01.L01, P07.03.01.L01 | Deliberately broken fixtures produce the right 🟢/🟠/🔴 and messages in the UI. *Built 2026-11-25: all 17 MIM@UF reports import and validate (not only the 6 listed), plus check S05 (project doctor); the SClínico importer stays for M4.* |
 | **M2** | Remaining specs; staging; patient spine; pivots; aggregates; join diagnostics; data dictionary | Golden dataset test passes; 30k × 800 < 30 s |
 | **M3** | Rule engine; HbA1c resolver; labs + biometrics rules; RuleReview UI; audit log | Synthetic dirty-value suite passes; audit log complete |
 | **M4** | Mapping store + MappingBoard; SClínico PDF reader (tabula, ported from Diogo's script) + CSV fallback; exports + pseudonymisation + manifest; settings; help | **v0.1.0** released via the pipeline |

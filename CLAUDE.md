@@ -6,7 +6,7 @@ mimufs is an open-source (GPL-3.0) desktop app for macOS, Windows and Linux. It 
 
 | Doc | Use it for |
 |---|---|
-| `docs/PRD.md` | What to build and why: workflow, report catalogue, validation checks (V01–V12, S01–S04), cleaning, outputs, release plan |
+| `docs/PRD.md` | What to build and why: workflow, report catalogue, validation checks (V01–V13, S01–S05), cleaning, outputs, release plan |
 | `docs/TECH_SPECS.md` | How to build it: stack, architecture, repo layout, schemas, parser, specs, privacy enforcement, packaging, CI, milestones (§18), TODO (§19) |
 | `docs/ui/README.md` + `docs/ui/*.html` | The chosen UI ("B v2"): open the HTML mockups in a browser; theme tokens are in the README |
 | `docs/reference/MIMUF_Header_examples.xlsx` + `mimuf_header_samples.md` | Real headers of all 17 MIM@UF reports (no patient rows) and the parser rules learned from them. Use the workbook as a parser fixture |
