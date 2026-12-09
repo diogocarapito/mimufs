@@ -43,12 +43,12 @@ uv run python tests/fixtures/make_fixtures.py   # regenerate synthetic fixtures
 uv run python -m mimufs --selftest       # check an installation (synthetic data only)
 uv run python scripts/build_site.py      # after editing CHANGELOG.md: site/changelog.html + version.json
 uv run python packaging/icons/make_icons.py     # after updating the brand kit in packaging/brand/
-uv run briefcase dev                     # run the app from source
+uv run briefcase dev                     # run the app from source (its own env in .briefcase/, not .venv)
 JAVA_HOME=<jdk-21> bash packaging/jre/build_jre.sh   # once per OS/arch, before building a bundle
 uv run briefcase create && uv run briefcase build && uv run briefcase run   # run the bundle
 ```
 
-After changing dependencies, refresh the bundle pins too: `uv export --no-dev --no-hashes --no-emit-project --no-header --format requirements-txt -o packaging/constraints.txt` (a test fails until you do).
+After changing dependencies, refresh the bundle pins too: `uv export --no-dev --no-hashes --no-emit-project --no-header --format requirements-txt -o packaging/constraints.txt` (a test fails until you do). Then rebuild Briefcase's dev environment once with `uv run briefcase dev -r` (it installs requirements only when first created, so a new dependency otherwise fails with `ModuleNotFoundError`).
 
 Keep these working; update this section if a command changes.
 
