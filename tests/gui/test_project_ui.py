@@ -6,13 +6,14 @@ thread included); the left bar's status, slot tiles and issue cards must match.
 
 from __future__ import annotations
 
+import itertools
 from datetime import date
 from pathlib import Path
 
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QLabel, QLineEdit, QMessageBox, QPushButton
+from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QPushButton
 from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
@@ -717,3 +718,39 @@ def test_new_project_with_more_units_and_orientadores(qtbot: QtBot, tmp_path: Pa
     assert info is not None
     assert info.extra_units == (Unidade("UCSP Exemplo", analysis=False),)
     assert info.orientadores == (Orientador("RUI COSTA: M 04321"), Orientador("EVA LIMA: M 05555"))
+
+
+def _assert_laid_out(dialog: NewProjectDialog) -> None:
+    """No field squashed below its natural height, and no two form rows overlapping."""
+    QApplication.processEvents()
+    QApplication.processEvents()
+    for edit in dialog.form.findChildren(QLineEdit):
+        if edit.isVisibleTo(dialog):
+            assert edit.height() >= edit.sizeHint().height(), edit.placeholderText()
+    form = dialog.form.layout()
+    assert form is not None
+    items = [form.itemAt(i) for i in range(form.count())]
+    boxes = [item.geometry() for item in items
+             if item.geometry().height() > 0
+             and ((w := item.widget()) is None or w.isVisibleTo(dialog.form))]  # fmt: skip
+    for above, below in itertools.pairwise(boxes):
+        assert above.bottom() < below.top() + 1, (above, below)
+
+
+@pytest.mark.parametrize("height", [380, 560, 1000])
+def test_new_project_dialog_keeps_its_layout(qtbot: QtBot, height: int) -> None:
+    """Titles never sit on the field above and fields keep their height, whatever the window
+    size and however many units/orientadores/periods are added (the form scrolls instead)."""
+    dialog = NewProjectDialog("ANA SOUSA: M 01234")
+    qtbot.addWidget(dialog)
+    dialog.show()
+    dialog.resize(600, height)
+    _assert_laid_out(dialog)
+    for _ in range(2):
+        dialog.units.add_button.click()
+        dialog.orientadores.add_button.click()
+    dialog.periods.add_period()
+    dialog.unit.clear()
+    dialog.validate()  # error lines appear
+    _assert_laid_out(dialog)
+    assert dialog.height() >= height  # it may grow to fit, never shrinks under the user

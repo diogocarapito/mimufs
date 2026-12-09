@@ -61,7 +61,8 @@ class MemberRow(QWidget):
 
 
 class MemberList(QWidget):
-    changed = Signal()
+    changed = Signal()  # a name, a checkbox or the rows changed
+    rows_changed = Signal()  # a row was added or removed (the list's height changed)
 
     def __init__(self, check_text: str, add_text: str, *, maximum: int = 3,
                  placeholder: str = "", parent: QWidget | None = None) -> None:  # fmt: skip
@@ -121,6 +122,7 @@ class MemberList(QWidget):
         self.rows.append(row)
         self.rows_box.addWidget(row)
         self._update()
+        self.rows_changed.emit()
         if focus:
             row.field.setFocus()
             self.changed.emit()
@@ -131,6 +133,7 @@ class MemberList(QWidget):
             row.setParent(None)
             row.deleteLater()
             self._update()
+            self.rows_changed.emit()
             self.changed.emit()
 
     def _update(self) -> None:

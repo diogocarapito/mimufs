@@ -103,7 +103,7 @@ OPEN_FAILED = "Não foi possível abrir o projeto"
 
 # New project dialog (PRD §6.2)
 NEW_PROJECT_TITLE = "Novo projeto"
-NEW_PROJECT_SUBTITLE = "Depois de criar, o mimufs abre o primeiro passo: Extração & Importação."
+NEW_PROJECT_SUBTITLE = "Depois de criar, o mimufs abre o passo 02 Extração."
 FIELD_UNIT = "Unidade *"
 FIELD_UNIT_HELP = (
     "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»). Pode juntar mais 2 "

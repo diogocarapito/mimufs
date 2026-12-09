@@ -5,7 +5,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import platformdirs
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
@@ -34,7 +35,7 @@ from mimufs.gui.iconset import pixmap
 from mimufs.gui.member_list import MemberList
 from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color
-from mimufs.gui.widgets import label, restyle
+from mimufs.gui.widgets import FitScrollArea, label, restyle
 
 
 def orientadores_of(editor: MemberList) -> tuple[Orientador, ...]:
@@ -69,12 +70,23 @@ class NewProjectDialog(QDialog):
         self.result_folder: Path | None = None
         self._folder_edited = False
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(24, 22, 24, 18)
+        # Title and buttons stay put; the fields scroll when the screen is too short for them.
+        # FitScrollArea lays the fields out at the height their wrapped help texts need, so
+        # nothing is squashed or overlaps, whatever the window size.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(24, 22, 24, 18)
+        outer.setSpacing(6)
+        outer.addWidget(label(S.NEW_PROJECT_TITLE, "h2"))
+        outer.addWidget(label(S.NEW_PROJECT_SUBTITLE, "muted", wrap=True))
+        outer.addSpacing(4)
+        self.form = QWidget()
+        self.form.setObjectName("NewProjectForm")
+        layout = QVBoxLayout(self.form)
+        layout.setContentsMargins(0, 0, 12, 0)  # room for the scroll bar
         layout.setSpacing(6)
-        layout.addWidget(label(S.NEW_PROJECT_TITLE, "h2"))
-        layout.addWidget(label(S.NEW_PROJECT_SUBTITLE, "muted", wrap=True))
-        layout.addSpacing(10)
+        self.form_scroll = FitScrollArea(self.form)
+        self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(self.form_scroll, 1)
 
         self.units = MemberList(S.UNIT_INCLUDE, S.UNIT_ADD, maximum=MAX_UNITS)
         self.unit = self.units.main
@@ -123,7 +135,9 @@ class NewProjectDialog(QDialog):
         warning.addWidget(label(S.FOLDER_WARNING, "small", wrap=True), 1)
         layout.addSpacing(10)
         layout.addLayout(warning)
+        layout.addStretch(1)
 
+        layout = outer
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
         layout.addSpacing(8)
@@ -142,8 +156,40 @@ class NewProjectDialog(QDialog):
 
         self.unit.textChanged.connect(self._update_folder)
         self.periods.changed.connect(self._update_folder)
+        for rows in (self.units.rows_changed, self.orientadores.rows_changed,
+                     self.periods.changed):  # fmt: skip
+            rows.connect(self._refit)
         self._update_folder()
         self.unit.setFocus()
+        self.resize(self.minimumWidth() + 40, self.fitting_height())
+
+    def fitting_height(self) -> int:
+        """The height that shows every field without scrolling, capped at 90% of the screen."""
+        form = self.form.layout()
+        assert form is not None
+        width = max(self.width(), self.minimumWidth() + 40) - 48 - 12
+        fields = form.totalHeightForWidth(width) if form.hasHeightForWidth() else (
+            form.totalSizeHint().height())  # fmt: skip
+        outer = self.layout()
+        assert outer is not None
+        chrome = outer.totalSizeHint().height() - self.form_scroll.sizeHint().height()
+        screen = self.screen().availableGeometry().height() if self.screen() else 900
+        return int(min(fields + chrome + 8, screen * 0.9))
+
+    def _refit(self) -> None:
+        """Rows were added or removed (or an error shown): lay the fields out again and grow
+        the dialog to fit them, up to the cap (it never shrinks under the user)."""
+        self.form_scroll.refit_later()
+        QTimer.singleShot(0, self._grow)
+
+    def _grow(self) -> None:
+        wanted = self.fitting_height()
+        if wanted > self.height():
+            self.resize(self.width(), wanted)
+
+    def showEvent(self, event: QShowEvent) -> None:
+        super().showEvent(event)
+        self.form_scroll.refit_later()
 
     def _field(self, layout: QVBoxLayout, title: str, widget: QWidget,
                error: QLabel | None, help_text: str | None) -> None:  # fmt: skip
@@ -197,6 +243,7 @@ class NewProjectDialog(QDialog):
         self._show_error(self.orientador, self.orientador_error,
                          "" if orientador_ok else S.FIELD_ORIENTADOR_REQUIRED)  # fmt: skip
         periods_ok = self.periods.validate() is not None
+        self._refit()  # error lines take room
         return (unit_ok and doctor_ok and orientador_ok and periods_ok
                 and bool(self.folder.text().strip()))  # fmt: skip
 

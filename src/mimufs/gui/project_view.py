@@ -219,6 +219,12 @@ class ProjectView(QWidget):
             area = FitScrollArea(page)
             self.scrolls[page] = area
             self.stack.addWidget(area)
+        # phase 01: added or removed rows change the page's height
+        refit = self.scrolls[self.project_page].refit_later
+        for rows in (self.project_page.units.rows_changed,
+                     self.project_page.orientadores.rows_changed,
+                     self.project_page.periods.changed):  # fmt: skip
+            rows.connect(refit)
         content = self.stack
 
         self.pane = ValidationPane(self.project.file_table)
