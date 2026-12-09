@@ -95,6 +95,10 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Não foi possível confirmar a unidade: não aparece no filtro, nas páginas nem nos dados.",
         "Confirme no MIM@UF que o filtro inclui Unidade Funcional = {expected}.",
     ),
+    "V03.several": (
+        "O ficheiro tem dados de mais do que uma unidade do projeto ({items}).",
+        "Exporte uma extração por unidade (filtro «Unidade Funcional» com uma só unidade).",
+    ),
     # V04 — period and slot
     "V04.no_period": (
         "Não foi possível ler o período ({what}) no filtro nem nas páginas.",
@@ -225,8 +229,13 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     ),
     # S05 — the project's doctor in the list of family doctors (PRD §6.2)
     "S05.doctor": (
-        "O médico do projeto («{doctor}») não aparece entre os médicos de família deste relatório.",
+        "O médico orientador («{doctor}») não aparece entre os médicos de família deste relatório.",
         "Escolha o nome exato (por exemplo: {closest}) ou corrija-o em «01 Projeto».",
+    ),
+    "S05.no_orientador": (
+        "O projeto ainda não tem médico orientador.",
+        "Escolha-o entre os médicos de família (por exemplo: {closest}) ou indique-o em "
+        "«01 Projeto».",
     ),
     # S03 / S04 — consistency across the files of a report
     "S03.inconsistent": (

@@ -19,11 +19,19 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from mimufs.core.project import ImportOutcome, ProjectInfo, ReportState
+from mimufs.core.project import (
+    MAX_ORIENTADORES,
+    MAX_UNITS,
+    ImportOutcome,
+    ProjectInfo,
+    ReportState,
+)
 from mimufs.core.validation.info import InfoCard
 from mimufs.core.validation.result import Issue, Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
+from mimufs.gui.member_list import MemberList
+from mimufs.gui.new_project import extra_units_of, orientadores_of
 from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color, look, severity_label, status_icon, status_pixmap
 from mimufs.gui.table_view import TableLoader, TableTab
@@ -299,7 +307,7 @@ class GatePage(QWidget):
 class ProjectPage(QWidget):
     """Phase 01: the project's fields stay editable (PRD §6.2)."""
 
-    save_requested = Signal(str, str, str, object)  # unit, doctor, description, periods
+    save_requested = Signal(object)  # dict of Project.update_info keyword arguments
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -309,13 +317,25 @@ class ProjectPage(QWidget):
         lay.addWidget(label(S.PROJECT_PAGE_TITLE, "title"))
         lay.addWidget(label(S.PROJECT_PAGE_BODY, "muted", wrap=True))
         lay.addSpacing(8)
-        self.unit = QLineEdit()
+        self.units = MemberList(S.UNIT_INCLUDE, S.UNIT_ADD, maximum=MAX_UNITS)
         self.doctor = QLineEdit()
+        self.orientadores = MemberList(
+            S.ORIENTADOR_INCLUDE,
+            S.ORIENTADOR_ADD,
+            maximum=MAX_ORIENTADORES,
+            placeholder="NOME: M 00000",
+        )
         self.description = QLineEdit()
-        for title, widget in ((S.FIELD_UNIT, self.unit), (S.FIELD_DOCTOR, self.doctor),
-                              (S.FIELD_DESCRIPTION, self.description)):  # fmt: skip
+        for title, widget, help_text in (
+            (S.FIELD_UNIT, self.units, S.FIELD_UNIT_HELP),
+            (S.FIELD_DOCTOR, self.doctor, None),
+            (S.FIELD_ORIENTADOR, self.orientadores, S.FIELD_ORIENTADOR_HELP),
+            (S.FIELD_DESCRIPTION, self.description, None),
+        ):  # fmt: skip
             lay.addWidget(label(title, "h3"))
             lay.addWidget(widget)
+            if help_text:
+                lay.addWidget(label(help_text, "small", wrap=True))
         self.periods = PeriodsEditor()
         self.folder = label("", "mono-muted", wrap=True)
         lay.addWidget(label(S.FIELD_PERIOD, "h3"))
@@ -325,14 +345,7 @@ class ProjectPage(QWidget):
         row = QHBoxLayout()
         self.save = QPushButton(S.SAVE)
         self.save.setProperty("variant", "primary")
-        self.save.clicked.connect(
-            lambda: self.save_requested.emit(
-                self.unit.text(),
-                self.doctor.text(),
-                self.description.text(),
-                self.periods.validate(),
-            )
-        )
+        self.save.clicked.connect(lambda: self.save_requested.emit(self.changes()))
         self.saved = label("", "small")
         row.addWidget(self.save)
         row.addWidget(self.saved)
@@ -341,9 +354,24 @@ class ProjectPage(QWidget):
         lay.addLayout(row)
         lay.addStretch(1)
 
-    def show_info(self, info: ProjectInfo, folder: Path) -> None:
-        self.unit.setText(info.unit)
+    def changes(self) -> dict[str, object]:
+        """What "Guardar" sends to ``Project.update_info`` (periods None when invalid)."""
+        return {
+            "unit": self.units.main.text(),
+            "doctor": self.doctor.text(),
+            "description": self.description.text(),
+            "periods": self.periods.validate(),
+            "orientadores": orientadores_of(self.orientadores),
+            "extra_units": extra_units_of(self.units),
+        }
+
+    def show_info(self, info: ProjectInfo, folder: Path, doctors: Sequence[str] = ()) -> None:
+        """``doctors``: the family doctors found in P01.01.L01, suggested while typing."""
+        extra = [(u.name, u.analysis) for u in info.extra_units]
+        self.units.set_entries([(info.unit, True), *extra])
         self.doctor.setText(info.doctor)
+        self.orientadores.set_entries([(o.name, o.list_analysis) for o in info.orientadores])
+        self.orientadores.set_completions(doctors)
         self.description.setText(info.description)
         self.periods.set_periods(info.periods)
         self.folder.setText(S.PROJECT_FOLDER.format(path=folder))

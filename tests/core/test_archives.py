@@ -14,7 +14,12 @@ from mimufs.core.validation.result import Status
 from tests.fixtures import archives as A
 from tests.fixtures import make_fixtures as mf
 
-INFO = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),))
+INFO = ProjectInfo(
+    unit=mf.UNIT,
+    doctor=mf.PROJECT_DOCTOR,
+    orientadores=mf.ORIENTADORES,
+    periods=(Period.year(mf.YEAR),),
+)
 PW = "Sénha 2024"  # non-ASCII on purpose
 
 

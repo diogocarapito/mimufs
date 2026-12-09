@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import polars as pl
 
@@ -28,7 +28,7 @@ from mimufs.core.specs.models import MimufReportSpec
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
-from mimufs.core.validation.slots import Placement, place
+from mimufs.core.validation.slots import Placement, for_unit, place
 
 SNS_RE = re.compile(r"^\d{9}$")
 
@@ -73,14 +73,28 @@ def _values(raw: RawSheet, key: str) -> tuple[list[str], str]:
 # --------------------------------------------------------------------------------- checks
 
 
+def file_units(raw: RawSheet, spec: MimufReportSpec, bound: BoundSheet) -> list[str]:
+    """The unit(s) a file was exported for: filter first; Páginas can say Total; else the
+    unit column."""
+    unit_cols = spec.header.by_role("unit")
+    column_values: list[str] = []
+    if unit_cols and unit_cols[0].name in bound.data.columns:
+        column_values = bound.data[unit_cols[0].name].drop_nulls().unique().to_list()
+    return list(raw.effective("unidade", column_values))
+
+
+def file_unit(raw: RawSheet, spec: MimufReportSpec, bound: BoundSheet,
+              project: ProjectCtx) -> str:  # fmt: skip
+    """The project unit a file belongs to ("" when it names none, or more than one)."""
+    found = {u for v in file_units(raw, spec, bound) if (u := project.unit_of(v))}
+    return next(iter(found)) if len(found) == 1 else ""
+
+
 def check_unit(ctx: FileCtx) -> list[Issue]:
-    """V03: the unit is the project's unit (filter first; Páginas can say Total)."""
+    """V03: the unit is one of the project's units, and only one per file."""
     raw = ctx.raw
     unit_cols = ctx.spec.header.by_role("unit")
-    column_values: list[str] = []
-    if unit_cols and unit_cols[0].name in ctx.bound.data.columns:
-        column_values = ctx.bound.data[unit_cols[0].name].drop_nulls().unique().to_list()
-    found = raw.effective("unidade", column_values)
+    found = file_units(raw, ctx.spec, ctx.bound)
     page = raw.page("unidade")
     if any(c.op == "=" for c in raw.clauses("unidade")):
         where = "Filtro"
@@ -88,13 +102,19 @@ def check_unit(ctx: FileCtx) -> list[Issue]:
         where = "Páginas"
     else:
         where = f"coluna {column_letter(unit_cols[0].at)}" if unit_cols else ""
+    expected = " ou ".join(ctx.project.units)
     if not found:
-        return [_issue(ctx, "V03.missing", Status.WARNING, "", expected=ctx.project.unit)]
-    return [
-        _issue(ctx, "V03.mismatch", Status.ERROR, where, found=value, expected=ctx.project.unit)
+        return [_issue(ctx, "V03.missing", Status.WARNING, "", expected=expected)]
+    issues = [
+        _issue(ctx, "V03.mismatch", Status.ERROR, where, found=value, expected=expected)
         for value in found
         if not ctx.project.same_unit(value)
     ]
+    units = {ctx.project.unit_of(v) for v in found} - {None}
+    if len(units) > 1:
+        issues.append(_issue(ctx, "V03.several", Status.ERROR, where,
+                             items=" · ".join(sorted(u for u in units if u))))  # fmt: skip
+    return issues
 
 
 def check_filter_vs_pages(ctx: FileCtx) -> list[Issue]:
@@ -276,6 +296,7 @@ class FileCheckResult:
     placement: Placement
     issues: tuple[Issue, ...]
     bound: BoundSheet
+    unit: str = ""  # the project unit the file belongs to ("" when unknown)
 
 
 def check_file(
@@ -285,13 +306,19 @@ def check_file(
     name: str,
     file_id: int | None = None,
 ) -> FileCheckResult:
-    """Place the file in its slot(s) and run every file-level check."""
+    """Place the file in its slot(s) and run every file-level check.
+
+    In a multi-unit project the file fills the slots of its own unit; a file of no project
+    unit fills none (V03 says why)."""
     bound = bind_columns(raw, spec)
     ctx = FileCtx(raw, spec, bound, project, name, file_id)
-    placement = place(raw, spec, project, name)
+    unit = file_unit(raw, spec, bound, project)
+    placement = place(raw, spec, project.for_unit(unit or project.unit), name)
+    if project.multi_unit:
+        placement = for_unit(placement, unit) if unit else replace(placement, slot_keys=())
     placed = [
         Issue(i.check_id, i.severity, i.message, i.location, i.fix_hint, file_id)
         for i in placement.issues
     ]
     issues = placed + [issue for check in FILE_CHECKS.values() for issue in check(ctx)]
-    return FileCheckResult(placement, tuple(issues), bound)
+    return FileCheckResult(placement, tuple(issues), bound, unit)

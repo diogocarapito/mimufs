@@ -24,7 +24,12 @@ from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
 SPECS = mimuf_specs()
-CTX = ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),))
+CTX = ProjectCtx(
+    unit=mf.UNIT,
+    doctor=mf.PROJECT_DOCTOR,
+    orientadores=(mf.PROJECT_DOCTOR,),
+    periods=(Period.year(mf.YEAR),),
+)
 
 
 def run_report(code: str, paths: list[Path], ctx: ProjectCtx = CTX) -> list[Issue]:
@@ -129,22 +134,28 @@ def test_ids_counted_for_info_card(broken_scenarios: dict[str, Scenario]) -> Non
     assert id_counts(check_file(raw, SPECS["P10.01.L01"], CTX, "x").bound) == (2, 1)
 
 
-def test_project_doctor_in_the_family_doctor_list(
+def test_orientador_in_the_family_doctor_list(
     synthetic_fixtures: dict[str, mf.Fixture],
 ) -> None:
-    """S05 (PRD §6.2): after P01.01.L01, the project's doctor must be one of its doctors."""
+    """S05 (PRD §6.2): after P01.01.L01, the main médico orientador must be one of its
+    family doctors. The author ("Médico") isn't checked."""
     paths = [
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P01.01.L01"
     ]
     assert run_report("P01.01.L01", paths) == []  # "MEDICO SINTETICO UM: M 00001" is listed
-    typo = ProjectCtx(unit=mf.UNIT, doctor="Medico Sintetico Un", periods=(Period.year(mf.YEAR),))
+    year = (Period.year(mf.YEAR),)
+    typo = ProjectCtx(unit=mf.UNIT, doctor="Interno Teste", periods=year,
+                      orientadores=("Medico Sintetico Un", mf.PROJECT_DOCTOR))  # fmt: skip
     issues = run_report("P01.01.L01", paths, typo)
     assert [(i.check_id, i.severity) for i in issues] == [("S05", Status.WARNING)]
-    assert "(«Medico Sintetico Un») não aparece" in issues[0].message
+    assert "O médico orientador («Medico Sintetico Un») não aparece" in issues[0].message
     assert issues[0].fix_hint
     assert issues[0].fix_hint.startswith("Escolha o nome exato (por exemplo: MEDICO SINTETICO UM")
-    no_doctor = ProjectCtx(unit=mf.UNIT, doctor="", periods=(Period.year(mf.YEAR),))
-    assert run_report("P01.01.L01", paths, no_doctor) == []
+    none = ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=year)
+    issues = run_report("P01.01.L01", paths, none)
+    assert [(i.check_id, i.message) for i in issues] == [
+        ("S05", "O projeto ainda não tem médico orientador.")
+    ]
     # Only doctor-list reports are checked (P04.01.L05 has doctor pages, not a list).
     other = [
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P10.01.L01"
@@ -179,7 +190,9 @@ def test_wrong_project_unit_flags_every_file(synthetic_fixtures: dict[str, mf.Fi
 
 def ctx_for(*ranges: tuple[str, str]) -> ProjectCtx:
     periods = tuple(Period(date.fromisoformat(a), date.fromisoformat(b)) for a, b in ranges)
-    return ProjectCtx(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=periods)
+    return ProjectCtx(
+        unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=(mf.PROJECT_DOCTOR,), periods=periods
+    )
 
 
 def labels(code: str, ctx: ProjectCtx = CTX) -> list[str]:
@@ -241,6 +254,16 @@ def test_project_ctx_name_matching() -> None:
     assert ctx.is_project_doctor("Ana Sousa")
     assert ctx.is_project_doctor("ANA SOUSA: M 01234")
     assert not ctx.is_project_doctor("RUI SOUSA: M 01234")
+    # doctor pages: any orientador counts too; S05 only looks at the main one
+    ctx = ProjectCtx(unit="USF São João", doctor="", periods=(Period.year(2024),),
+                     orientadores=("ANA SOUSA: M 01234", "RUI SOUSA: M 05678"),
+                     other_units=("UCSP Norte",))  # fmt: skip
+    assert ctx.is_project_doctor("Rui Sousa")
+    assert ctx.is_orientador("Ana Sousa")
+    assert not ctx.is_orientador("Rui Sousa")
+    assert ctx.same_unit("ucsp norte")
+    assert ctx.unit_of("UCSP  NORTE") == "UCSP Norte"
+    assert ctx.for_unit("UCSP Norte").units == ("UCSP Norte",)
     with pytest.raises(ValueError, match="no máximo 2 anos"):
         ProjectCtx(unit="x", doctor="", periods=(Period(date(2022, 1, 1), date(2024, 12, 31)),))
 

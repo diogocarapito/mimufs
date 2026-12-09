@@ -43,6 +43,7 @@ from typing import Literal
 
 import openpyxl
 
+from mimufs.core.project import Orientador
 from mimufs.core.readers.mimuf_header import (
     FILTER_MARKER,
     PAGES_MARKER,
@@ -79,6 +80,8 @@ DOCTORS = (
     "MEDICO SINTETICO TRES: M 00003",
 )
 PROJECT_DOCTOR = DOCTORS[0]
+#: the project's médico orientador: the synthetic family doctor (S05 passes)
+ORIENTADORES = (Orientador(PROJECT_DOCTOR),)
 FREGUESIAS = ("Freguesia Norte", "Freguesia Sul", "Freguesia Centro")
 N_PATIENTS = 60
 SEED = 20241124

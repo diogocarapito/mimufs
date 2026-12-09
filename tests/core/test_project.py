@@ -22,7 +22,11 @@ from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
 INFO = ProjectInfo(
-    unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),), description="Teste"
+    unit=mf.UNIT,
+    doctor=mf.PROJECT_DOCTOR,
+    orientadores=mf.ORIENTADORES,
+    periods=(Period.year(mf.YEAR),),
+    description="Teste",
 )
 
 

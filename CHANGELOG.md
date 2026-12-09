@@ -21,10 +21,12 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - A «Lista de consultas realizadas» do SClínico já se importa: o mimufs lê a tabela do PDF neste computador (ou um CSV) e verifica datas, números de utente e meses sem consultas.
 - Separador «Tabela» no painel da direita, com os dados importados de cada ficheiro (só a tabela, sem o cabeçalho do relatório); botão «Ver tabela» ao lado de cada ficheiro.
 - Novos problemas › Utente: aceita também a coluna «Nº Novos Utentes».
+- Médico orientador no projeto (até 3; o principal é verificado na lista de médicos de família) e até 3 unidades por projeto, cada uma com as suas extrações e a coluna «Unidade» nos dados.
 - Quando há uma nova versão, aparece no topo da janela o botão «Descarregar atualização», com a ligação para as novidades no site; os projetos ficam como estão.
 
 ### Alterado
 
+- O campo «Médico» passa a ser quem faz o projeto; o nome verificado na lista de médicos de família é o do médico orientador.
 - O painel da direita tem três separadores (Metadados, Diagnóstico, Tabela) e abre no Diagnóstico quando há problemas.
 - Os ficheiros importam-se num só sítio, «Importar tudo», à esquerda; o registo de validação começa fechado.
 - Os passos do projeto (01 a 06) passam para uma barra horizontal no topo, com o estado de cada um (concluído, incompleto, com erros, bloqueado); a barra lateral mostra só os sub-passos do passo aberto.

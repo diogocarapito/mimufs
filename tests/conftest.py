@@ -30,6 +30,18 @@ def synthetic_fixtures(
     return make_fixtures.generate(tmp_path_factory.mktemp("synthetic"))
 
 
+#: a second unit for multi-unit projects (PRD §6.2)
+OTHER_UNIT = "UCSP Sintética Norte"
+
+
+@pytest.fixture(scope="session")
+def other_unit_fixtures(
+    tmp_path_factory: pytest.TempPathFactory,
+) -> dict[str, make_fixtures.Fixture]:
+    """The same synthetic set, exported for :data:`OTHER_UNIT`."""
+    return make_fixtures.generate(tmp_path_factory.mktemp("other_unit"), unit=OTHER_UNIT)
+
+
 @pytest.fixture(scope="session")
 def broken_scenarios(tmp_path_factory: pytest.TempPathFactory) -> dict[str, broken.Scenario]:
     """Deliberately broken fixtures, one per check (M1), generated once."""

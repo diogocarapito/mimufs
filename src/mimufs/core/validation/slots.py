@@ -12,6 +12,9 @@ values             ``2024-12/hba1c``  spec label (``HbA1c``)
 icpc_sets          ``2024-12/set2``   ``Lote 2``
 =================  =================  =========================================
 
+In a project with more than one unit, every unit needs its own slots: the key gets the unit
+(``2024-07@USF Exemplo``, :func:`qualify`) and ``SlotDef.unit`` says which.
+
 Placing a file reads only its parsed metadata (filter, then Páginas), never its file name.
 Problems found while placing (period outside the year, unknown exam…) are checks V04 and V06.
 """
@@ -20,7 +23,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache
 
 from mimufs.core.readers.mimuf_header import RawSheet, is_total
@@ -50,6 +53,23 @@ class SlotDef:
     year: int
     months: tuple[str, ...]  # YYYY-MM covered by this slot
     detail: str = ""  # e.g. "A01 → H99 · 205 códigos"
+    unit: str = ""  # multi-unit projects: the unit this slot belongs to
+
+
+UNIT_SEP = "@"
+
+
+def qualify(key: str, unit: str) -> str:
+    return f"{key}{UNIT_SEP}{unit}"
+
+
+def unqualify(key: str) -> str:
+    return key.split(UNIT_SEP, 1)[0]
+
+
+def for_unit(placement: Placement, unit: str) -> Placement:
+    """A placement made on a single-unit view, keyed for a multi-unit project."""
+    return replace(placement, slot_keys=tuple(qualify(k, unit) for k in placement.slot_keys))
 
 
 @dataclass(frozen=True)
@@ -83,6 +103,14 @@ def _month_label(ym: str, many_years: bool) -> str:
 
 
 def expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
+    """Every slot the report needs, for every unit of the project (one set per unit)."""
+    base = _expected_slots(spec, ctx)
+    if not ctx.multi_unit:
+        return base
+    return [replace(s, key=qualify(s.key, u), unit=u) for u in ctx.units for s in base]
+
+
+def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
     """Every slot the report needs for the project period, in display order (TECH_SPECS §6.2).
 
     Anchored kinds use the first/last month of the project ("start"/"end"); "all" and

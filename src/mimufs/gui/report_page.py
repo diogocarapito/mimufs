@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from mimufs.core.period import month_key
-from mimufs.core.project import ProjectInfo, ReportState
+from mimufs.core.project import ProjectInfo, ReportState, SlotState
 from mimufs.core.specs.loader import load_icpc_batches
 from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec
 from mimufs.core.validation.result import Status
@@ -94,14 +94,21 @@ class ReportPage(QWidget):
         lay.addSpacing(8)
         lay.addWidget(label(S.REQUIRED_SLOTS.format(filled=state.filled, total=len(state.slots)),
                             "section"))  # fmt: skip
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(8)
-        grid.setVerticalSpacing(8)
-        for n, slot in enumerate(state.slots):
-            tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail)
-            grid.addWidget(tile, n // TILE_COLUMNS, n % TILE_COLUMNS)
-        grid.setColumnStretch(TILE_COLUMNS, 1)
-        lay.addLayout(grid)
+        # multi-unit projects: one grid per unit, under the unit's name
+        by_unit: dict[str, list[SlotState]] = {}
+        for slot in state.slots:
+            by_unit.setdefault(slot.slot.unit, []).append(slot)
+        for unit, unit_slots in by_unit.items():
+            if unit:
+                lay.addWidget(label(unit, "h3"))
+            grid = QGridLayout()
+            grid.setHorizontalSpacing(8)
+            grid.setVerticalSpacing(8)
+            for n, slot in enumerate(unit_slots):
+                tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail)
+                grid.addWidget(tile, n // TILE_COLUMNS, n % TILE_COLUMNS)
+            grid.setColumnStretch(TILE_COLUMNS, 1)
+            lay.addLayout(grid)
 
         lay.addSpacing(8)
         steps = QFrame()
@@ -113,11 +120,13 @@ class ReportPage(QWidget):
         steps_layout.addWidget(label(how, "section"))
         lines = spec.render_instructions(
             ano=" e ".join(str(y) for y in info.years),
-            unidade=info.unit,
+            unidade=" / ".join(info.units),
             inicio=month_key(info.periods[0].start),
             fim=month_key(info.periods[-1].end),
             periodo=info.period_text,
         )
+        if len(info.units) > 1 and isinstance(spec, MimufReportSpec):
+            lines = [*lines, S.EXTRACT_PER_UNIT.format(units=" · ".join(info.units))]
         for n, line in enumerate(lines, start=1):
             row = QHBoxLayout()
             row.setSpacing(14)
@@ -139,6 +148,8 @@ class ReportPage(QWidget):
                 row = QHBoxLayout()
                 slots = ", ".join(labels.get(k, k) for k in f.slot_keys) or f.period or "—"
                 text = f"{f.original_name} · " + S.FILE_LINE.format(slots=slots, rows=f.n_rows)
+                if len(info.units) > 1 and f.unit:
+                    text += f" · {f.unit}"
                 row.addWidget(StatusLine(f.status, text), 1)
                 show = QPushButton(S.SHOW_TABLE)
                 show.setProperty("variant", "link")

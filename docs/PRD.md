@@ -111,16 +111,18 @@ A step's status is the worst status among its items, ignoring skipped optional i
 
 | Field | Required | Notes |
 |---|---|---|
-| **Unidade** | yes | Exactly as it appears in MIM@UF (filter "Unidade Funcional"), e.g. `USF Exemplo`. Used by check V03 |
-| **Médico** | yes | Doctor name as it appears in MIM@UF. Pre-filled from Settings (set on first launch); editable per project |
+| **Unidade** | yes | Exactly as it appears in MIM@UF (filter "Unidade Funcional"), e.g. `USF Exemplo`. Used by check V03. **"+ Acrescentar unidade"** adds up to 2 more units (3 in all, decided 2026-12-09): each needs its own extractions (every slot is repeated per unit and the slot grid is grouped by unit), a file may hold only one unit (V03), and joined report tables carry a `Unidade` column. Each extra unit has a checkbox **"Incluir na análise"** (default on): its files are imported and checked either way; the flag is for the later phases |
+| **Médico** | yes | Who does the project (e.g. the interno). Pre-filled from Settings (set on first launch); editable per project |
+| **Médico orientador** | yes | As it appears in MIM@UF (`NOME: M 00000`). The first one is the main orientador and is checked against the family doctors of P01.01.L01 (S05). **"+ Acrescentar orientador"** adds up to 2 more, each with a checkbox **"Incluir na análise de lista"** (the main one is always included). Projects made before 2026-12-09 have none: S05 then asks for one, offering the doctors of P01.01.L01 |
 | **Descrição** | no | Free text, e.g. "Relatório anual da USF" |
 | Período | yes (pre-filled) | Start and end date, to the day (the previous calendar year by default). **"+ Acrescentar período (interrupção)"** splits it around a gap, e.g. a doctor's leave; periods can't overlap and may touch at most 2 calendar years. Editable later in phase 01, which re-validates every report (decided 2026-11-28; replaces the year selector) |
 | Pasta do projeto | yes (pre-filled) | Default `~/Documentos/mimufs/<Unidade>_<Ano>`; "Escolher…" opens a folder picker |
 
-- Inline validation: empty Unidade or Médico shows a message under the field and blocks creation.
+- Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation.
 - Warning shown in the dialog: *the folder will contain identifiable clinical data; keep it only on an encrypted disk.*
 - **After "Criar projeto"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extração & Importação)**, with every report "Por importar".
-- After P01.01.L01 is imported, the app checks the doctor name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from.
+- After P01.01.L01 is imported, the app checks the main orientador's name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from; in phase 01 the orientador fields suggest those names while typing.
+- Phase 01 edits every field (units, médico, orientadores, descrição, períodos); changing units, orientadores or periods re-validates every report.
 - A project = one folder holding a single project database file (`<name>.mimufs`), a `raw/` copy of every imported file, `exports/`, and `logs/`. Opening a project restores every step's state.
 
 ### 6.3 Step 1 — Extraction & Import (MVP focus)
@@ -179,10 +181,10 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 |---|---|---|
 | V01 | File is a readable `.xls`/`.xlsx`; an archive opens (password given and right, not damaged, empty, over 2 GB or nested more than 3 deep) | 🔴 "Ficheiro ilegível ou não é um export do MIM@UF"; archives: "O arquivo está protegido por palavra-passe…", "A palavra-passe não abre este arquivo.", … |
 | V02 | Report code recognised (e.g. `P01.01.L01`); if the title cell is damaged, the report is recognised by title text + header signature | 🔴 unknown report, or 🔴 "este ficheiro é o P01.01.L03, não o P01.01.L01" when dropped on the wrong report |
-| V03 | Unit equals the project unit. The unit is read from the **filter** (`Unidade Funcional / Polo Hospitalar` or `Unidade Funcional`), because "Páginas" can show `Total` | 🔴 |
+| V03 | Unit is one of the project units, and only one per file. The unit is read from the **filter** (`Unidade Funcional / Polo Hospitalar` or `Unidade Funcional`), because "Páginas" can show `Total`. In a multi-unit project the file fills the slots of its own unit | 🔴 |
 | V04 | Period (`Mês`) inside the project year and matching an expected slot | 🔴 outside year · 🟠 unexpected month |
 | V05 | Filter expression and "Páginas" agree (e.g. filter `Mês = 2024-01` but page `Mês: 2024-12`). A page value of `Total` where the filter restricts the field is **not** a conflict | 🟠 "Filtro e páginas indicam meses diferentes" |
-| V06 | Required filter/page values present (e.g. `Flag Médico Família = C/ Med Fam` for P01.01.L01; `Tipo Dado` for P10). **Doctor pages** (`Médico Familia`, `Médico de Registo`, `Médico Consulta`, `Médico`): `Total` ✓; the project's doctor ✓ with a note "só os dados de <médico>"; another doctor 🔴 "exportou a página de outro médico" | 🟠 or 🔴, set per report |
+| V06 | Required filter/page values present (e.g. `Flag Médico Família = C/ Med Fam` for P01.01.L01; `Tipo Dado` for P10). **Doctor pages** (`Médico Familia`, `Médico de Registo`, `Médico Consulta`, `Médico`): `Total` ✓; an orientador or the project's médico ✓ with a note "só os dados de <médico>"; another doctor 🔴 "exportou a página de outro médico" | 🟠 or 🔴, set per report |
 | V07 | Required columns present, in the expected positions (from the spec). Known untitled columns are named by position (e.g. `Nome`, `ICPC_Descricao`); `Métrica` columns are ignored. A spec can accept other header texts for a column (`aliases`, e.g. `Nº Novos Utentes` for `Nº Novos Ut` in P04.01.L05) | 🔴 missing required · 🟠 unexpected extra column |
 | V08 | Row count > 0 | 🟠 "Relatório vazio" |
 | V09 | Row count not at the format's row ceiling (1,048,576 for `.xlsx`-type files, which is what MIM@UF exports turned out to be; 65,536 for legacy `.xls`) | 🔴 "Exportação provavelmente truncada; divida a extração" |
@@ -198,7 +200,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 | S02 | ICPC coverage (P04.01.L01): union of the ICPC codes in all batch filters covers the target ICPC list | 🟠 list of missing codes · 🟠 codes in more than one batch (overlaps are fine but flagged) |
 | S03 | Consistent unit and flags across all files of the report | 🔴 |
 | S04 | Column structure identical across all files of the report | 🔴 |
-| S05 | The project's doctor is one of the family doctors in P01.01.L01 (§6.2) | 🟠 with the closest names; one click uses the exact MIM@UF name |
+| S05 | The main médico orientador is one of the family doctors in P01.01.L01, looking at the files of every unit (§6.2). No orientador yet → 🟠 asking for one | 🟠 with the closest names; one click makes the exact MIM@UF name the main orientador |
 
 Every issue message answers three questions: **what** is wrong, **where** (file, row/cell or slot), and **how to fix it** (e.g. "Volte ao MIM@UF, P04.01.L05, escolha Mês = 2024-07 e exporte novamente").
 
@@ -258,7 +260,7 @@ Step status: 🟢 when no unresolved flags remain (values accepted, corrected or
 ### 6.7 Step 5 — Tables & Export
 
 - **Table A — All USF patients**: the full patient dataset, all columns.
-- **Table B — Patients of the project's doctor** (the name set in §6.2): the same columns, filtered to that doctor's list (family doctor in P01.01.L01). Once the SClínico importer exists, a second variant adds "patients *seen* by this doctor" (from appointments). An option exports Table B for **every** doctor of the unit (one sheet/file each), for coordinators.
+- **Table B — Patients of the médico orientador** (the main one set in §6.2, plus the others marked "Incluir na análise de lista"): the same columns, filtered to that doctor's list (family doctor in P01.01.L01). Once the SClínico importer exists, a second variant adds "patients *seen* by this doctor" (from appointments). An option exports Table B for **every** doctor of the unit (one sheet/file each), for coordinators.
 - **Aggregate tables** (indicators, top problems, etc.).
 - Formats: **XLSX** and **CSV** (default), **Parquet** (optional, for analysts). Options: include raw columns as well as clean ones; include the audit log; **pseudonymise** the SNS number (salted hash) or drop names.
 - Data dictionary: a generated sheet/file describing every column (source report, rule, unit).
@@ -373,7 +375,7 @@ No analytics, cookies or third-party scripts/fonts on the website either.
 - **ICPC duplicates**: the repeated `K87` and `P76` in set 2 were a mistake and have been removed (set 2 = 251 codes).
 
 - **Report headers**: real headers for all 17 MIM@UF reports received (`docs/reference/MIMUF_Header_examples.xlsx`); specs generated and checked against them. New reports added: P01.01.L04, P02.01.R04; P06.01.L02 corrected to **P06.01.R02**; P05.R01 is "Episódios > Sexo e Grupo Etário".
-- **Landing page and new-project dialog** (Unidade, Médico, Descrição): §6.2.
+- **Landing page and new-project dialog** (Unidade(s), Médico, Médico(s) orientador(es), Descrição): §6.2.
 - **Dictionaries** (medication, ICPC-2, indicators): §7.5.
 
 ### 12.2 Still open

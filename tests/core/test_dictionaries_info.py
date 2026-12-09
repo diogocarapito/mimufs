@@ -98,7 +98,12 @@ def test_icpc_names() -> None:
 def project(tmp_path: Path) -> Project:
     return Project.create(
         tmp_path / "p",
-        ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),)),
+        ProjectInfo(
+            unit=mf.UNIT,
+            doctor=mf.PROJECT_DOCTOR,
+            orientadores=mf.ORIENTADORES,
+            periods=(Period.year(mf.YEAR),),
+        ),
     )
 
 

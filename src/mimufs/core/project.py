@@ -104,6 +104,7 @@ CREATE TABLE IF NOT EXISTS files (
     period VARCHAR,
     status INTEGER
 );
+ALTER TABLE files ADD COLUMN IF NOT EXISTS unit VARCHAR;  -- the project unit (set by validation)
 CREATE SEQUENCE IF NOT EXISTS issue_id_seq START 1;
 CREATE TABLE IF NOT EXISTS issues (
     issue_id INTEGER PRIMARY KEY,
@@ -135,18 +136,56 @@ class ProjectError(Exception):
     """A project cannot be created or opened. ``str(exc)`` is PT-PT and safe to show."""
 
 
+MAX_ORIENTADORES = 3
+MAX_UNITS = 3  # the main unit + 2 more
+
+
+@dataclass(frozen=True)
+class Orientador:
+    """A médico orientador, named as in MIM@UF ("NOME: M 00000")."""
+
+    name: str
+    #: include this doctor's list in the list analysis (a later phase). Always true for the
+    #: main orientador; asked for the 2nd and 3rd.
+    list_analysis: bool = True
+
+
+@dataclass(frozen=True)
+class Unidade:
+    """A further unit of the project (the main one is ``ProjectInfo.unit``), as in MIM@UF."""
+
+    name: str
+    #: include this unit's data in the analysis (a later phase); imported and checked anyway
+    analysis: bool = True
+
+
 @dataclass(frozen=True)
 class ProjectInfo:
     unit: str
-    doctor: str
+    doctor: str  # the project's author (e.g. the interno)
     periods: tuple[Period, ...]  # one range, or more when the work was interrupted
     description: str = ""
     name: str = ""
     created_at: datetime | None = None
     app_version: str = __version__
+    #: up to 3, the main one first (PRD §6.2). Empty only in projects made before 2026-12-09.
+    orientadores: tuple[Orientador, ...] = ()
+    #: up to 2 more units; each needs its own extractions (MAX_UNITS in all)
+    extra_units: tuple[Unidade, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "periods", period.normalise(self.periods))
+        object.__setattr__(self, "orientadores", normalise_orientadores(self.orientadores))
+        object.__setattr__(self, "extra_units", normalise_units(self.unit, self.extra_units))
+
+    @property
+    def units(self) -> tuple[str, ...]:
+        return (self.unit, *(u.name for u in self.extra_units))
+
+    @property
+    def orientador(self) -> str:
+        """The main médico orientador ("" when not set)."""
+        return self.orientadores[0].name if self.orientadores else ""
 
     @property
     def years(self) -> list[int]:
@@ -175,6 +214,7 @@ class FileRecord:
     months: tuple[str, ...]
     status: Status
     format: str
+    unit: str = ""  # the project unit the file belongs to ("" when unknown or single-unit)
 
 
 @dataclass(frozen=True)
@@ -226,6 +266,66 @@ class ReportState:
         if self.status is Status.WARNING:
             return self.acknowledged
         return self.status is Status.VALID
+
+
+UNIT_COLUMN = "Unidade"
+FILE_COLUMN = "Ficheiro"
+
+
+def _unique(title: str, before: Sequence[str]) -> str:
+    n = sum(1 for t in before if t == title)
+    return f"{title} ({n + 1})" if n else title
+
+
+def normalise_orientadores(items: Iterable[Orientador]) -> tuple[Orientador, ...]:
+    """Trimmed names, blanks dropped, the main one always in the list analysis; at most 3."""
+    kept = [Orientador(o.name.strip(), o.list_analysis) for o in items if o.name.strip()]
+    if len(kept) > MAX_ORIENTADORES:
+        raise ProjectError(f"No máximo {MAX_ORIENTADORES} médicos orientadores.")
+    if kept:
+        kept[0] = Orientador(kept[0].name, True)
+    return tuple(kept)
+
+
+def normalise_units(main: str, items: Iterable[Unidade]) -> tuple[Unidade, ...]:
+    """Trimmed, blanks and repeats (of the main unit too) dropped; at most MAX_UNITS - 1."""
+    seen = {_fold(main)}
+    kept: list[Unidade] = []
+    for u in items:
+        name = u.name.strip()
+        if name and _fold(name) not in seen:
+            seen.add(_fold(name))
+            kept.append(Unidade(name, u.analysis))
+    if len(kept) > MAX_UNITS - 1:
+        raise ProjectError(f"No máximo {MAX_UNITS} unidades.")
+    return tuple(kept)
+
+
+def _fold(text: str) -> str:
+    return " ".join(text.split()).casefold()
+
+
+def units_json(items: Sequence[Unidade]) -> str:
+    return json.dumps([{"name": u.name, "analysis": u.analysis} for u in items],
+                      ensure_ascii=False)  # fmt: skip
+
+
+def units_from_json(text: str | None) -> tuple[Unidade, ...]:
+    if not text:
+        return ()
+    return tuple(Unidade(str(u["name"]), bool(u.get("analysis", True))) for u in json.loads(text))
+
+
+def orientadores_json(items: Sequence[Orientador]) -> str:
+    return json.dumps([{"name": o.name, "list_analysis": o.list_analysis} for o in items],
+                      ensure_ascii=False)  # fmt: skip
+
+
+def orientadores_from_json(text: str | None) -> tuple[Orientador, ...]:
+    if not text:
+        return ()
+    return tuple(Orientador(str(o["name"]), bool(o.get("list_analysis", True)))
+                 for o in json.loads(text))  # fmt: skip
 
 
 def project_files(db_path: Path) -> list[Path]:
@@ -299,6 +399,8 @@ class Project:
                 "name": name,
                 "unit": info.unit.strip(),
                 "doctor": info.doctor.strip(),
+                "orientadores": orientadores_json(info.orientadores),
+                "extra_units": units_json(info.extra_units),
                 "description": info.description.strip(),
                 "periods": period.to_json(info.periods),
                 "created_at": stamp.isoformat(),
@@ -364,12 +466,16 @@ class Project:
             name=meta.get("name", ""),
             created_at=datetime.fromisoformat(created) if created else None,
             app_version=meta.get("app_version", ""),
+            orientadores=orientadores_from_json(meta.get("orientadores")),
+            extra_units=units_from_json(meta.get("extra_units")),
         )
 
     @property
     def ctx(self) -> ProjectCtx:
         info = self.info
-        return ProjectCtx(unit=info.unit, doctor=info.doctor, periods=info.periods)
+        return ProjectCtx(unit=info.unit, doctor=info.doctor, periods=info.periods,
+                          orientadores=tuple(o.name for o in info.orientadores),
+                          other_units=tuple(u.name for u in info.extra_units))  # fmt: skip
 
     def update_info(
         self,
@@ -378,9 +484,11 @@ class Project:
         doctor: str | None = None,
         description: str | None = None,
         periods: Sequence[Period] | None = None,
+        orientadores: Sequence[Orientador] | None = None,
+        extra_units: Sequence[Unidade] | None = None,
     ) -> None:
-        """Edit the project fields (phase 01). Unit, doctor or period changes re-validate
-        every report."""
+        """Edit the project fields (phase 01). Unit, doctor, orientador or period changes
+        re-validate every report."""
         changes = {k: v.strip() for k, v in
                    {"unit": unit, "doctor": doctor, "description": description}.items()
                    if v is not None}  # fmt: skip
@@ -391,10 +499,15 @@ class Project:
                 changes["periods"] = period.to_json(period.normalise(periods))
             except PeriodError as exc:
                 raise ProjectError(str(exc)) from None
+        if orientadores is not None:
+            changes["orientadores"] = orientadores_json(normalise_orientadores(orientadores))
+        if extra_units is not None:
+            main = changes.get("unit", self.info.unit)
+            changes["extra_units"] = units_json(normalise_units(main, extra_units))
         with self.connect() as con:
             for key, value in changes.items():
                 con.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", [key, value])
-        if {"unit", "doctor", "periods"} & set(changes):
+        if {"unit", "doctor", "periods", "orientadores", "extra_units"} & set(changes):
             for code in self.imported_codes():
                 self.revalidate(code)
 
@@ -717,6 +830,32 @@ class Project:
             labels.append(" · ".join(dict.fromkeys(parts)) or column)
         return labels, frame.with_columns(pl.all().cast(pl.Utf8))
 
+    def report_table(self, code: str) -> tuple[list[str], pl.DataFrame]:
+        """Every file of a report joined into one table, as imported, each row with the
+        ``Unidade`` it came from (and its file). Columns are matched by title; a column only
+        some files have is empty in the others. This is what the later phases build on."""
+        titles: list[str] = [UNIT_COLUMN, FILE_COLUMN]
+        frames: list[pl.DataFrame] = []
+        main = self.info.unit
+        for f in self.files(code):
+            labels, frame = self.file_table(f.file_id)
+            if not labels:
+                continue
+            # titles repeat in some exports (two untitled columns…): keep them apart
+            unique = [_unique(t, [UNIT_COLUMN, FILE_COLUMN, *labels[:n]])
+                      for n, t in enumerate(labels)]  # fmt: skip
+            frame = frame.rename(dict(zip(frame.columns, unique, strict=True)))
+            frames.append(frame.select(
+                pl.lit(f.unit or main).alias(UNIT_COLUMN),
+                pl.lit(f.original_name).alias(FILE_COLUMN),
+                pl.all(),
+            ))  # fmt: skip
+            titles += [t for t in unique if t not in titles]
+        if not frames:
+            return [], pl.DataFrame()
+        joined = pl.concat(frames, how="diagonal")
+        return titles, joined.select(titles)
+
     def load_appointments(self, file_id: int) -> pl.DataFrame:
         """A stored SClínico list, typed again (``data``/``data_nascimento`` as dates)."""
         _labels, frame = self.file_table(file_id)
@@ -734,13 +873,17 @@ class Project:
         file_issues: list[Issue] = []
         report_files: list[ReportFile] = []
         placements: dict[int, Placement] = {}
+        units: dict[int, str] = {}
         if isinstance(spec, MimufReportSpec):
             for file_id, name, sha in rows:
                 raw = self.load_sheet(file_id)
                 result = check_file(raw, spec, ctx, name, file_id)
                 file_issues += result.issues
                 placements[file_id] = result.placement
-                report_files.append(ReportFile(file_id, name, sha, raw, result.placement))
+                units[file_id] = result.unit
+                report_files.append(
+                    ReportFile(file_id, name, sha, raw, result.placement, result.unit)
+                )
             report_issues = check_report(spec, report_files, ctx)
         else:
             stored = [
@@ -764,10 +907,10 @@ class Project:
             for file_id, placement in placements.items():
                 own = [i for i in issues if i.file_id == file_id]
                 con.execute(
-                    "UPDATE files SET slot_keys = ?, months = ?, period = ?, status = ? "
-                    "WHERE file_id = ?",
+                    "UPDATE files SET slot_keys = ?, months = ?, period = ?, status = ?, "
+                    "unit = ? WHERE file_id = ?",
                     [json.dumps(placement.slot_keys), json.dumps(placement.months),
-                     placement.period, int(status_of(own)), file_id],
+                     placement.period, int(status_of(own)), units.get(file_id) or None, file_id],
                 )  # fmt: skip
             con.execute("COMMIT")
         return issues
@@ -815,8 +958,8 @@ class Project:
             "OK", code, f"Avisos confirmados pelo utilizador ({n}): continuar mesmo assim."
         )
 
-    def doctor_candidates(self, code: str = "P01.01.L01", n: int = 3) -> list[str]:
-        """Doctors of a doctor-list report, most like the project's doctor first (S05)."""
+    def family_doctors(self, code: str = "P01.01.L01") -> list[str]:
+        """Every family doctor named in a doctor-list report's files, as MIM@UF writes them."""
         spec = self._specs.get(code)
         if not isinstance(spec, MimufReportSpec):
             return []
@@ -827,16 +970,21 @@ class Project:
                 f.sha256,
                 self.load_sheet(f.file_id),
                 Placement(f.slot_keys, f.months, f.period),
+                f.unit,
             )
             for f in self.files(code)
         ]
-        return closest_doctors(self.info.doctor, report_doctors(spec, files), n)
+        return sorted(report_doctors(spec, files))
+
+    def doctor_candidates(self, code: str = "P01.01.L01", n: int = 3) -> list[str]:
+        """Doctors of a doctor-list report, most like the main orientador first (S05)."""
+        return closest_doctors(self.info.orientador, self.family_doctors(code), n)
 
     # ------------------------------------------------------------------- read state
 
     def files(self, code: str | None = None) -> list[FileRecord]:
         sql = ("SELECT file_id, report_code, original_name, sha256, imported_at, n_rows, "
-               "footer, period, slot_keys, months, status, format FROM files")  # fmt: skip
+               "footer, period, slot_keys, months, status, format, unit FROM files")  # fmt: skip
         params: list[Any] = []
         if code:
             sql += " WHERE report_code = ?"
@@ -857,6 +1005,7 @@ class Project:
                 months=tuple(json.loads(r[9] or "[]")),
                 status=Status(r[10] or 0),
                 format=r[11],
+                unit=r[12] or "",
             )
             for r in rows
         ]
@@ -920,7 +1069,10 @@ class Project:
         spec = self._specs[outcome.code]
         labels: tuple[str, ...] = ()
         if rec is not None and isinstance(spec, MimufReportSpec):
-            by_key = {s.key: s.label for s in expected_slots(spec, self.ctx)}
+            by_key = {
+                s.key: f"{s.label} ({s.unit})" if s.unit else s.label
+                for s in expected_slots(spec, self.ctx)
+            }
             labels = tuple(by_key.get(k, k) for k in rec.slot_keys)
         status = rec.status if rec else Status.PENDING
         return ImportOutcome(outcome.name, outcome.code, outcome.file_id, status,
@@ -962,7 +1114,10 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
     for slot in expected_slots(spec, ctx):
         if coverage:
             # quarters/months of a coverage report: filled by whichever files cover its months
-            covering = [f for f in files if set(f.months) & set(slot.months)]
+            covering = [
+                f for f in files
+                if set(f.months) & set(slot.months) and (not slot.unit or f.unit == slot.unit)
+            ]  # fmt: skip
             covered = {m for f in covering for m in f.months} & set(slot.months)
             status = worst((f.status for f in covering), Status.PENDING)
             if covering and covered != set(slot.months):
@@ -976,13 +1131,17 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
 
 
 __all__ = [
+    "MAX_ORIENTADORES",
+    "MAX_UNITS",
     "SUFFIX",
     "FileRecord",
     "ImportOutcome",
+    "Orientador",
     "Project",
     "ProjectError",
     "ProjectInfo",
     "ReportState",
     "SlotState",
+    "Unidade",
     "default_name",
 ]

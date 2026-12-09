@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mimufs.core import period
 from mimufs.core.period import Period
@@ -19,9 +19,34 @@ def norm_text(value: str) -> str:
 
 @dataclass(frozen=True)
 class ProjectCtx:
-    unit: str  # exactly as in MIM@UF ("Unidade Funcional")
-    doctor: str  # as in MIM@UF ("NOME: M 00000"); may be empty
+    unit: str  # the main unit, exactly as in MIM@UF ("Unidade Funcional")
+    doctor: str  # the project's author (e.g. the interno); may be empty
     periods: tuple[Period, ...]  # sorted, non-overlapping date ranges (core.period)
+    #: médicos orientadores as in MIM@UF ("NOME: M 00000"), the main one first (PRD §6.2)
+    orientadores: tuple[str, ...] = ()
+    #: up to 2 more units: each needs its own extractions (slot keys ``<key>@<unit>``)
+    other_units: tuple[str, ...] = ()
+
+    @property
+    def units(self) -> tuple[str, ...]:
+        return (self.unit, *self.other_units)
+
+    @property
+    def multi_unit(self) -> bool:
+        return bool(self.other_units)
+
+    def unit_of(self, found: str) -> str | None:
+        """The project unit a value names (as the project writes it), or None."""
+        return next((u for u in self.units if norm_text(found) == norm_text(u)), None)
+
+    def for_unit(self, unit: str) -> ProjectCtx:
+        """The same project seen as single-unit (what per-unit checks run on)."""
+        return replace(self, unit=unit, other_units=())
+
+    @property
+    def orientador(self) -> str:
+        """The main médico orientador ("" when not set yet)."""
+        return self.orientadores[0] if self.orientadores else ""
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "periods", period.normalise(self.periods))
@@ -51,11 +76,21 @@ class ProjectCtx:
         return period.text(self.periods)
 
     def same_unit(self, found: str) -> bool:
-        return norm_text(found) == norm_text(self.unit)
+        """One of the project's units."""
+        return self.unit_of(found) is not None
 
     def is_project_doctor(self, found: str) -> bool:
-        if not self.doctor:
-            return False
-        a, b = norm_text(found), norm_text(self.doctor)
-        # "NOME MEDICO: M 00001" vs "Nome Medico": the name part is enough.
-        return a == b or a.split(":")[0].strip() == b.split(":")[0].strip()
+        """A doctor page of the project: any orientador, or the author."""
+        return any(same_doctor(found, name) for name in (*self.orientadores, self.doctor))
+
+    def is_orientador(self, found: str) -> bool:
+        """The main orientador (S05)."""
+        return same_doctor(found, self.orientador)
+
+
+def same_doctor(found: str, name: str) -> bool:
+    if not name.strip():
+        return False
+    a, b = norm_text(found), norm_text(name)
+    # "NOME MEDICO: M 00001" vs "Nome Medico": the name part is enough.
+    return a == b or a.split(":")[0].strip() == b.split(":")[0].strip()

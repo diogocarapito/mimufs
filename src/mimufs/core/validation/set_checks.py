@@ -6,6 +6,7 @@ its ``file_id``; the others belong to the report.
 
 from __future__ import annotations
 
+import dataclasses
 import difflib
 from collections import Counter, defaultdict
 from collections.abc import Sequence
@@ -16,7 +17,13 @@ from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec, MonthCovera
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
-from mimufs.core.validation.slots import Placement, SlotDef, expected_slots, icpc_batches
+from mimufs.core.validation.slots import (
+    Placement,
+    SlotDef,
+    expected_slots,
+    icpc_batches,
+    unqualify,
+)
 
 
 @dataclass(frozen=True)
@@ -28,6 +35,7 @@ class ReportFile:
     sha256: str
     raw: RawSheet
     placement: Placement
+    unit: str = ""  # the project unit the file belongs to ("" when unknown)
 
 
 def _issue(
@@ -230,7 +238,9 @@ def report_doctors(spec: MimufReportSpec, files: Sequence[ReportFile]) -> list[s
 
 
 def closest_doctors(doctor: str, names: Sequence[str], n: int = 3) -> list[str]:
-    """The names most like the project's doctor, best first."""
+    """The names most like ``doctor``, best first; with no name yet, the first ``n``."""
+    if not doctor.strip():
+        return sorted(names)[:n]
     by_norm = {norm_text(name): name for name in names}
     found = difflib.get_close_matches(norm_text(doctor), list(by_norm), n=n, cutoff=0.0)
     return [by_norm[k] for k in found]
@@ -238,23 +248,51 @@ def closest_doctors(doctor: str, names: Sequence[str], n: int = 3) -> list[str]:
 
 def check_project_doctor(spec: MimufReportSpec, files: Sequence[ReportFile],
                          project: ProjectCtx) -> list[Issue]:  # fmt: skip
-    """S05: the project's doctor appears in the list of family doctors (PRD §6.2)."""
-    if not spec.doctor_list or not project.doctor:
+    """S05: the main médico orientador appears in the list of family doctors (PRD §6.2)."""
+    if not spec.doctor_list:
         return []
     names = report_doctors(spec, files)
-    if not names or any(project.is_project_doctor(n) for n in names):
+    if not names:
         return []
-    closest = closest_doctors(project.doctor, names)
-    return [_issue("S05.doctor", Status.WARNING, doctor=project.doctor,
+    if not project.orientador:
+        return [_issue("S05.no_orientador", Status.WARNING,
+                       closest=" · ".join(closest_doctors("", names)))]  # fmt: skip
+    if any(project.is_orientador(n) for n in names):
+        return []
+    closest = closest_doctors(project.orientador, names)
+    return [_issue("S05.doctor", Status.WARNING, doctor=project.orientador,
                    closest=" · ".join(closest))]  # fmt: skip
 
 
 def check_report(
     spec: MimufReportSpec, files: Sequence[ReportFile], project: ProjectCtx
 ) -> list[Issue]:
-    """Every report-level check. No files → no issues (the report is simply pending)."""
+    """Every report-level check. No files → no issues (the report is simply pending).
+
+    In a multi-unit project the checks run once per unit, on that unit's files (a file of no
+    project unit counts with the main one), and their issues say which unit. S05 looks at the
+    files of every unit together (the orientador may work in any of them).
+    """
     if not files:
         return []
+    if not project.multi_unit:
+        return _unit_report(spec, files, project) + check_project_doctor(spec, files, project)
+    issues: list[Issue] = []
+    for unit in project.units:
+        mine = [
+            dataclasses.replace(f, placement=dataclasses.replace(
+                f.placement, slot_keys=tuple(unqualify(k) for k in f.placement.slot_keys)))
+            for f in files
+            if (f.unit or project.unit) == unit
+        ]  # fmt: skip
+        for issue in _unit_report(spec, mine, project.for_unit(unit)):
+            where = f"{unit} · {issue.location}" if issue.location else unit
+            issues.append(dataclasses.replace(issue, location=where))
+    return issues + check_project_doctor(spec, files, project)
+
+
+def _unit_report(spec: MimufReportSpec, files: Sequence[ReportFile],
+                 project: ProjectCtx) -> list[Issue]:  # fmt: skip
     slots = expected_slots(spec, project)
     coverage = isinstance(spec.slots, MonthCoverageSlots)
     issues, duplicates = check_duplicates(files, {s.key: s.label for s in slots}, coverage=coverage)
@@ -263,5 +301,4 @@ def check_report(
     issues += check_icpc_coverage(spec, distinct)
     issues += check_consistency(spec, distinct)
     issues += check_structure(distinct, spec)
-    issues += check_project_doctor(spec, distinct, project)
     return issues

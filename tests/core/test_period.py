@@ -57,7 +57,12 @@ def test_months_span_and_texts() -> None:
 def test_editing_the_period_revalidates(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
-    info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),))
+    info = ProjectInfo(
+        unit=mf.UNIT,
+        doctor=mf.PROJECT_DOCTOR,
+        orientadores=mf.ORIENTADORES,
+        periods=(Period.year(mf.YEAR),),
+    )
     project = Project.create(tmp_path / "p", info)
     paths = [
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P01.01.L01"

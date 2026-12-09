@@ -69,6 +69,7 @@ from mimufs.core.validation.result import Status
 from tests.fixtures import broken
 
 info = ProjectInfo(unit=make_fixtures.UNIT, doctor=make_fixtures.PROJECT_DOCTOR,
+                   orientadores=make_fixtures.ORIENTADORES,
                    periods=(Period.year(make_fixtures.YEAR),))
 project = Project.create(out / "projeto", info)
 valid = [f.path for f in fixtures.values() if f.kind == "valid"]

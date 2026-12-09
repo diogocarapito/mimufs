@@ -26,8 +26,7 @@ from PySide6.QtWidgets import (
 )
 
 from mimufs.core.archives import check_password, encrypted_archives
-from mimufs.core.period import Period
-from mimufs.core.project import ImportOutcome, Project, ProjectError, ReportState
+from mimufs.core.project import ImportOutcome, Orientador, Project, ProjectError, ReportState
 from mimufs.core.validation.info import build_card
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
@@ -117,9 +116,11 @@ class ProjectView(QWidget):
         head.setSpacing(2)
         head.addWidget(label(S.PROJECT_KICKER, "kicker"))
         self.title = label("", "h3")
+        self.units = label("", "small", wrap=True)
         self.doctor = label("", "small")
+        self.orientador = label("", "small", wrap=True)
         self.description = label("", "small", wrap=True)
-        for widget in (self.title, self.doctor, self.description):
+        for widget in (self.title, self.units, self.doctor, self.orientador, self.description):
             head.addWidget(widget)
         lay.addWidget(header)
         self.phase_label = label("", name="SidebarPhase")
@@ -281,6 +282,12 @@ class ProjectView(QWidget):
         info = self.project.info
         self.title.setText(info.title)
         self.doctor.setText(S.PROJECT_DOCTOR.format(doctor=info.doctor) if info.doctor else "")
+        self.orientador.setText(
+            S.PROJECT_ORIENTADOR.format(name=info.orientador) if info.orientador else ""
+        )
+        others = " · ".join(u.name for u in info.extra_units)
+        self.units.setText(S.PROJECT_UNITS.format(others=others) if others else "")
+        self.units.setVisible(bool(others))
         self.description.setText(info.description)
         self.states = self.project.overview()
         states = list(self.states.values())
@@ -373,7 +380,7 @@ class ProjectView(QWidget):
         rejected = [o for o in self.last_outcomes if o.file_id is None]
         self.pane.setVisible(key[0] != "gate" or bool(rejected))
         if key[0] == "project":
-            self.project_page.show_info(info, self.project.folder)
+            self.project_page.show_info(info, self.project.folder, self.project.family_doctors())
             self._show_page(self.project_page)
             self.pane.show_message(S.METADATA, str(self.project.db_path))
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])
@@ -519,19 +526,16 @@ class ProjectView(QWidget):
         self.refresh()
 
     def _choose_doctor(self, name: str) -> None:
-        """S05: use the doctor's name exactly as MIM@UF writes it."""
-        self.project.update_info(doctor=name)
+        """S05: use the main orientador's name exactly as MIM@UF writes it."""
+        others = self.project.info.orientadores[1:]
+        self.project.update_info(orientadores=(Orientador(name), *others))
         self.refresh()
 
-    def _save_info(
-        self, unit: str, doctor: str, description: str, periods: Sequence[Period] | None
-    ) -> None:
-        if periods is None:  # the periods editor already shows what is wrong
+    def _save_info(self, changes: dict[str, Any]) -> None:
+        if changes.get("periods") is None:  # the periods editor already shows what is wrong
             return
         try:
-            self.project.update_info(
-                unit=unit, doctor=doctor, description=description, periods=periods
-            )
+            self.project.update_info(**changes)
         except ProjectError as exc:
             QMessageBox.warning(self, S.PROJECT_PAGE_TITLE, str(exc))
             return

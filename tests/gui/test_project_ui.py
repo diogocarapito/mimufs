@@ -17,7 +17,7 @@ from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.core.period import Period
-from mimufs.core.project import Project, ProjectInfo
+from mimufs.core.project import Orientador, Project, ProjectInfo, Unidade
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
@@ -33,13 +33,18 @@ from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
 from mimufs.gui.widgets import DropZone
 from mimufs.settings import SettingsStore
+from tests.conftest import OTHER_UNIT
 from tests.fixtures import archives as A
 from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
 pytestmark = pytest.mark.gui
 INFO = ProjectInfo(
-    unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, periods=(Period.year(mf.YEAR),), description="Teste"
+    unit=mf.UNIT,
+    doctor=mf.PROJECT_DOCTOR,
+    orientadores=mf.ORIENTADORES,
+    periods=(Period.year(mf.YEAR),),
+    description="Teste",
 )
 
 
@@ -164,8 +169,10 @@ def test_acknowledge_warnings_from_the_pane(
 def test_pick_the_doctor_name_from_the_list(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
-    """S05: a doctor typed differently from MIM@UF → 🟠 with the closest names to pick."""
-    info = ProjectInfo(unit=mf.UNIT, doctor="Medico Sintetico Un", periods=(Period.year(mf.YEAR),))
+    """S05: an orientador typed differently from MIM@UF → 🟠 with the closest names to pick."""
+    orientadores = (Orientador("Medico Sintetico Un"), Orientador("Outro", False))
+    info = ProjectInfo(unit=mf.UNIT, doctor="Interno Teste", periods=(Period.year(mf.YEAR),),
+                       orientadores=orientadores)  # fmt: skip
     view = window.show_project(Project.create(tmp_path / "p", info))
     paths = [
         f.path for f in synthetic_fixtures.values() if f.kind == "valid" and f.code == "P01.01.L01"
@@ -176,7 +183,11 @@ def test_pick_the_doctor_name_from_the_list(
     first = view.pane.doctor_buttons[0]
     assert first.text() == S.USE_DOCTOR.format(name="MEDICO SINTETICO UM: M 00001")
     first.click()
-    assert view.project.info.doctor == "MEDICO SINTETICO UM: M 00001"
+    assert view.project.info.orientadores == (
+        Orientador("MEDICO SINTETICO UM: M 00001"),
+        Orientador("Outro", False),
+    )  # the others are kept
+    assert view.project.info.doctor == "Interno Teste"
     assert nav_status(view, "P01.01.L01") == S.STATUS_VALID
 
 
@@ -364,10 +375,44 @@ def test_edit_project_info_revalidates(
     view = open_project(window, tmp_path / "p")
     import_and_wait(qtbot, view, [synthetic_fixtures["valid/P01.01.L03/2024-12"].path])
     view.select(("project",))
-    view.project_page.unit.setText("USF Outra")
+    view.project_page.units.main.setText("USF Outra")
     view.project_page.save.click()
     assert view.states["P01.01.L03"].status is Status.ERROR
     assert view.title.text().startswith("USF Outra")
+
+
+def test_project_page_edits_units_and_orientadores(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """Phase 01: a second unit doubles the slots; the family doctors are suggested."""
+    view = open_project(window, tmp_path / "p")
+    import_and_wait(qtbot, view, [synthetic_fixtures[f"valid/P01.01.L01/{mf.YEAR}-12"].path])
+    view.select(("project",))
+    page = view.project_page
+    completer = page.orientadores.main.completer()
+    assert completer is not None
+    assert completer.model().rowCount() == len(mf.DOCTORS)
+    assert page.orientadores.entries() == [(mf.PROJECT_DOCTOR, True)]
+    page.units.add_button.click()
+    page.units.rows[1].field.setText(OTHER_UNIT)
+    page.orientadores.add_button.click()
+    page.orientadores.rows[1].field.setText(mf.DOCTORS[1])
+    assert page.orientadores.rows[1].check is not None
+    page.orientadores.rows[1].check.setChecked(False)
+    page.save.click()
+    info = view.project.info
+    assert info.units == (mf.UNIT, OTHER_UNIT)
+    assert info.orientadores == (Orientador(mf.PROJECT_DOCTOR), Orientador(mf.DOCTORS[1], False))
+    assert view.units.text() == S.PROJECT_UNITS.format(others=OTHER_UNIT)
+    assert view.orientador.text() == S.PROJECT_ORIENTADOR.format(name=mf.PROJECT_DOCTOR)
+    # each unit needs its own extractions, shown under the unit's name
+    view.select(("report", "P01.01.L03"))
+    state = view.states["P01.01.L03"]
+    assert {s.slot.unit for s in state.slots} == {mf.UNIT, OTHER_UNIT}
+    headings = [w.text() for w in view.report_page.findChildren(QLabel)]
+    assert mf.UNIT in headings
+    assert OTHER_UNIT in headings
+    assert S.EXTRACT_PER_UNIT.format(units=f"{mf.UNIT} · {OTHER_UNIT}") in headings
 
 
 # ------------------------------------------------------------------- home and dialogs
@@ -380,12 +425,16 @@ def test_new_project_dialog_validates(qtbot: QtBot, tmp_path: Path) -> None:
     assert not dialog.validate()
     assert dialog.unit_error.text() == S.FIELD_UNIT_REQUIRED
     assert dialog.doctor_error.text() == S.FIELD_DOCTOR_REQUIRED
+    assert dialog.orientador_error.text() == S.FIELD_ORIENTADOR_REQUIRED
     dialog.unit.setText("USF Exemplo")
     dialog.doctor.setText("ANA SOUSA: M 01234")
+    dialog.orientador.setText("RUI COSTA: M 04321")
     dialog.folder.setText(str(tmp_path / "USF_Exemplo"))
     dialog.create_button.click()
     assert dialog.result_info is not None
     assert dialog.result_info.unit == "USF Exemplo"
+    assert dialog.result_info.orientador == "RUI COSTA: M 04321"
+    assert dialog.result_info.extra_units == ()
     assert dialog.result_folder == tmp_path / "USF_Exemplo"
     assert len(dialog.result_info.periods) == 1
     assert dialog.result_info.periods[0].is_calendar_year  # default: the previous year
@@ -554,6 +603,7 @@ def test_new_project_folder_is_shown_whole(qtbot: QtBot) -> None:
     assert text.endswith(f"/mimufs/USF_Exemplo_{date.today().year - 1}")
     assert dialog.folder.cursorPosition() == 0  # the start of the path is visible
     dialog.doctor.setText("X")
+    dialog.orientador.setText("Y")
     dialog.create_button.click()
     assert dialog.result_folder is not None
     assert dialog.result_folder.is_absolute()  # "~" expanded when the project is created
@@ -586,8 +636,32 @@ def test_new_project_with_two_periods(qtbot: QtBot, tmp_path: Path) -> None:
     dialog = NewProjectDialog("ANA SOUSA: M 01234")
     qtbot.addWidget(dialog)
     dialog.unit.setText("USF Exemplo")
+    dialog.orientador.setText("RUI COSTA: M 04321")
     dialog.periods.add_period()
     dialog.folder.setText(str(tmp_path / "x"))
     dialog.create_button.click()
     assert dialog.result_info is not None
     assert len(dialog.result_info.periods) == 2
+
+
+def test_new_project_with_more_units_and_orientadores(qtbot: QtBot, tmp_path: Path) -> None:
+    dialog = NewProjectDialog("ANA SOUSA: M 01234")
+    qtbot.addWidget(dialog)
+    dialog.unit.setText("USF Exemplo")
+    dialog.orientador.setText("RUI COSTA: M 04321")
+    for _ in range(5):  # at most 3 rows each
+        dialog.units.add_button.click()
+        dialog.orientadores.add_button.click()
+    assert len(dialog.units.rows) == 3
+    assert not dialog.units.add_button.isVisibleTo(dialog)
+    dialog.units.rows[1].field.setText("UCSP Exemplo")
+    dialog.units.rows[1].check.setChecked(False)  # type: ignore[union-attr]
+    dialog.units.rows[2].remove_requested.emit(dialog.units.rows[2])
+    assert len(dialog.units.rows) == 2
+    dialog.orientadores.rows[1].field.setText("EVA LIMA: M 05555")
+    dialog.folder.setText(str(tmp_path / "x"))
+    dialog.create_button.click()
+    info = dialog.result_info
+    assert info is not None
+    assert info.extra_units == (Unidade("UCSP Exemplo", analysis=False),)
+    assert info.orientadores == (Orientador("RUI COSTA: M 04321"), Orientador("EVA LIMA: M 05555"))

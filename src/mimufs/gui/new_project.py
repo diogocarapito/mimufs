@@ -20,12 +20,30 @@ from PySide6.QtWidgets import (
 )
 
 from mimufs.core import period
-from mimufs.core.project import ProjectInfo, default_name
+from mimufs.core.project import (
+    MAX_ORIENTADORES,
+    MAX_UNITS,
+    Orientador,
+    ProjectError,
+    ProjectInfo,
+    Unidade,
+    default_name,
+)
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
+from mimufs.gui.member_list import MemberList
 from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color
 from mimufs.gui.widgets import label, restyle
+
+
+def orientadores_of(editor: MemberList) -> tuple[Orientador, ...]:
+    return tuple(Orientador(name, included) for name, included in editor.entries())
+
+
+def extra_units_of(editor: MemberList) -> tuple[Unidade, ...]:
+    """The units after the main one (the main one is ``ProjectInfo.unit``)."""
+    return tuple(Unidade(name, included) for name, included in editor.entries()[1:])
 
 
 def default_parent() -> Path:
@@ -58,12 +76,23 @@ class NewProjectDialog(QDialog):
         layout.addWidget(label(S.NEW_PROJECT_SUBTITLE, "muted", wrap=True))
         layout.addSpacing(10)
 
-        self.unit = QLineEdit()
+        self.units = MemberList(S.UNIT_INCLUDE, S.UNIT_ADD, maximum=MAX_UNITS)
+        self.unit = self.units.main
         self.unit_error = label("", "error")
-        self._field(layout, S.FIELD_UNIT, self.unit, self.unit_error, S.FIELD_UNIT_HELP)
+        self._field(layout, S.FIELD_UNIT, self.units, self.unit_error, S.FIELD_UNIT_HELP)
         self.doctor = QLineEdit(doctor)
         self.doctor_error = label("", "error")
         self._field(layout, S.FIELD_DOCTOR, self.doctor, self.doctor_error, S.FIELD_DOCTOR_HELP)
+        self.orientadores = MemberList(
+            S.ORIENTADOR_INCLUDE,
+            S.ORIENTADOR_ADD,
+            maximum=MAX_ORIENTADORES,
+            placeholder="NOME: M 00000",
+        )
+        self.orientador = self.orientadores.main
+        self.orientador_error = label("", "error")
+        self._field(layout, S.FIELD_ORIENTADOR, self.orientadores, self.orientador_error,
+                    S.FIELD_ORIENTADOR_HELP)  # fmt: skip
         self.description = QPlainTextEdit()
         self.description.setFixedHeight(64)
         self._field(layout, S.FIELD_DESCRIPTION, self.description, None, None)
@@ -160,22 +189,32 @@ class NewProjectDialog(QDialog):
     def validate(self) -> bool:
         unit_ok = bool(self.unit.text().strip())
         doctor_ok = bool(self.doctor.text().strip())
+        orientador_ok = bool(self.orientador.text().strip())
         self._show_error(self.unit, self.unit_error, "" if unit_ok else S.FIELD_UNIT_REQUIRED)
         self._show_error(
             self.doctor, self.doctor_error, "" if doctor_ok else S.FIELD_DOCTOR_REQUIRED
         )
+        self._show_error(self.orientador, self.orientador_error,
+                         "" if orientador_ok else S.FIELD_ORIENTADOR_REQUIRED)  # fmt: skip
         periods_ok = self.periods.validate() is not None
-        return unit_ok and doctor_ok and periods_ok and bool(self.folder.text().strip())
+        return (unit_ok and doctor_ok and orientador_ok and periods_ok
+                and bool(self.folder.text().strip()))  # fmt: skip
 
     def _create(self) -> None:
         periods = self.periods.validate()
         if not self.validate() or periods is None:
             return
-        self.result_info = ProjectInfo(
-            unit=self.unit.text().strip(),
-            doctor=self.doctor.text().strip(),
-            periods=periods,
-            description=self.description.toPlainText().strip(),
-        )
+        try:
+            self.result_info = ProjectInfo(
+                unit=self.unit.text().strip(),
+                doctor=self.doctor.text().strip(),
+                periods=periods,
+                description=self.description.toPlainText().strip(),
+                orientadores=orientadores_of(self.orientadores),
+                extra_units=extra_units_of(self.units),
+            )
+        except ProjectError as exc:
+            self._show_error(self.unit, self.unit_error, str(exc))
+            return
         self.result_folder = Path(self.folder.text().strip()).expanduser()
         self.accept()

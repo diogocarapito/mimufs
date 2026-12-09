@@ -105,11 +105,27 @@ OPEN_FAILED = "Não foi possível abrir o projeto"
 NEW_PROJECT_TITLE = "Novo projeto"
 NEW_PROJECT_SUBTITLE = "Depois de criar, o mimufs abre o primeiro passo: Extração & Importação."
 FIELD_UNIT = "Unidade *"
-FIELD_UNIT_HELP = "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»)."
+FIELD_UNIT_HELP = (
+    "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»). Pode juntar mais 2 "
+    "unidades: cada uma precisa das suas extrações, e os dados ficam juntos com a coluna "
+    "«Unidade»."
+)
 FIELD_UNIT_REQUIRED = "Indique a unidade."
+UNIT_ADD = "+ Acrescentar unidade"
+UNIT_INCLUDE = "Incluir na análise"
 FIELD_DOCTOR = "Médico *"
-FIELD_DOCTOR_HELP = "Nome como aparece no MIM@UF. Pré-preenchido a partir das Definições."
+FIELD_DOCTOR_HELP = "Quem faz o projeto. Pré-preenchido a partir das Definições."
 FIELD_DOCTOR_REQUIRED = "Indique o médico."
+FIELD_ORIENTADOR = "Médico orientador *"
+FIELD_ORIENTADOR_HELP = (
+    "Como aparece no MIM@UF (por exemplo «NOME: M 00000»). O primeiro é o principal e tem de "
+    "constar da lista de médicos de família (Inscritos › Utente). Pode juntar mais 2."
+)
+FIELD_ORIENTADOR_REQUIRED = "Indique o médico orientador."
+ORIENTADOR_ADD = "+ Acrescentar orientador"
+ORIENTADOR_INCLUDE = "Incluir na análise de lista"
+MEMBER_MAIN = "Principal"
+MEMBER_REMOVE = "Remover"
 FIELD_DESCRIPTION = "Descrição"
 FIELD_PERIOD = "Período *"
 FIELD_PERIOD_HELP = (
@@ -139,6 +155,8 @@ PHASE_STATE = {
 }
 PHASE_STEPS_TITLE = "Passos do projeto"
 PROJECT_DOCTOR = "Médico: {doctor}"
+PROJECT_ORIENTADOR = "Orientador: {name}"
+PROJECT_UNITS = "+ {others}"
 PHASES = (
     ("01", "Projeto"),
     ("02", "Extração & Importação"),
@@ -169,7 +187,10 @@ PHASE_LOCKED_BODY = (
 
 # Phase 01 page
 PROJECT_PAGE_TITLE = "Dados do projeto"
-PROJECT_PAGE_BODY = "Alterar a unidade ou o médico volta a validar todos os ficheiros importados."
+PROJECT_PAGE_BODY = (
+    "Alterar as unidades, o médico orientador ou o período volta a validar todos os ficheiros "
+    "importados."
+)
 SAVE = "Guardar"
 SAVED = "Guardado."
 PROJECT_FOLDER = "Pasta: {path}"
@@ -211,6 +232,7 @@ PASSWORD_OPEN = "Abrir"
 PASSWORD_SKIP = "Ignorar este arquivo"
 FILES_HEADER = "FICHEIROS IMPORTADOS · {n}"
 FILE_LINE = "{slots} · {rows} linhas"
+EXTRACT_PER_UNIT = "Repita estas extrações para cada unidade do projeto: {units}."
 REMOVE_FILE = "Remover"
 REMOVE_CONFIRM = "Remover «{name}» do projeto? A cópia original fica guardada na pasta raw/."
 OPTIONAL_REPORT = "Relatório opcional."

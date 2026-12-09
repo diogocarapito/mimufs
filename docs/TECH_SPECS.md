@@ -190,14 +190,14 @@ duckdb.connect(
 
 | Table | Purpose |
 |---|---|
-| `meta` | key/value project info: schema_version, name, unit, doctor (as in MIM@UF), description, years (JSON), created_at, app_version (ruleset_version from M3) |
-| `files` | file_id, sha256, original_name, raw_path, report_code, imported_at, format, the parsed metadata needed to rebuild the sheet (code_source, title, filter_text, pages JSON, header/header2 JSON, stored columns, removed footer rows), n_rows, max_row, and from validation slot_keys/months (JSON), period, status |
+| `meta` | key/value project info: schema_version, name, unit (the main one), extra_units (JSON `[{name, analysis}]`, up to 2), doctor (the project's author), orientadores (JSON `[{name, list_analysis}]`, up to 3, the main one first, as in MIM@UF), description, periods (JSON), created_at, app_version (ruleset_version from M3) |
+| `files` | file_id, sha256, original_name, raw_path, report_code, imported_at, format, the parsed metadata needed to rebuild the sheet (code_source, title, filter_text, pages JSON, header/header2 JSON, stored columns, removed footer rows), n_rows, max_row, and from validation unit (the project unit the file belongs to) and slot_keys/months (JSON), period, status |
 | `issues` | issue_id, report_code, file_id NULL, check_id, severity, message, location, fix_hint (re-written by every re-validation of the report) |
 | `report_state` | report_code, skipped (optional reports), acknowledged_at + ack_digest + ack_note ("Continuar mesmo assim"; valid only while the report's issues hash to `ack_digest`) |
 | `event_log` | ts, kind (`OK` or a check id), report_code, message: the validation log panel; counts and file names only |
 | `raw_<report>` | every source column as VARCHAR + `file_id`, `row_num` (exactly what was read; `drop: true` columns never stored) |
 
-As built in M1: filter and Páginas live as text/JSON in `files` (re-parsed with the same tokenizer) instead of a separate `file_meta` table, so a stored file can be rebuilt as a `RawSheet` and re-validated whenever the project changes (new file, removed file, edited unit or doctor). Each thread keeps one connection per project (`Project.connect()`), because opening a DuckDB connection costs ~9 ms and a GUI refresh issues dozens of queries.
+As built in M1: filter and Páginas live as text/JSON in `files` (re-parsed with the same tokenizer) instead of a separate `file_meta` table, so a stored file can be rebuilt as a `RawSheet` and re-validated whenever the project changes (new file, removed file, edited units, orientadores or periods). `Project.report_table(code)` joins every file of a report into one table with `Unidade` and `Ficheiro` columns first (columns matched by title), the input for the later phases. Each thread keeps one connection per project (`Project.connect()`), because opening a DuckDB connection costs ~9 ms and a GUI refresh issues dozens of queries.
 | `stg_<report>` | typed, renamed, normalised rows + `patient_key`, `file_id`, `slot_key` |
 | `patients` | wide patient dataset (built in step 2) |
 | `ev_problems`, `ev_new_problems`, `ev_prescriptions`, `ev_mcdt`, `ev_appointments` | long event tables |
@@ -360,6 +360,8 @@ Output mapping to the patient dataset (`to_patients`) is added per spec in M2, f
 
 **Project period (2026-11-28).** A project has one or more date ranges (`core/period.py`), not a year: e.g. `01/01/2024–30/06/2024` + `01/09/2024–31/12/2024` for an interruption. Slot months are written relative to it: `start` = the month of the first range's start, `end` = the month of the last range's end, `all` = every month the ranges touch (months entirely inside an interruption are not required). Year slots = each calendar year touched; values/ICPC keys carry their month (`2024-12/hba1c`, `2024-12/set2`). V04: a month in the required set fills its slot; outside the whole project span → 🔴; inside the span but not required → 🟠 (`unexpected_month` for anchored kinds, `gap_month` inside an interruption). Instructions use `{inicio}`, `{fim}`, `{periodo}`, `{ano}`, `{unidade}`. Stored as JSON in `meta.periods` (projects that stored `years` open as whole calendar years).
 
+**More than one unit (2026-12-09).** A project has a main unit and up to 2 more (PRD §6.2). Every slot is repeated per unit and its key gets the unit (`2024-07@USF Exemplo`, `slots.qualify`; `SlotDef.unit` says which). A file is placed on a single-unit view of the project (`ProjectCtx.for_unit`) for the unit V03 found, then its keys are qualified; a file with no project unit, or several, fills no slot. Report checks (V11, S01–S04) run once per unit on that unit's files, with the unit prefixed to each issue's location; S05 runs once on the files of every unit.
+
 | kind | Reports | Slot key | S01 completeness |
 |---|---|---|---|
 | `months` | P01.01.L01 (`[start, end]`); P04.01.L05 (`all`); snapshot reports (`[end]`) | `YYYY-MM` from the effective `Mês` | every required month |
@@ -411,7 +413,7 @@ class ValidationResult:
 - Status aggregation: file → slot (worst file in the slot; a quarter partly covered by monthly files is 🟠) → report (worst file and report issue) → step. A report **passes** the gate when it is 🟢, skipped (optional only), 🟠 and acknowledged, or pending and optional. Acknowledgement records a hash of the issues it accepted: when the issues change, the user confirms again. Errors can't be acknowledged.
 - V09 (truncation): the ceiling depends on the **real** format found by sniffing (§5.0): 1,048,576 rows for OOXML (what openpyxl reads), 65,536 for legacy BIFF. A file at the ceiling is 🔴. If MIM@UF has its own export row limit, it is added to the spec as `max_export_rows` once known.
 - Messages and fix hints come from PT-PT templates in **`core/validation/messages.py`** (not `gui/strings_pt.py`: checks live in `core`, which must not import the GUI), with placeholders such as `{period}`, `{expected}`, `{key}`. A test renders every template.
-- S05 (PRD §6.2): for specs with `doctor_list: true` (P01.01.L01), the project's doctor must be one of the doctors in the file; otherwise 🟠 with the closest names (difflib), which the pane offers as one-click "Usar «…»" buttons.
+- S05 (PRD §6.2): for specs with `doctor_list: true` (P01.01.L01), the main médico orientador must be one of the doctors in the files; otherwise 🟠 with the closest names (difflib), which the pane offers as one-click "Usar «…»" buttons that replace the main orientador (the others are kept). A project with no orientador (made before 2026-12-09) gets `S05.no_orientador`, offering the first names of the list. Doctor pages (V06) accept any orientador or the project's médico.
 - Test fixtures: `tests/fixtures/broken.py` builds one scenario per check (the valid set of a report with one mutation) with the exact `(check_id, severity)` set it must produce; the same expectations are asserted on the pure checks, through project storage, in the UI and in the offline e2e test.
 
 ---
@@ -547,7 +549,7 @@ Bundled files in `src/mimufs/core/reference/dictionaries/` (sources, columns and
 
 ## 11. Export (step 5)
 
-- Tables: `patients` (A), the project doctor's patients (B: `mf_nome = project.doctor_name`; option "todos os médicos" = one sheet per `mf_nome` in XLSX, one file per doctor in CSV/Parquet), aggregates, data dictionary, audit log, export manifest.
+- Tables: `patients` (A), the médico orientador's patients (B: `mf_nome` = the main orientador, plus those marked `list_analysis`; option "todos os médicos" = one sheet per `mf_nome` in XLSX, one file per doctor in CSV/Parquet), aggregates, data dictionary, audit log, export manifest.
 - Doctor name matching: exact match first; otherwise accent- and case-insensitive match with token overlap, offered as suggestions (never applied silently).
 - XLSX limits: 1,048,576 rows × 16,384 columns. 30k × 800 fits; written with XlsxWriter in `constant_memory` mode.
 - **Pseudonymisation option**: `sha256(project_salt + sns)[:16]`. The salt is generated per project and stored in the project only, so the user can re-identify internally. The `Nome` column is dropped by default in exports (opt-in to include).
@@ -671,7 +673,7 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 | `RuleReview` | Flag table with candidate values and actions; batch-accept per rule |
 | `MappingBoard` | Left: raw values (search, multi-select); right: target categories (drop targets); keyword rule builder |
 | `HomePage` | Landing page: recent projects (from settings; the X opens `RemoveProjectDialog`, which can move the files to the trash with `QFile.moveToTrash`, see `core.project.project_files`), "+ Novo projeto", "Abrir projeto…", dictionaries card, privacy note. Shown when no project is open; the `mimufs` title returns to it |
-| `NewProjectDialog` | Modal `QDialog`: Unidade* (`QLineEdit`), Médico* (pre-filled from settings), Descrição (`QPlainTextEdit`), Ano (`QComboBox`: previous year default, 2-year option), Pasta (`QLineEdit` + `QFileDialog`). Inline validation; on accept → `core.project.create()` in a worker → open the project at phase 02, first sub-step |
+| `NewProjectDialog` | Modal `QDialog`: Unidade* (`MemberList`: main unit + up to 2 more, each with "Incluir na análise"), Médico* (pre-filled from settings), Médico orientador* (`MemberList`: up to 3, "Incluir na análise de lista" on the 2nd and 3rd), Descrição (`QPlainTextEdit`), Ano (`QComboBox`: previous year default, 2-year option), Pasta (`QLineEdit` + `QFileDialog`). Inline validation; on accept → `core.project.create()` in a worker → open the project at phase 02, first sub-step |
 | `DictionaryManager` | Tabs per dictionary; `PolarsTableModel` + search; medication tab editable (add/edit/delete, import/export CSV, "Repor original", "Não classificados") |
 
 ### 14.3 Threading
