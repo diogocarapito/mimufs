@@ -11,7 +11,6 @@ from typing import cast
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
-    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -27,12 +26,12 @@ from PySide6.QtWidgets import (
 
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
-from mimufs.core.project import Project, ProjectError
+from mimufs.core.project import Project, ProjectError, ProjectInfo
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import HomePage
 from mimufs.gui.iconset import icon
-from mimufs.gui.new_project import NewProjectDialog
+from mimufs.gui.new_project import NewProjectView
 from mimufs.gui.project_view import ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog, describe, move_to_trash
 from mimufs.gui.settings_dialog import SettingsDialog
@@ -99,6 +98,7 @@ class MainWindow(QMainWindow):
         self.update_dialog: UpdateDialog | None = None
         self.project: Project | None = None
         self.view: ProjectView | None = None
+        self.new_view: NewProjectView | None = None  # "+ Novo projeto" before it is created
         self.trash: Callable[[Path], bool] = move_to_trash  # tests swap it: no real Trash
         self.setWindowTitle(S.APP_NAME)
         self.resize(1360, 860)
@@ -158,17 +158,24 @@ class MainWindow(QMainWindow):
         self.home.refresh_theme()
 
     def go_home(self) -> None:
+        self._drop_new_view()  # a project not created yet is simply dropped
         self.pages.setCurrentWidget(self.home)
         self.title_bar.project_name.setText(S.NO_PROJECT)
         self.refresh_home()
 
-    def new_project(self) -> Project | None:
-        dialog = NewProjectDialog(self.store.load().doctor_name, self)
-        if dialog.exec() != QDialog.DialogCode.Accepted:
-            return None
-        info, folder = dialog.result_info, dialog.result_folder
-        assert info is not None
-        assert folder is not None
+    def new_project(self) -> NewProjectView:
+        """ "+ Novo projeto": straight to the project screen at 01 Projeto (no dialog)."""
+        self._drop_new_view()
+        view = NewProjectView(self.store.load().doctor_name)
+        view.page.created.connect(self._create_project)
+        view.cancelled.connect(self.go_home)
+        self.new_view = view
+        self.pages.addWidget(view)
+        self.pages.setCurrentWidget(view)
+        self.title_bar.project_name.setText(S.NEW_PROJECT_TITLE)
+        return view
+
+    def _create_project(self, info: ProjectInfo, folder: Path) -> Project | None:
         try:
             project = Project.create(folder, info)
         except ProjectError as exc:
@@ -177,7 +184,14 @@ class MainWindow(QMainWindow):
         if not self.store.load().doctor_name:
             self.store.update(doctor_name=info.doctor)
         self.show_project(project)
+        self._drop_new_view()
         return project
+
+    def _drop_new_view(self) -> None:
+        if self.new_view is not None:
+            self.pages.removeWidget(self.new_view)
+            self.new_view.deleteLater()
+            self.new_view = None
 
     def open_project_dialog(self) -> None:
         start = str(Path.home())

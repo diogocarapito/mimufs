@@ -103,7 +103,10 @@ OPEN_FAILED = "Não foi possível abrir o projeto"
 
 # New project dialog (PRD §6.2)
 NEW_PROJECT_TITLE = "Novo projeto"
-NEW_PROJECT_SUBTITLE = "Depois de criar, o mimufs abre o passo 02 Extração."
+NEW_PROJECT_SUBTITLE = (
+    "Preencha os dados do projeto: pode alterá-los depois. Depois de criar, o mimufs abre o "
+    "passo 02 Extração."
+)
 FIELD_UNIT = "Unidade *"
 FIELD_UNIT_HELP = (
     "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»). Pode juntar mais 2 "
@@ -140,7 +143,7 @@ FIELD_FOLDER = "Pasta do projeto"
 CHOOSE_FOLDER = "Escolher…"
 FOLDER_WARNING = "A pasta vai conter dados clínicos identificáveis. Guarde-a só num disco cifrado."
 CANCEL = "Cancelar"
-CREATE_PROJECT = "Criar projeto"
+CREATE_PROJECT = "Criar projeto ›"
 CREATE_FAILED = "Não foi possível criar o projeto"
 
 # Project view: phases and navigation

@@ -107,7 +107,7 @@ A step's status is the worst status among its items, ignoring skipped optional i
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
 - Clicking the `mimufs` name in the title bar returns to this page from any project.
 
-**"Novo projeto" dialog** (modal, mockup: `docs/ui/mimufs-ui-v2-new-project-dark.png`):
+**"Novo projeto"** opens straight on the project screen at **01 Projeto › Dados do projeto** (no dialog, decided 2026-12-09; the old mockup is `docs/ui/mimufs-ui-v2-new-project-dark.png`): the step bar shows 01 *Por fazer* and 02–07 *Bloqueado*, the footer has **Cancelar** (back to the landing page, nothing written) and **Criar projeto ›**. Nothing is written to disk until then. Its fields:
 
 | Field | Required | Notes |
 |---|---|---|
@@ -120,7 +120,7 @@ A step's status is the worst status among its items, ignoring skipped optional i
 
 - Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation.
 - Warning shown in the dialog: *the folder will contain identifiable clinical data; keep it only on an encrypted disk.*
-- **After "Criar projeto"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extraçãoportação)**, with every report "Por importar".
+- **After "Criar projeto ›"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extraçãoportação)**, with every report "Por importar".
 - After P01.01.L01 is imported, the app checks the main orientador's name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from; in phase 01 the orientador fields suggest those names while typing.
 - Phase 01 edits every field (units, médico, orientadores, descrição, períodos); changing units, orientadores or periods re-validates every report.
 - A project = one folder holding a single project database file (`<name>.mimufs`), a `raw/` copy of every imported file, `exports/`, and `logs/`. Opening a project restores every step's state.

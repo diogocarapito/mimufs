@@ -27,6 +27,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- «+ Novo projeto» abre logo o ecrã do projeto, no passo 01 Projeto, em vez de uma janela à parte; o projeto só é criado em «Criar projeto».
 - A Extração e a Importação passam a ser passos separados: 02 Extração ensina a tirar cada relatório do MIM@UF (e mostra o que o ficheiro deve ter); 03 Importação recebe os ficheiros e verifica-os.
 - As colunas são procuradas pelo título, por qualquer ordem: um ficheiro com as colunas noutra ordem já não dá erro.
 - O campo «Médico» passa a ser quem faz o projeto; o nome verificado na lista de médicos de família é o do médico orientador.

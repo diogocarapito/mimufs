@@ -24,7 +24,7 @@ from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import RecentCard
 from mimufs.gui.main_window import MainWindow
-from mimufs.gui.new_project import NewProjectDialog
+from mimufs.gui.new_project import NewProjectPage, NewProjectView
 from mimufs.gui.panes import IssueCard
 from mimufs.gui.password_dialog import PasswordDialog
 from mimufs.gui.project_view import ProjectView
@@ -468,12 +468,13 @@ def test_project_page_edits_units_and_orientadores(
     assert S.EXTRACT_PER_UNIT.format(units=f"{mf.UNIT} · {OTHER_UNIT}") in steps
 
 
-# ------------------------------------------------------------------- home and dialogs
+# ------------------------------------------------------- home, new project and dialogs
 
 
 def test_new_project_dialog_validates(qtbot: QtBot, tmp_path: Path) -> None:
-    dialog = NewProjectDialog("ANA SOUSA: M 01234")
-    qtbot.addWidget(dialog)
+    view = NewProjectView("ANA SOUSA: M 01234")
+    qtbot.addWidget(view)
+    dialog = view.page
     dialog.doctor.clear()
     assert not dialog.validate()
     assert dialog.unit_error.text() == S.FIELD_UNIT_REQUIRED
@@ -483,7 +484,7 @@ def test_new_project_dialog_validates(qtbot: QtBot, tmp_path: Path) -> None:
     dialog.doctor.setText("ANA SOUSA: M 01234")
     dialog.orientador.setText("RUI COSTA: M 04321")
     dialog.folder.setText(str(tmp_path / "USF_Exemplo"))
-    dialog.create_button.click()
+    view.create_button.click()
     assert dialog.result_info is not None
     assert dialog.result_info.unit == "USF Exemplo"
     assert dialog.result_info.orientador == "RUI COSTA: M 04321"
@@ -648,8 +649,9 @@ def test_dictionary_manager_edits_medication(qtbot: QtBot, tmp_path: Path) -> No
 
 
 def test_new_project_folder_is_shown_whole(qtbot: QtBot) -> None:
-    dialog = NewProjectDialog("")
-    qtbot.addWidget(dialog)
+    view = NewProjectView("")
+    qtbot.addWidget(view)
+    dialog = view.page
     dialog.unit.setText("USF Exemplo")
     text = dialog.folder.text()
     assert text.startswith("~/")
@@ -657,7 +659,7 @@ def test_new_project_folder_is_shown_whole(qtbot: QtBot) -> None:
     assert dialog.folder.cursorPosition() == 0  # the start of the path is visible
     dialog.doctor.setText("X")
     dialog.orientador.setText("Y")
-    dialog.create_button.click()
+    view.create_button.click()
     assert dialog.result_folder is not None
     assert dialog.result_folder.is_absolute()  # "~" expanded when the project is created
 
@@ -686,20 +688,22 @@ def test_periods_editor_with_an_interruption(qtbot: QtBot, tmp_path: Path) -> No
 
 
 def test_new_project_with_two_periods(qtbot: QtBot, tmp_path: Path) -> None:
-    dialog = NewProjectDialog("ANA SOUSA: M 01234")
-    qtbot.addWidget(dialog)
+    view = NewProjectView("ANA SOUSA: M 01234")
+    qtbot.addWidget(view)
+    dialog = view.page
     dialog.unit.setText("USF Exemplo")
     dialog.orientador.setText("RUI COSTA: M 04321")
     dialog.periods.add_period()
     dialog.folder.setText(str(tmp_path / "x"))
-    dialog.create_button.click()
+    view.create_button.click()
     assert dialog.result_info is not None
     assert len(dialog.result_info.periods) == 2
 
 
 def test_new_project_with_more_units_and_orientadores(qtbot: QtBot, tmp_path: Path) -> None:
-    dialog = NewProjectDialog("ANA SOUSA: M 01234")
-    qtbot.addWidget(dialog)
+    view = NewProjectView("ANA SOUSA: M 01234")
+    qtbot.addWidget(view)
+    dialog = view.page
     dialog.unit.setText("USF Exemplo")
     dialog.orientador.setText("RUI COSTA: M 04321")
     for _ in range(5):  # at most 3 rows each
@@ -713,44 +717,79 @@ def test_new_project_with_more_units_and_orientadores(qtbot: QtBot, tmp_path: Pa
     assert len(dialog.units.rows) == 2
     dialog.orientadores.rows[1].field.setText("EVA LIMA: M 05555")
     dialog.folder.setText(str(tmp_path / "x"))
-    dialog.create_button.click()
+    view.create_button.click()
     info = dialog.result_info
     assert info is not None
     assert info.extra_units == (Unidade("UCSP Exemplo", analysis=False),)
     assert info.orientadores == (Orientador("RUI COSTA: M 04321"), Orientador("EVA LIMA: M 05555"))
 
 
-def _assert_laid_out(dialog: NewProjectDialog) -> None:
+def _assert_laid_out(page: NewProjectPage) -> None:
     """No field squashed below its natural height, and no two form rows overlapping."""
     QApplication.processEvents()
     QApplication.processEvents()
-    for edit in dialog.form.findChildren(QLineEdit):
-        if edit.isVisibleTo(dialog):
+    for edit in page.findChildren(QLineEdit):
+        if edit.isVisibleTo(page):
             assert edit.height() >= edit.sizeHint().height(), edit.placeholderText()
-    form = dialog.form.layout()
+    form = page.layout()
     assert form is not None
     items = [form.itemAt(i) for i in range(form.count())]
     boxes = [item.geometry() for item in items
              if item.geometry().height() > 0
-             and ((w := item.widget()) is None or w.isVisibleTo(dialog.form))]  # fmt: skip
+             and ((w := item.widget()) is None or w.isVisibleTo(page))]  # fmt: skip
     for above, below in itertools.pairwise(boxes):
         assert above.bottom() < below.top() + 1, (above, below)
 
 
 @pytest.mark.parametrize("height", [380, 560, 1000])
-def test_new_project_dialog_keeps_its_layout(qtbot: QtBot, height: int) -> None:
+def test_new_project_page_keeps_its_layout(qtbot: QtBot, height: int) -> None:
     """Titles never sit on the field above and fields keep their height, whatever the window
-    size and however many units/orientadores/periods are added (the form scrolls instead)."""
-    dialog = NewProjectDialog("ANA SOUSA: M 01234")
-    qtbot.addWidget(dialog)
-    dialog.show()
-    dialog.resize(600, height)
-    _assert_laid_out(dialog)
+    size and however many units/orientadores/periods are added (the page scrolls instead)."""
+    view = NewProjectView("ANA SOUSA: M 01234")
+    qtbot.addWidget(view)
+    view.show()
+    view.resize(1100, height)
+    _assert_laid_out(view.page)
     for _ in range(2):
-        dialog.units.add_button.click()
-        dialog.orientadores.add_button.click()
-    dialog.periods.add_period()
-    dialog.unit.clear()
-    dialog.validate()  # error lines appear
-    _assert_laid_out(dialog)
-    assert dialog.height() >= height  # it may grow to fit, never shrinks under the user
+        view.page.units.add_button.click()
+        view.page.orientadores.add_button.click()
+    view.page.periods.add_period()
+    view.page.unit.clear()
+    view.page.validate()  # error lines appear
+    _assert_laid_out(view.page)
+
+
+def test_new_project_opens_on_the_project_screen(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path
+) -> None:
+    """ "+ Novo projeto" goes straight to 01 Projeto (no dialog); the project is written only
+    on "Criar projeto", which then opens 02 Extração. Cancelar leaves nothing on disk."""
+    window.home.new_button.click()
+    new = window.new_view
+    assert new is not None
+    assert window.pages.currentWidget() is new
+    assert window.title_bar.project_name.text() == S.NEW_PROJECT_TITLE
+    items = new.stepbar.items
+    assert items["01"].property("current") is True
+    assert items["01"].state == "pend"
+    assert all(items[n].state == "locked" for n in ("02", "03", "04", "05", "06", "07"))
+    new.cancel_button.click()
+    assert window.pages.currentWidget() is window.home
+    assert window.new_view is None
+
+    window.home.new_button.click()
+    new = window.new_view
+    assert new is not None
+    page = new.page
+    folder = tmp_path / "USF_Exemplo"
+    page.unit.setText("USF Exemplo")
+    page.doctor.setText("Interno Teste")
+    page.orientador.setText("RUI COSTA: M 04321")
+    page.folder.setText(str(folder))
+    new.create_button.click()
+    assert window.view is not None
+    assert window.pages.currentWidget() is window.view
+    assert window.view.current == window.view.substeps("02")[0]
+    assert window.view.project.info.orientador == "RUI COSTA: M 04321"
+    assert [f.name for f in folder.glob("*.mimufs")] == [window.view.project.db_path.name]
+    assert window.new_view is None

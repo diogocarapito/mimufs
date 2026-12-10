@@ -260,7 +260,8 @@ class FitScrollArea(QScrollArea):
         content.resize(width, max(height, self.viewport().height()))
 
     def refit_later(self) -> None:
-        QTimer.singleShot(0, self.refit)
+        # with self as the context, the timer is dropped if the area is destroyed first
+        QTimer.singleShot(0, self, self.refit)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
         super().resizeEvent(event)

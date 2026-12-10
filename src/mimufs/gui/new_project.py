@@ -1,14 +1,13 @@
-"""The "Novo projeto" dialog (PRD §6.2, mockup docs/ui/mimufs-ui-v2-new-project-dark.png)."""
+"""A new project (PRD §6.2): it opens straight on the project screen at 01 Projeto › Dados do
+projeto (no dialog since 2026-12-09); the project is created on "Criar projeto"."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
 import platformdirs
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QShowEvent
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QDialog,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -16,6 +15,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPlainTextEdit,
     QPushButton,
+    QTreeWidget,
+    QTreeWidgetItem,
     QVBoxLayout,
     QWidget,
 )
@@ -30,11 +31,13 @@ from mimufs.core.project import (
     Unidade,
     default_name,
 )
+from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
 from mimufs.gui.member_list import MemberList
 from mimufs.gui.periods_editor import PeriodsEditor
-from mimufs.gui.status import color
+from mimufs.gui.status import color, status_icon
+from mimufs.gui.stepper import StepBar
 from mimufs.gui.widgets import FitScrollArea, label, restyle
 
 
@@ -59,34 +62,26 @@ def display_path(path: Path) -> str:
         return str(path)
 
 
-class NewProjectDialog(QDialog):
+class NewProjectPage(QWidget):
+    """Phase 01 of a project not created yet: the same fields as "Dados do projeto", plus the
+    folder. Nothing is written until the screen's "Criar projeto" (``submit``)."""
+
+    created = Signal(object, object)  # ProjectInfo, the project folder (Path)
+    layout_changed = Signal()  # rows added or removed, errors shown: the page's height changed
+
     def __init__(self, doctor: str = "", parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        self.setObjectName("NewProjectDialog")
-        self.setWindowTitle(S.NEW_PROJECT_TITLE)
-        self.setModal(True)
-        self.setMinimumWidth(560)
+        self.setObjectName("NewProjectPage")
         self.result_info: ProjectInfo | None = None
         self.result_folder: Path | None = None
         self._folder_edited = False
 
-        # Title and buttons stay put; the fields scroll when the screen is too short for them.
-        # FitScrollArea lays the fields out at the height their wrapped help texts need, so
-        # nothing is squashed or overlaps, whatever the window size.
-        outer = QVBoxLayout(self)
-        outer.setContentsMargins(24, 22, 24, 18)
-        outer.setSpacing(6)
-        outer.addWidget(label(S.NEW_PROJECT_TITLE, "h2"))
-        outer.addWidget(label(S.NEW_PROJECT_SUBTITLE, "muted", wrap=True))
-        outer.addSpacing(4)
-        self.form = QWidget()
-        self.form.setObjectName("NewProjectForm")
-        layout = QVBoxLayout(self.form)
-        layout.setContentsMargins(0, 0, 12, 0)  # room for the scroll bar
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 20, 24, 24)
         layout.setSpacing(6)
-        self.form_scroll = FitScrollArea(self.form)
-        self.form_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        outer.addWidget(self.form_scroll, 1)
+        layout.addWidget(label(S.PROJECT_PAGE_TITLE, "title"))
+        layout.addWidget(label(S.NEW_PROJECT_SUBTITLE, "muted", wrap=True))
+        layout.addSpacing(4)
 
         self.units = MemberList(S.UNIT_INCLUDE, S.UNIT_ADD, maximum=MAX_UNITS)
         self.unit = self.units.main
@@ -137,59 +132,13 @@ class NewProjectDialog(QDialog):
         layout.addLayout(warning)
         layout.addStretch(1)
 
-        layout = outer
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        layout.addSpacing(8)
-        layout.addWidget(line)
-        buttons = QHBoxLayout()
-        buttons.addStretch(1)
-        cancel = QPushButton(S.CANCEL)
-        cancel.clicked.connect(self.reject)
-        self.create_button = QPushButton(S.CREATE_PROJECT)
-        self.create_button.setProperty("variant", "primary")
-        self.create_button.setDefault(True)
-        self.create_button.clicked.connect(self._create)
-        buttons.addWidget(cancel)
-        buttons.addWidget(self.create_button)
-        layout.addLayout(buttons)
-
         self.unit.textChanged.connect(self._update_folder)
         self.periods.changed.connect(self._update_folder)
         for rows in (self.units.rows_changed, self.orientadores.rows_changed,
                      self.periods.changed):  # fmt: skip
-            rows.connect(self._refit)
+            rows.connect(self.layout_changed)
         self._update_folder()
         self.unit.setFocus()
-        self.resize(self.minimumWidth() + 40, self.fitting_height())
-
-    def fitting_height(self) -> int:
-        """The height that shows every field without scrolling, capped at 90% of the screen."""
-        form = self.form.layout()
-        assert form is not None
-        width = max(self.width(), self.minimumWidth() + 40) - 48 - 12
-        fields = form.totalHeightForWidth(width) if form.hasHeightForWidth() else (
-            form.totalSizeHint().height())  # fmt: skip
-        outer = self.layout()
-        assert outer is not None
-        chrome = outer.totalSizeHint().height() - self.form_scroll.sizeHint().height()
-        screen = self.screen().availableGeometry().height() if self.screen() else 900
-        return int(min(fields + chrome + 8, screen * 0.9))
-
-    def _refit(self) -> None:
-        """Rows were added or removed (or an error shown): lay the fields out again and grow
-        the dialog to fit them, up to the cap (it never shrinks under the user)."""
-        self.form_scroll.refit_later()
-        QTimer.singleShot(0, self._grow)
-
-    def _grow(self) -> None:
-        wanted = self.fitting_height()
-        if wanted > self.height():
-            self.resize(self.width(), wanted)
-
-    def showEvent(self, event: QShowEvent) -> None:
-        super().showEvent(event)
-        self.form_scroll.refit_later()
 
     def _field(self, layout: QVBoxLayout, title: str, widget: QWidget,
                error: QLabel | None, help_text: str | None) -> None:  # fmt: skip
@@ -243,14 +192,15 @@ class NewProjectDialog(QDialog):
         self._show_error(self.orientador, self.orientador_error,
                          "" if orientador_ok else S.FIELD_ORIENTADOR_REQUIRED)  # fmt: skip
         periods_ok = self.periods.validate() is not None
-        self._refit()  # error lines take room
+        self.layout_changed.emit()  # error lines take room
         return (unit_ok and doctor_ok and orientador_ok and periods_ok
                 and bool(self.folder.text().strip()))  # fmt: skip
 
-    def _create(self) -> None:
+    def submit(self) -> bool:
+        """Check the fields; if they are right, emit ``created`` (the caller creates it)."""
         periods = self.periods.validate()
         if not self.validate() or periods is None:
-            return
+            return False
         try:
             self.result_info = ProjectInfo(
                 unit=self.unit.text().strip(),
@@ -262,6 +212,96 @@ class NewProjectDialog(QDialog):
             )
         except ProjectError as exc:
             self._show_error(self.unit, self.unit_error, str(exc))
-            return
+            return False
         self.result_folder = Path(self.folder.text().strip()).expanduser()
-        self.accept()
+        self.created.emit(self.result_info, self.result_folder)
+        return True
+
+
+class NewProjectView(QWidget):
+    """ "+ Novo projeto" opens straight on the project screen, at 01 Projeto › Dados do projeto
+    (no dialog): the step bar shows the later phases locked until the project exists."""
+
+    cancelled = Signal()
+
+    def __init__(self, doctor: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.page = NewProjectPage(doctor)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        root.setSpacing(0)
+        self.stepbar = StepBar()
+        for number, _name in S.PHASES:
+            self.stepbar.set_status(number, Status.PENDING if number == "01" else None)
+        self.stepbar.set_current("01")
+        root.addWidget(self.stepbar)
+        body = QHBoxLayout()
+        body.setContentsMargins(0, 0, 0, 0)
+        body.setSpacing(0)
+        body.addWidget(self._sidebar())
+        body.addWidget(self._main(), 1)
+        root.addLayout(body, 1)
+        self.page.layout_changed.connect(self.page_scroll.refit_later)
+
+    def _sidebar(self) -> QWidget:
+        side = QFrame()
+        side.setObjectName("Sidebar")
+        side.setFixedWidth(296)
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        header = QFrame()
+        header.setObjectName("ProjectHeader")
+        head = QVBoxLayout(header)
+        head.setContentsMargins(16, 16, 16, 14)
+        head.setSpacing(2)
+        head.addWidget(label(S.PROJECT_KICKER, "kicker"))
+        head.addWidget(label(S.NEW_PROJECT_TITLE, "h3"))
+        lay.addWidget(header)
+        phase = label(f"01 · {dict(S.PHASES)['01']}".upper(), name="SidebarPhase")
+        phase.setContentsMargins(16, 14, 16, 6)
+        lay.addWidget(phase)
+        nav = QTreeWidget()
+        nav.setObjectName("PhaseNav")
+        nav.setHeaderHidden(True)
+        nav.setIndentation(0)
+        nav.setRootIsDecorated(False)
+        item = QTreeWidgetItem(nav, [S.PHASE_SUBSTEPS["01"][0]])
+        item.setIcon(0, status_icon(Status.PENDING))
+        nav.setCurrentItem(item)
+        lay.addWidget(nav, 1)
+        return side
+
+    def _main(self) -> QWidget:
+        main = QWidget()
+        lay = QVBoxLayout(main)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(0)
+        top = QFrame()
+        top.setObjectName("TopBar")
+        top_layout = QHBoxLayout(top)
+        top_layout.setContentsMargins(20, 10, 20, 10)
+        crumbs = f"01 {dict(S.PHASES)['01']}  ›  {S.PHASE_SUBSTEPS['01'][0]}"
+        top_layout.addWidget(label(crumbs, name="Breadcrumb"), 1)
+        lay.addWidget(top)
+        # FitScrollArea lays the fields out at the height their wrapped help texts need, so
+        # nothing is squashed or overlaps, whatever the window size.
+        self.page_scroll = FitScrollArea(self.page)
+        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        lay.addWidget(self.page_scroll, 1)
+        footer = QFrame()
+        footer.setObjectName("Footer")
+        foot = QHBoxLayout(footer)
+        foot.setContentsMargins(20, 10, 20, 10)
+        self.cancel_button = QPushButton(S.CANCEL)
+        self.cancel_button.clicked.connect(self.cancelled)
+        foot.addWidget(self.cancel_button)
+        foot.addWidget(label(S.SUBSTEP_OF.format(n=1, total=1), name="FooterText"))
+        foot.addStretch(1)
+        self.create_button = QPushButton(S.CREATE_PROJECT)
+        self.create_button.setProperty("variant", "primary")
+        self.create_button.setDefault(True)
+        self.create_button.clicked.connect(self.page.submit)
+        foot.addWidget(self.create_button)
+        lay.addWidget(footer)
+        return main
