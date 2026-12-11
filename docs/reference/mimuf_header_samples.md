@@ -37,7 +37,7 @@ Grupo Etário: Total
 [c0] NOP | [c1] Utente | [c2] ⟂ | [c3] Sexo | [c4] Idade | [c5] Data Nascimento | [c6] Médico Familia | [c7] Freguesia Habitação
 ```
 
-Notes: Extracted twice (Jan + Dec). Untitled column 2 = patient name → `Nome`.
+Notes: Extracted for the last month of the period (January was dropped on 2026-12-11). Untitled column 2 = patient name → `Nome`.
 
 ## P01.01.L03
 

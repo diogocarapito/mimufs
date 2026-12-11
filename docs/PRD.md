@@ -153,7 +153,7 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | # | Data | Source / code | Extractions ("slots") | Level | Required | Notes |
 |---|---|---|---|---|---|---|
 | 1 | Appointments carried out | SClínico Administrativo (PDF) | 1 per project year | event | yes | Read from the PDF with tabula (Diogo's script); CSV fallback (§7.1) |
-| 2 | Registered patients by family doctor | P01.01.L01 Inscritos > Utente | **2**: Jan Y and Dec Y | patient | yes | Jan vs Dec shows who left the list; reason set by manual review (§6.4) |
+| 2 | Registered patients by family doctor | P01.01.L01 Inscritos > Utente | 1 (Dec Y) | patient | yes | The January extraction was dropped (Diogo, 2026-12-11): see the open question on "Saídas da lista" (§12.2) |
 | 3 | Patient data | P01.01.L03 Inscritos > Dados dos Utentes | 1 (Dec Y) | patient | yes | Nationality, education, profession, registration type, fee-exemption reason. **Morada, Código Postal and Telefone are dropped at import** |
 | 4 | Current registration | P01.01.L04 Inscritos > Contactos Actuais | 1 (Dec Y) | patient | no | Registration date (`Data Inscrição`) and `Local`. **Hidden for now** (`enabled: false`, 2026-12-08) |
 | 5 | Families | P01.01.L06 Famílias > Contactos Actuais | 1 (Dec Y) | family | no | Members per family. **No patient ID**: unit-level aggregate only |
@@ -163,18 +163,18 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | 9 | Problem list by patient | P04.01.L01 Problemas > Utente | **3 ICPC sets**: A01→H99 (205), K01→S73 (251), S74→Z29 (232) | patient | yes | Target = the 688 codes of the MIM@UF sets. The tutorial shows each set with a copy button; the app checks coverage |
 | 10 | Top problems | P04.R06 Top Problemas > UF e Médico | 1 (Dec Y) | unit | no | |
 | 11 | New problems by patient | P04.01.L05 Novos Problemas > Utente | **12**: one per month | patient-event | yes | |
-| 12 | Episodes by ICPC | P05.R01 Episódios > Sexo e Grupo Etário | 1 (year Y) | doctor | no | Consultations per ICPC code; no patient IDs |
-| 13 | Diabetes risk | P05.01.L02 Risco de Diabetes | 1 file listing **all months** of Y | patient | no | The filter lists the months; 🟠 if any month is missing |
+| 12 | Episodes by ICPC | P05.R01 Episódios > Sexo e Grupo Etário | 1 (year Y) | doctor | no | Consultations per ICPC code; no patient IDs. Section **Doenças** (with P05.01.L02, since 2026-12-11) |
+| 13 | Diabetes risk | P05.01.L02 Risco de Diabetes | 1 file listing **all months** of Y | patient | no | The filter lists the months; 🟠 if any month is missing. Section **Doenças** |
 | 14 | Medicines prescribed by patient | P06.01.01.L03 | files by **quarter or month** that together cover Y | patient-event | yes | Prescriber and group N3; also classified with the medication dictionary (§7.5) |
-| 15 | Medicines by DCI and doctor | P06.01.R02 | 1 (year Y) | doctor | no | Includes costs (PVP, SNS) |
-| 16 | Lab tests prescribed by patient | P07.01.01.L01 | 1 (year Y), `Area MCDT = ANÁLISES CLÍNICAS` | patient-event | yes | |
+| 15 | Medicines by DCI and doctor | P06.01.R02 | 1 (year Y) | doctor | no | Includes costs (PVP, SNS). **Hidden for now** (`enabled: false`, 2026-12-11) |
+| 16 | Lab tests prescribed by patient | P07.01.01.L01 | 1 (year Y), `Area MCDT = ANÁLISES CLÍNICAS` | patient-event | yes | **Hidden for now** (`enabled: false`, 2026-12-11; may come back later) |
 | 17 | Lab results by patient | P07.03.01.L01 | **one per analysis** (7): total cholesterol, HDL, triglycerides, LDL, HbA1c, creatinine, albuminuria | patient | yes | Filter `{Exame MCDT} = code:name` identifies the slot; last result of the period only |
 | 18 | Biometrics by patient | P10.01.L01 | **one per Tipo Dado** (5): weight, height, systolic BP, diastolic BP, DM desde | patient | yes | Filter `{Tipo Dado} = …` (e.g. `Altura(Cm)`) identifies the slot |
 | D1 | ICPC-2e v4.4 PT dictionary | SDM / ACSS | bundled | — | — | 726 codes with names, criteria, ICD-10 (§7.5) |
 | D2 | Medication dictionary | Diogo | bundled, **user-editable** | — | — | Term → group → disease (§7.5) |
 | D3 | Indicator dictionary | `datasets_indicadores` | bundled | — | — | Expected and acceptable ranges for 173 indicators (§7.5) |
 
-Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **45 files per project** (2 + 1 + 1 + 1 + 3 + 3 + 1 + 12 + 1 + 1 + 4 + 1 + 1 + 7 + 5 + the SClínico PDF), up to **30,000 distinct patients**.
+Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **40 files per project** (P01.01.L01 1 + P01.01.L03 1 + P01.01.L06 1 + P02.01.R01 1 + P02.01.R03 1 + P04.01.L01 3 + P04.01.L05 12 + P04.R06 1 + P05.01.L02 1 + P05.R01 1 + P06.01.01.L03 4 + P07.03.01.L01 7 + P10.01.L01 5 + the SClínico PDF; the hidden reports are not counted), up to **30,000 distinct patients**.
 
 #### 6.3.2 Validation (per file and per report)
 
@@ -202,7 +202,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 
 | ID | Check | Fail → |
 |---|---|---|
-| S01 | All required slots filled (12 months, Jan+Dec, all Tipo Dado / analyses), or, for month-coverage reports (P06.01.01.L03, P05.01.L02), all 12 months covered with no overlap | 🟠 list of missing slots or months · 🟠 overlapping months |
+| S01 | All required slots filled (12 months, the last month, all Tipo Dado / analyses), or, for month-coverage reports (P06.01.01.L03, P05.01.L02), all 12 months covered with no overlap | 🟠 list of missing slots or months · 🟠 overlapping months |
 | S02 | ICPC coverage (P04.01.L01): union of the ICPC codes in all batch filters covers the target ICPC list | 🟠 list of missing codes · 🟠 codes in more than one batch (overlaps are fine but flagged) |
 | S03 | Consistent unit and flags across all files of the report | 🔴 |
 | S04 | Column structure identical across all files of the report | 🔴 |
@@ -233,7 +233,7 @@ The card can be exported as a short text/Markdown summary (useful as methods doc
   - **Event tables** (long format): problems, new problems, prescriptions, MCDTs, appointments.
   - **Aggregate tables**: unit indicators (with expected/acceptable ranges), indicators by doctor, top problems, acute problems by doctor, medicines by doctor.
 - Shows **join diagnostics**: patients matched by SNS number vs by NOP fallback, patients present in clinical reports but absent from P01.01.L01 (orange), and duplicate IDs (red).
-- **Sub-step "Saídas da lista" (manual review)**: lists every patient registered in January but not in December (P01.01.L01). The user checks each case in the EHR and sets the reason: *óbito*, *transferência*, *outro* or *por rever*. It shows name, SNS number, family doctor, age and the last clinical activity found in the other reports, to help the search. The decisions are stored in the project and logged in the audit log, and they create `dem_saida_motivo` in the dataset. The sub-step is 🟢 when no case is *por rever*, and 🟠 when the user acknowledges the open cases. The list can be exported (XLSX) for review at the desk.
+- **Sub-step "Saídas da lista" (manual review)** (*on hold since 2026-12-11: it needs the January P01.01.L01 extraction, which was dropped; see §12.2*): lists every patient registered in January but not in December (P01.01.L01). The user checks each case in the EHR and sets the reason: *óbito*, *transferência*, *outro* or *por rever*. It shows name, SNS number, family doctor, age and the last clinical activity found in the other reports, to help the search. The decisions are stored in the project and logged in the audit log, and they create `dem_saida_motivo` in the dataset. The sub-step is 🟢 when no case is *por rever*, and 🟠 when the user acknowledges the open cases. The list can be exported (XLSX) for review at the desk.
 - Shows a **dataset summary**: rows, columns by group, % missing per column group.
 
 ### 6.5 Step 3 — Data quality
@@ -390,6 +390,8 @@ No analytics, cookies or third-party scripts/fonts on the website either.
 2. **Optional reports**: P01.01.L04, P01.01.L06, P02.01.R04, P04.R06, P05.R01, P05.01.L02 and P06.01.R02 are marked optional. Confirm which should be required.
 3. **ICPC codes missing from the MIM@UF sets**: 20 dictionary codes are not in the 3 sets (A07, A20, A96, B26, F17, H79, L26, N72, P05, S28, T11, W17, W21, W70, W72, W73, W75, W95, W96, X10). MIM@UF offers at least A96 (Morte) and B26, so problems with these codes are not extracted today. Add them to the sets (checking each set still fits MIM@UF's paste limit)?
 4. **Medication dictionary**: `glyxambi` was listed as biguanida + SGLT2; it contains empagliflozina + linagliptina (no metformin), so it was changed to SGLT2 + DPP-4. Confirm.
+
+5. **"Saídas da lista" without January** (2026-12-11): P01.01.L01 is now extracted for the last month only, so the planned list-exits review (§6.4: on the January list, not on December's) has no input. Options: bring back the January extraction later, find exits another way (e.g. patients with activity in the year but not on the December list), or drop the sub-step.
 
 ### 12.3 TODO
 

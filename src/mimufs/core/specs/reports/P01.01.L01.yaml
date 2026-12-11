@@ -8,17 +8,15 @@ short_title: Inscritos › Utente
 group: Inscritos
 level: patient
 required: true
-purpose: Base de utentes inscritos e médico de família. Janeiro vs dezembro identifica quem saiu da lista.
+purpose: Base de utentes inscritos e médico de família, no último mês do período.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {inicio}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam; Frequentador = Total; Grupo Etário = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam; Frequentador = Total; Grupo Etário = Total.
 - Exporte para Excel.
-- Repita com Mês = {fim}.
 slots:
   kind: months
   months:
-  - start
-  - end
+  - end  # only the last month since 2026-12-11 (Diogo); January was dropped
 pages_expect:
   Flag Médico Família: C/ Med Fam
   Frequentador: Total

@@ -180,7 +180,8 @@ PHASE_SUBSTEPS = {
     "07": ("Tabelas e exportação",),
 }
 GROUP_ORDER = (
-    "Consultas", "Inscritos", "Indicadores", "Problemas", "Medicação & MCDT", "Biometrias",
+    "Consultas", "Inscritos", "Indicadores", "Problemas", "Doenças", "Medicação & MCDT",
+    "Biometrias",
 )  # fmt: skip
 GATE = "Rever e continuar"
 PREVIOUS = "‹ Anterior"

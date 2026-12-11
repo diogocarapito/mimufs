@@ -101,7 +101,8 @@ def test_project_files_spare_a_shared_folder(tmp_path: Path) -> None:
 def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     project = new_project(tmp_path)
     outcomes = project.import_paths(valid_paths(synthetic_fixtures))
-    assert len(outcomes) == 42  # P01.01.L04 and P02.01.R04 are hidden for now
+    # P01.01.L04, P02.01.R04, P06.01.R02 and P07.01.01.L01 are hidden for now
+    assert len(outcomes) == 39
     assert {o.status for o in outcomes} == {Status.VALID}
     assert all(o.slots for o in outcomes)
     overview = project.overview()
@@ -362,9 +363,9 @@ def test_changing_the_unit_revalidates(
 
 def test_event_log(tmp_path: Path, broken_scenarios: dict[str, Scenario]) -> None:
     project = new_project(tmp_path)
-    project.import_paths(list(broken_scenarios["V05_filter_vs_pages"].files))
+    project.import_paths(list(broken_scenarios["V04_outside_year"].files))  # 11 ok + 1 wrong
     kinds = [kind for _, kind, _, _ in project.events()]
     assert "OK" in kinds
-    assert "V05" in kinds
+    assert "V04" in kinds
     for _, _, _, message in project.events():
         assert "900" not in message  # no SNS numbers in the log

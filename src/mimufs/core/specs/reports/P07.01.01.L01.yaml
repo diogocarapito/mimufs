@@ -8,6 +8,7 @@ short_title: MCDT prescritos › Utente
 group: Medicação & MCDT
 level: patient_event
 required: true
+enabled: false  # hidden from projects for now (Diogo, 2026-12-11)
 purpose: Análises clínicas prescritas por utente.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'

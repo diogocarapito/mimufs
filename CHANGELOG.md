@@ -27,6 +27,8 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- Nova secção «Doenças» com os relatórios P05 (Episódios por ICPC e Risco de diabetes).
+- Inscritos › Utente (P01.01.L01) passa a precisar só do último mês do período (já não se pede janeiro).
 - «+ Novo projeto» abre logo o ecrã do projeto, no passo 01 Projeto, em vez de uma janela à parte; o projeto só é criado em «Criar projeto».
 - A Extração e a Importação passam a ser passos separados: 02 Extração ensina a tirar cada relatório do MIM@UF (e mostra o que o ficheiro deve ter); 03 Importação recebe os ficheiros e verifica-os.
 - As colunas são procuradas pelo título, por qualquer ordem: um ficheiro com as colunas noutra ordem já não dá erro.
@@ -38,6 +40,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Removido
 
+- Medicamentos por DCI e médico (P06.01.R02) e MCDT prescritos › Utente (P07.01.01.L01) ficam escondidos por agora.
 - Os relatórios «Contactos atuais» (P01.01.L04) e «Cumpridores por médico» (P02.01.R04) saem da lista, por agora.
 - A zona para largar ficheiros em cada relatório e o estado («Válido», «Incompleto», «Erro») no canto superior direito: a mesma informação está na barra lateral.
 - A nota de privacidade da página inicial e o indicador «offline · 0 ligações de rede» na barra do topo (a política não muda: a única ligação continua a ser a verificação de novas versões).

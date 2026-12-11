@@ -74,11 +74,12 @@ def test_values_slots_match_known_names() -> None:
 
 def test_render_instructions_fills_placeholders() -> None:
     spec = mimuf_specs()["P01.01.L01"]
+    spec = spec.model_copy(update={"instructions": (*spec.instructions, "Desde {inicio}.")})
     lines = spec.render_instructions(
         ano=2024, unidade="USF Exemplo", inicio="2024-03", fim="2024-09", periodo="x"
     )
-    assert any("Mês = 2024-03" in line and "USF Exemplo" in line for line in lines)
-    assert any("Mês = 2024-09" in line for line in lines)
+    assert any("Mês = 2024-09" in line and "USF Exemplo" in line for line in lines)
+    assert "Desde 2024-03." in lines
     assert not any("{ano}" in line or "{unidade}" in line for line in lines)
 
 

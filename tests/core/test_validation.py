@@ -14,6 +14,7 @@ from mimufs.core.period import Period
 from mimufs.core.readers.excel import ROW_CEILING, FileFormat, UnreadableFileError
 from mimufs.core.readers.mimuf_header import HeaderParseError, RawSheet, read_mimuf_file
 from mimufs.core.specs import mimuf_specs
+from mimufs.core.specs.models import MonthsSlots
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.checks import check_file, column_letter, id_counts
 from mimufs.core.validation.context import ProjectCtx
@@ -200,12 +201,16 @@ def labels(code: str, ctx: ProjectCtx = CTX) -> list[str]:
 
 
 def test_expected_slots_per_kind() -> None:
-    assert labels("P01.01.L01") == ["Jan", "Dez"]  # start and end of the project
+    assert labels("P01.01.L01") == ["Dez"]  # the last month only (January dropped 2026-12-11)
+    both = SPECS["P01.01.L01"].model_copy(
+        update={"slots": MonthsSlots(kind="months", months=("start", "end"))}
+    )
+    assert [s.label for s in expected_slots(both, CTX)] == ["Jan", "Dez"]  # the anchors
     assert labels("P01.01.L03") == ["Dez"]  # end-of-period snapshot
     assert len(labels("P04.01.L05")) == 12  # every month
     assert labels("P06.01.01.L03") == ["T1", "T2", "T3", "T4"]
     assert labels("P10.01.L01") == ["Peso", "Altura", "PAs", "PAd", "DM desde"]
-    assert labels("P07.01.01.L01") == ["2024"]
+    assert labels("P05.R01") == ["2024"]
     icpc = expected_slots(SPECS["P04.01.L01"], CTX)
     assert [s.label for s in icpc] == ["Lote 1", "Lote 2", "Lote 3"]
     assert icpc[2].detail == "S74 → Z29 · 232 códigos"
@@ -214,7 +219,7 @@ def test_expected_slots_per_kind() -> None:
 def test_expected_slots_follow_the_project_period() -> None:
     """A period to the day: snapshots at its first/last month, only the months it touches."""
     mid_year = ctx_for(("2024-03-15", "2024-09-10"))
-    assert labels("P01.01.L01", mid_year) == ["Mar", "Set"]
+    assert labels("P01.01.L01", mid_year) == ["Set"]
     assert labels("P01.01.L03", mid_year) == ["Set"]
     assert labels("P04.01.L05", mid_year) == ["Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"]
     assert labels("P06.01.01.L03", mid_year) == ["T1", "T2", "T3"]
@@ -224,11 +229,11 @@ def test_expected_slots_follow_the_project_period() -> None:
     leave = ctx_for(("2024-01-01", "2024-06-30"), ("2024-09-01", "2024-12-31"))
     assert "Jul" not in labels("P04.01.L05", leave)
     assert len(labels("P04.01.L05", leave)) == 10
-    assert labels("P01.01.L01", leave) == ["Jan", "Dez"]
+    assert labels("P01.01.L01", leave) == ["Dez"]
     # Across two calendar years.
     two = ctx_for(("2023-07-01", "2024-06-30"))
-    assert labels("P01.01.L01", two) == ["Jul 2023", "Jun 2024"]
-    assert labels("P07.01.01.L01", two) == ["2023", "2024"]
+    assert labels("P01.01.L01", two) == ["Jun 2024"]
+    assert labels("P05.R01", two) == ["2023", "2024"]
     assert labels("P06.01.01.L03", two) == ["T3 2023", "T4 2023", "T1 2024", "T2 2024"]
 
 

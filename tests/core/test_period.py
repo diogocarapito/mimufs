@@ -71,10 +71,10 @@ def test_editing_the_period_revalidates(
     assert project.report_state("P01.01.L01").status is Status.VALID
     project.update_info(periods=[p(f"{mf.YEAR}-03-15", f"{mf.YEAR}-09-30")])
     state = project.report_state("P01.01.L01")
-    assert [s.slot.label for s in state.slots] == ["Mar", "Set"]
+    assert [s.slot.label for s in state.slots] == ["Set"]  # the period's last month
     assert {(i.check_id, i.severity) for i in state.issues} == {
-        ("V04", Status.ERROR),  # Jan and Dec now fall outside the whole project period
-        ("S01", Status.WARNING),  # Mar and Set missing
+        ("V04", Status.ERROR),  # Dec now falls outside the whole project period
+        ("S01", Status.WARNING),  # Set missing
     }
     assert project.info.title == f"{mf.UNIT} · 15/03/{mf.YEAR}–30/09/{mf.YEAR}"
     with pytest.raises(ProjectError, match="sobrepor"):

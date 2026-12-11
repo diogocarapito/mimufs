@@ -8,6 +8,7 @@ short_title: Medicamentos por DCI e médico
 group: Medicação & MCDT
 level: doctor
 required: false
+enabled: false  # hidden from projects for now (Diogo, 2026-12-11)
 purpose: Prescrição agregada por DCI e medicamento, por médico (inclui custos).
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'

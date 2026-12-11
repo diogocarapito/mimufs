@@ -294,15 +294,15 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "V05_filter_vs_pages",
         "P01.01.L01",
         [("V05", W)],
-        mutate=(f"{y}-01", lambda r: set_page(r, "Mês", f"{y}-12")),
-        contains=[f"O filtro indica Mês = {y}-01, mas as páginas indicam {y}-12"],
+        mutate=(f"{y}-12", lambda r: set_page(r, "Mês", f"{y}-11")),
+        contains=[f"O filtro indica Mês = {y}-12, mas as páginas indicam {y}-11"],
     )
 
     # V06 — required values and doctor pages
     b.add(
         "V06_flag_value",
         "P01.01.L01",
-        [("V06", W), ("S03", E)],
+        [("V06", W)],
         mutate=(f"{y}-12", lambda r: set_page(r, "Flag Médico Família", "Total")),
         contains=["Flag Médico Família devia ser «C/ Med Fam»"],
     )
@@ -366,7 +366,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
     b.add(  # an untitled column (the patient name) whose place now has a title
         "V07_untitled_missing",
         "P01.01.L01",
-        [("V07", E), ("V07", W), ("S04", E)],
+        [("V07", E), ("V07", W)],
         mutate=(f"{y}-12", lambda r: set_header(r, 2, "Nome do utente")),
         contains=["Falta a coluna sem título com Nome, junto a «Utente»"],
     )

@@ -124,12 +124,12 @@ def test_reports_share_one_population(synthetic_fixtures: dict[str, mf.Fixture])
         assert raw.spec is not None
         return set(bind_columns(raw, raw.spec).data["Utente"].drop_nulls().to_list())
 
-    january = sns(f"valid/P01.01.L01/{mf.YEAR}-01")
+    everyone = {str(p.sns) for p in mf.make_population().patients}
     december = sns(f"valid/P01.01.L01/{mf.YEAR}-12")
-    assert january != december, "some patients join or leave during the year"
+    assert december < everyone, "some patients left the list during the year"
     assert sns("valid/P10.01.L01/peso") <= december
     assert sns("valid/P07.03.01.L01/hba1c") == sns("valid/P10.01.L01/dm_desde")
-    assert sns(f"valid/P06.01.01.L03/{mf.YEAR}-T1") <= january | december
+    assert sns(f"valid/P06.01.01.L03/{mf.YEAR}-T1") <= everyone
 
 
 def test_identifiers_are_obviously_synthetic(synthetic_fixtures: dict[str, mf.Fixture]) -> None:

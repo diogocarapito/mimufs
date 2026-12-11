@@ -27,7 +27,7 @@ from mimufs.gui.main_window import MainWindow
 from mimufs.gui.new_project import NewProjectPage, NewProjectView
 from mimufs.gui.panes import IssueCard
 from mimufs.gui.password_dialog import PasswordDialog
-from mimufs.gui.project_view import ProjectView
+from mimufs.gui.project_view import ROLE, ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog
 from mimufs.gui.report_page import SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
@@ -290,24 +290,36 @@ def test_extraction_and_import_are_separate_steps(
     assert any("sem título: Nome" in t for t in texts)
     assert not view.pane.isVisible()
     assert not view.drop_box.isVisible()
-    assert view.items[("extract", "P01.01.L01")].text(1) == "0/2"
+    assert view.items[("extract", "P01.01.L01")].text(1) == "0/1"
     # the import page has no tutorial, but links to it
     view.extract_page.go_import.click()
     assert view.current == ("report", "P01.01.L01")
     assert S.HOW_TO_EXTRACT not in [w.text() for w in view.report_page.findChildren(QLabel)]
     assert view.pane.isVisible()
-    january = synthetic_fixtures[f"valid/P01.01.L01/{mf.YEAR}-01"].path
-    import_and_wait(qtbot, view, [january])
-    assert view.items[("extract", "P01.01.L01")].text(1) == "1/2"
-    view.select(("extract", "P01.01.L01"))
+    # one of the 5 biometrics extracted: the tiles say only what is there
+    import_and_wait(qtbot, view, [synthetic_fixtures["valid/P10.01.L01/peso"].path])
+    assert view.items[("extract", "P10.01.L01")].text(1) == "1/5"
+    view.select(("extract", "P10.01.L01"))
     tiles = [t.findChild(QLabel, "SlotTileState").text()
              for t in view.extract_page.findChildren(SlotTile)]  # fmt: skip
-    assert tiles == [S.EXTRACT_STATE_TEXT["VALID"], S.EXTRACT_STATE_TEXT["PENDING"]]
-    view.select(("report", "P01.01.L01"))
+    assert tiles == [S.EXTRACT_STATE_TEXT["VALID"]] + [S.EXTRACT_STATE_TEXT["PENDING"]] * 4
+    view.select(("report", "P10.01.L01"))
     view.report_page.how_button.click()
-    assert view.current == ("extract", "P01.01.L01")
-    tooltip = view.items[("extract", "P01.01.L01")].toolTip(0)
-    assert tooltip == f"P01.01.L01 · {S.EXTRACT_STATE_TEXT['WARNING']}"
+    assert view.current == ("extract", "P10.01.L01")
+    tooltip = view.items[("extract", "P10.01.L01")].toolTip(0)
+    assert tooltip == f"P10.01.L01 · {S.EXTRACT_STATE_TEXT['WARNING']}"
+
+
+def test_report_sections(window: MainWindow, tmp_path: Path) -> None:
+    """P05 reports have their own section (Doenças); hidden reports are not listed."""
+    view = open_project(window, tmp_path / "p")
+    sections = [h.text(0) for h in view.headers if h.data(0, ROLE)[1] and h in view.rows["02"]]
+    assert sections == [g.upper() for g in S.GROUP_ORDER]
+    assert view.project.specs["P05.R01"].group == "Doenças"
+    assert view.project.specs["P05.01.L02"].group == "Doenças"
+    for hidden in ("P06.01.R02", "P07.01.01.L01", "P01.01.L04", "P02.01.R04"):
+        assert ("extract", hidden) not in view.items
+        assert ("report", hidden) not in view.items
 
 
 def test_import_shows_incomplete_metadata(

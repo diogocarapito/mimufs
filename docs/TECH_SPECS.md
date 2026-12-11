@@ -201,7 +201,7 @@ As built in M1: filter and Páginas live as text/JSON in `files` (re-parsed with
 | `stg_<report>` | typed, renamed, normalised rows + `patient_key`, `file_id`, `slot_key` |
 | `patients` | wide patient dataset (built in step 2) |
 | `ev_problems`, `ev_new_problems`, `ev_prescriptions`, `ev_mcdt`, `ev_appointments` | long event tables |
-| `list_exits` | patient_key, mf_nome, last_activity (date, source report), reason (`obito`/`transferencia`/`outro`/`por_rever`), note, decided_at. One row per patient in P01.01.L01 January but not December; filled by manual review |
+| `list_exits` | patient_key, mf_nome, last_activity (date, source report), reason (`obito`/`transferencia`/`outro`/`por_rever`), note, decided_at. One row per patient in P01.01.L01 January but not December; filled by manual review | *On hold since 2026-12-11: P01.01.L01 January is no longer extracted (PRD §12.2).*
 | `agg_unit_indicators`, `agg_doctor_indicators`, `agg_top_problems`, `agg_acute_by_doctor`, `agg_meds_by_doctor` | aggregate reports |
 | `qc_flags` | flag_id, variable, patient_key, value_raw, rule_id, candidates (JSON), suggested, confidence, decision, value_final |
 | `audit_log` | ts, actor (`user`/`rule`), action, variable, patient_key, from, to, rule_id, rule_params_hash |
