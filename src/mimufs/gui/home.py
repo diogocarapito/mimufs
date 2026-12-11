@@ -91,8 +91,10 @@ class RecentCard(QFrame):
         side.addStretch(1)
         layout.addLayout(side)
         # A missing project greys out but keeps its X, so it can still leave the list.
+        # The texts are not selectable: a click anywhere on the card opens the project.
         for child in self.findChildren(QLabel):
             child.setEnabled(exists)
+            child.setTextInteractionFlags(Qt.TextInteractionFlag.NoTextInteraction)
         self.remove_button = QToolButton()
         self.remove_button.setObjectName("RemoveRecent")
         self.remove_button.setCursor(Qt.CursorShape.PointingHandCursor)

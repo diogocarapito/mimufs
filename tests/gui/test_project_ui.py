@@ -517,6 +517,18 @@ def test_recent_projects(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> No
     assert window.title_bar.project_name.text().endswith(".mimufs")
 
 
+def test_click_on_recent_card_text_opens_project(qtbot: QtBot, window: MainWindow,
+                                                 tmp_path: Path) -> None:  # fmt: skip
+    """A click on the card's title (not only on its empty space) opens the project."""
+    open_project(window, tmp_path / "p")
+    window.close_project()
+    (card,) = window.home.findChildren(RecentCard)
+    title = card.findChild(QLabel, "RecentTitle")
+    assert title is not None
+    qtbot.mouseClick(title, Qt.MouseButton.LeftButton)
+    assert window.pages.currentWidget() is window.view
+
+
 def remove_dialog(window: MainWindow) -> RemoveProjectDialog:
     (card,) = window.home.findChildren(RecentCard)
     card.remove_button.click()

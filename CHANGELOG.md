@@ -48,6 +48,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 ### Corrigido
 
 - No macOS, o ícone na Dock passa a ter o mesmo tamanho que o das outras aplicações.
+- Um clique em qualquer ponto do cartão de um projeto recente (incluindo o nome) abre o projeto.
 
 ## [0.0.3] - 2026-12-02
 
