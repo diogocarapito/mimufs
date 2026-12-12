@@ -50,6 +50,18 @@ class FrameModel(QAbstractTableModel):
         self.n_rows = frame.height
         self.endResetModel()
 
+    def extend(self, frame: pl.DataFrame) -> None:
+        """Show ``frame``, which starts with the rows already shown, by adding the rest. Rows
+        are inserted, not reset: macOS accessibility keeps its own row count per table and only
+        follows insertions (a reset left it stale: "Cell requested for row … out of bounds")."""
+        if frame.height <= self.n_rows:
+            return
+        self.beginInsertRows(QModelIndex(), self.n_rows, frame.height - 1)
+        for column, name in zip(self.columns, frame.columns, strict=True):
+            column.extend(frame.get_column(name).slice(self.n_rows).to_list())
+        self.n_rows = frame.height
+        self.endInsertRows()
+
     def rowCount(self, parent: Index = QModelIndex()) -> int:  # noqa: B008
         return 0 if parent.isValid() else self.n_rows
 
@@ -102,7 +114,11 @@ class FileView(QWidget):
         self.size_label = label("", "mono-muted")
         head.addWidget(self.size_label)
         lay.addLayout(head)
+        # The model is filled before the view sees it, so it never shows (or tells macOS
+        # accessibility about) an empty table that then grows.
+        self.titles, self.frame = loader(file_id)
         self.model = FrameModel()
+        self.model.set_frame(self.titles, self.frame.head(PREVIEW_ROWS))
         self.view = QTableView()
         self.view.setObjectName("RawTable")
         self.view.setModel(self.model)
@@ -127,11 +143,10 @@ class FileView(QWidget):
         if block.footer:
             lay.addWidget(label(S.FILE_FOOTER.format(rows=" | ".join(block.footer)), "small",
                                 wrap=True))  # fmt: skip
-        self.titles, self.frame = loader(file_id)
         self._show(self.frame.head(PREVIEW_ROWS))
 
     def _show(self, frame: pl.DataFrame) -> None:
-        self.model.set_frame(self.titles, frame)
+        self.model.extend(frame)
         total, cols = self.frame.height, len(self.titles)
         if frame.height < total:
             text = S.TABLE_PREVIEW.format(shown=frame.height, rows=number(total), cols=cols)

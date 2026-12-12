@@ -262,9 +262,14 @@ def test_files_open_in_place_with_their_header(
     assert model.headerData(0, Qt.Orientation.Horizontal) == raw.header[0]
     assert model.data(model.index(0, 0)) == (raw.rows["c0"][0] or "")
     assert model.rowCount() == min(fixture.n_rows, 50)
-    if fixture.n_rows > 50:
-        file_view.all_rows.click()
-        assert model.rowCount() == fixture.n_rows
+    assert fixture.n_rows > 50
+    resets: list[bool] = []
+    model.modelReset.connect(lambda: resets.append(True))
+    file_view.all_rows.click()  # rows are added, not reset (macOS accessibility follows that)
+    assert model.rowCount() == fixture.n_rows
+    assert not resets
+    last = fixture.n_rows - 1
+    assert model.data(model.index(last, 0)) == (raw.rows["c0"][last] or "")
     # issues stay under their file, in the middle; nothing in the right pane
     assert not pane.findChildren(IssueCard)
     assert any("V11" in t for t in page_texts(view, "IssueWhere"))
