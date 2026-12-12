@@ -171,7 +171,7 @@ class ProjectView(QWidget):
         self.stack = QStackedWidget()
         self.project_page = ProjectPage()
         self.project_page.save_requested.connect(self._save_info)
-        self.report_page = ReportPage()
+        self.report_page = ReportPage(self.project.file_table, self.project.file_header)
         self.report_page.remove_requested.connect(self._remove_file)
         self.report_page.skip_requested.connect(self._skip)
         self.report_page.acknowledge_requested.connect(self._acknowledge)
@@ -196,9 +196,8 @@ class ProjectView(QWidget):
         self.report_page.layout_changed.connect(self.scrolls[self.report_page].refit_later)
         content = self.stack
 
-        self.pane = ValidationPane(self.project.file_table)
+        self.pane = ValidationPane()
         self.pane.setMinimumWidth(340)
-        self.report_page.table_requested.connect(self.pane.show_table)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.addWidget(content)
@@ -408,7 +407,7 @@ class ProjectView(QWidget):
             )
             self.report_page.show_report(state, info, mine, doctors)
             self._show_page(self.report_page)
-            self.pane.show_report(state, build_card(self.project, state))
+            self.pane.show_report(build_card(self.project, state))
             crumbs += [state.spec.group, state.code]
         elif key[0] == "gate":
             self.gate_page.show_overview(list(self.states.values()), rejected)

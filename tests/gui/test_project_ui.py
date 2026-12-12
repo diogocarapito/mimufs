@@ -13,7 +13,13 @@ from pathlib import Path
 import pytest
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import QApplication, QLabel, QLineEdit, QMessageBox, QPushButton
+from PySide6.QtWidgets import (
+    QAbstractSpinBox,
+    QApplication,
+    QLabel,
+    QLineEdit,
+    QMessageBox,
+)
 from pytestqt.qtbot import QtBot
 
 from mimufs.core.dictionaries import Dictionaries
@@ -98,8 +104,6 @@ def test_broken_fixtures_show_the_right_status_and_messages(
         problems = []
         if nav_status(view, sc.code) != look(expected).label:
             problems.append(f"left bar {nav_status(view, sc.code)!r}")
-        if view.pane.current_tab() != view.pane.METADATA_TAB:
-            problems.append(f"opened on tab {view.pane.current_tab()}")
         where = " | ".join(page_texts(view, "IssueWhere"))
         for check_id, severity in sc.expect:
             if f"{severity_label(severity)} {check_id}" not in where:
@@ -222,42 +226,47 @@ def test_remove_a_duplicate(
     assert nav_status(view, "P01.01.L03") == S.STATUS_VALID
 
 
-def test_right_pane_shows_metadata_and_raw_table(
+def test_files_open_in_place_with_their_header(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
-    """The right pane has no issues (they are in the middle): Metadados and Tabela only."""
+    """ "Ver ficheiro ▸" shows a file whole under its row: the metadata block as exported,
+    then the table (first rows, all on request). The right pane only has Metadados."""
     view = open_project(window, tmp_path / "p")
     pane = view.pane
-    view.select(("report", "P01.01.L01"))
-    assert [pane.tabs.tabText(i) for i in range(pane.tabs.count())] == [
-        S.TAB_METADATA,
-        S.TAB_TABLE,
-    ]
-    assert pane.current_tab() == pane.METADATA_TAB
-    pane.tabs.setCurrentIndex(pane.TABLE_TAB)
-    assert pane.table.empty.isVisible()
+    assert [pane.tabs.tabText(i) for i in range(pane.tabs.count())] == [S.TAB_METADATA]
     fixture = synthetic_fixtures["valid/P01.01.L01/2024-12"]
     import_and_wait(qtbot, view, [fixture.path])
-    view.select(("report", "P01.01.L01"))
-    # the user was exploring tables: Tabela stays open, now with the file's rows
-    assert pane.current_tab() == pane.TABLE_TAB
-    model = pane.table.model
-    assert model.rowCount() == fixture.n_rows  # data rows only: no metadata block
-    raw = view.project.load_sheet(view.project.files()[0].file_id)
-    assert model.headerData(0, Qt.Orientation.Horizontal) == raw.header[0]
-    assert model.data(model.index(0, 0)) == (raw.rows["c0"][0] or "")
-    # issues stay in the middle, under their file; the pane stays on what it showed
-    pane.tabs.setCurrentIndex(pane.METADATA_TAB)
     import_and_wait(qtbot, view, [fixture.path])  # the same file again: V11
     view.select(("report", "P01.01.L01"))
-    assert pane.current_tab() == pane.METADATA_TAB
+    page = view.report_page
+    first, second = (f.file_id for f in view.states["P01.01.L01"].files)
+    assert page.file_views == {}
+    assert page.file_buttons[first].text() == S.SHOW_FILE
+    page.file_buttons[first].click()
+    assert page.file_buttons[first].text() == S.HIDE_FILE
+    file_view = page.file_views[first]
+    texts = [w.text() for w in file_view.findChildren(QLabel)]
+    assert S.FILE_HEADER_BLOCK in texts
+    assert "P01.01.L01. Inscritos > Utente" in texts
+    assert "Páginas:" in texts
+    model = file_view.model
+    raw = view.project.load_sheet(first)
+    assert model.headerData(0, Qt.Orientation.Horizontal) == raw.header[0]
+    assert model.data(model.index(0, 0)) == (raw.rows["c0"][0] or "")
+    assert model.rowCount() == min(fixture.n_rows, 50)
+    if fixture.n_rows > 50:
+        file_view.all_rows.click()
+        assert model.rowCount() == fixture.n_rows
+    # issues stay under their file, in the middle; nothing in the right pane
     assert not pane.findChildren(IssueCard)
     assert any("V11" in t for t in page_texts(view, "IssueWhere"))
-    # "Ver tabela" next to a file opens it on the Tabela tab
-    (show, *_) = [b for b in view.report_page.findChildren(QPushButton)
-                  if b.text() == S.SHOW_TABLE]  # fmt: skip
-    show.click()
-    assert pane.current_tab() == pane.TABLE_TAB
+    # open files stay open when the page is rebuilt; another can be opened beside it
+    view.refresh()
+    assert set(view.report_page.file_views) == {first}
+    view.report_page.file_buttons[second].click()
+    assert set(view.report_page.file_views) == {first, second}
+    view.report_page.file_buttons[first].click()
+    assert set(view.report_page.file_views) == {second}
 
 
 def test_sclinico_pdf_through_the_left_bar(
@@ -274,8 +283,12 @@ def test_sclinico_pdf_through_the_left_bar(
     qtbot.waitUntil(lambda: not view.busy, timeout=120_000)
     view.select(("report", "SCLINICO.consultas"))
     assert nav_status(view, "SCLINICO.consultas") == S.STATUS_VALID
-    view.pane.tabs.setCurrentIndex(view.pane.TABLE_TAB)
-    model = view.pane.table.model
+    (stored,) = view.states["SCLINICO.consultas"].files
+    view.report_page.toggle_file(stored.file_id)
+    file_view = view.report_page.file_views[stored.file_id]
+    assert S.FILE_HEADER_BLOCK not in [w.text() for w in file_view.findChildren(QLabel)]
+    file_view.show_all()
+    model = file_view.model
     assert model.rowCount() == fixture.n_rows
     assert model.titles[:4] == ["Data", "Hora", "Tipo de consulta", "Nome"]
 
@@ -772,9 +785,13 @@ def _assert_laid_out(page: NewProjectPage) -> None:
     """No field squashed below its natural height, and no two form rows overlapping."""
     QApplication.processEvents()
     QApplication.processEvents()
-    for edit in page.findChildren(QLineEdit):
-        if edit.isVisibleTo(page):
-            assert edit.height() >= edit.sizeHint().height(), edit.placeholderText()
+    # the fields themselves: a date field's inner text box is sized by the date field, and on
+    # Linux/Windows it is 1 px shorter than its own size hint (CI, 2026-12-12)
+    fields = [w for w in page.findChildren(QLineEdit)
+              if not isinstance(w.parentWidget(), QAbstractSpinBox)]  # fmt: skip
+    for field in [*fields, *page.findChildren(QAbstractSpinBox)]:
+        if field.isVisibleTo(page):
+            assert field.height() >= field.sizeHint().height(), field.objectName()
     form = page.layout()
     assert form is not None
     items = [form.itemAt(i) for i in range(form.count())]

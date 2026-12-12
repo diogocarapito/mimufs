@@ -319,6 +319,21 @@ def test_missing_extractions_warn_but_do_not_block(
     assert state.blocking == ()
 
 
+def test_file_header_rebuilds_the_metadata_block(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = new_project(tmp_path)
+    project.import_paths([synthetic_fixtures[f"valid/P01.01.L01/{mf.YEAR}-12"].path])
+    (stored,) = project.files("P01.01.L01")
+    header = project.file_header(stored.file_id)
+    assert header.lines[0] == "P01.01.L01. Inscritos > Utente"  # HTML escapes undone
+    assert header.lines[1] == "Filtro do relatório:"
+    assert header.lines[2].startswith(f"(Mês = {mf.YEAR}-12)")
+    assert "Páginas:" in header.lines
+    assert f"Mês: {mf.YEAR}-12" in header.lines
+    assert all(isinstance(row, str) and row for row in header.footer)
+
+
 def test_old_projects_get_issue_rules_on_open(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:

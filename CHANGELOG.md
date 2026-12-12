@@ -20,7 +20,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - Importar arquivos .zip e .7z, também protegidos por palavra-passe: o mimufs pede a palavra-passe e não a guarda.
 - Zona «Importar tudo» no topo da barra lateral da Extração & Importação, para largar de uma vez ficheiros, pastas e arquivos.
 - A «Lista de consultas realizadas» do SClínico já se importa: o mimufs lê a tabela do PDF neste computador (ou um CSV) e verifica datas, números de utente e meses sem consultas.
-- Separador «Tabela» no painel da direita, com os dados importados de cada ficheiro (só a tabela, sem o cabeçalho do relatório); botão «Ver tabela» ao lado de cada ficheiro.
+- «Ver ficheiro» abre cada ficheiro importado ali mesmo, por baixo dele: o cabeçalho do relatório como no ficheiro exportado (nome, filtro, páginas) e a tabela de dados; podem estar vários abertos para comparar.
 - Novos problemas › Utente: aceita também a coluna «Nº Novos Utentes».
 - Médico orientador no projeto (até 3; o principal é verificado na lista de médicos de família) e até 3 unidades por projeto, cada uma com as suas extrações e a coluna «Unidade» nos dados.
 - Quando há uma nova versão, aparece no topo da janela o botão «Descarregar atualização», com a ligação para as novidades no site; os projetos ficam como estão.
@@ -34,7 +34,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - Extrações em falta (um mês, uma extração, um lote ICPC) continuam a aparecer como aviso, mas já não impedem de avançar nem pedem «Continuar mesmo assim»; o relatório explica porque é melhor tê-lo completo.
 - As colunas são procuradas pelo título, por qualquer ordem: um ficheiro com as colunas noutra ordem já não dá erro.
 - O campo «Médico» passa a ser quem faz o projeto; o nome verificado na lista de médicos de família é o do médico orientador.
-- O painel da direita tem dois separadores, Metadados e Tabela; os erros e avisos aparecem ao centro, junto de cada ficheiro.
+- O painel da direita mostra só os metadados; os erros, avisos e a tabela de cada ficheiro aparecem ao centro, junto do ficheiro.
 - Os ficheiros importam-se num só sítio, «Importar tudo», à esquerda; o registo de validação começa fechado.
 - Os passos do projeto (01 a 06) passam para uma barra horizontal no topo, com o estado de cada um (concluído, incompleto, com erros, bloqueado); a barra lateral mostra só os sub-passos do passo aberto.
 - Novo logótipo, com barras horizontais.

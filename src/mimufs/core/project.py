@@ -21,6 +21,7 @@ Patient data stays in this folder. Nothing here logs cell values (CLAUDE.md rule
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import logging
 import re
@@ -216,6 +217,14 @@ class FileRecord:
     status: Status
     format: str
     unit: str = ""  # the project unit the file belongs to ("" when unknown or single-unit)
+
+
+@dataclass(frozen=True)
+class FileHeader:
+    """What a stored file had around its table (``Project.file_header``)."""
+
+    lines: tuple[str, ...]  # the metadata block: title, filter, Páginas
+    footer: tuple[str, ...]  # rows removed at import (e.g. "Total · 44"), cells joined
 
 
 @dataclass(frozen=True)
@@ -829,9 +838,34 @@ class Project:
             spec=spec if isinstance(spec, MimufReportSpec) else None,
         )
 
+    def file_header(self, file_id: int) -> FileHeader:
+        """A stored MIM@UF file's metadata block, rebuilt line by line as the export shows it
+        (title, filter, Páginas), and the footer rows removed at import. Empty for files
+        without one (the SClínico list). The byte copy in ``raw/`` stays the original."""
+        with self.connect() as con:
+            rec = con.execute(
+                "SELECT title_raw, filter_text, pages, has_pages, footer FROM files "
+                "WHERE file_id = ?", [file_id]
+            ).fetchall()  # fmt: skip
+        if not rec or not rec[0][0]:
+            return FileHeader((), ())
+        title_raw, filter_text, pages_json, has_pages, footer_json = rec[0]
+        lines = [html.unescape(title_raw)]
+        if filter_text:
+            lines += ["Filtro do relatório:", filter_text]
+        if has_pages:
+            pages: dict[str, str] = json.loads(pages_json or "{}")
+            lines += ["Páginas:", *(f"{key}: {value}" for key, value in pages.items())]
+        footer = tuple(
+            " · ".join(str(cell) for cell in row if cell not in (None, ""))
+            for row in json.loads(footer_json or "[]")
+        )
+        return FileHeader(tuple(lines), tuple(f for f in footer if f))
+
     def file_table(self, file_id: int) -> tuple[list[str], pl.DataFrame]:
         """The data rows of a stored file as imported (no metadata block, no footer), with a
-        readable name per column: what the "Tabela" tab shows. Every value is text."""
+        readable name per column: the table of a file shown on its report. Every value is
+        text."""
         with self.connect() as con:
             rec = con.execute(
                 "SELECT report_code, header, header2, columns FROM files WHERE file_id = ?",

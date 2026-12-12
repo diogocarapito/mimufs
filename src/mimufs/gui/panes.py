@@ -34,18 +34,14 @@ from mimufs.gui.new_project import extra_units_of, orientadores_of
 from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.report_page import IssueCard
 from mimufs.gui.status import color, look
-from mimufs.gui.table_view import TableLoader, TableTab
 from mimufs.gui.widgets import FitScrollArea, StatusLine, clear, label
 
 
 class ValidationPane(QWidget):
-    """The right pane: Metadados (the info card) and Tabela. Errors and warnings are shown in
-    the middle, under each file (``ReportPage``); here only what the files are.
+    """The right pane: Metadados (the info card). Errors, warnings and the files themselves
+    are shown in the middle, under each file (``ReportPage``); here only what the files are."""
 
-    Someone exploring tables stays on Tabela from report to report.
-    """
-
-    def __init__(self, loader: TableLoader | None = None, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("ValidationPane")
         root = QVBoxLayout(self)
@@ -59,32 +55,19 @@ class ValidationPane(QWidget):
         self.metadata_layout.setContentsMargins(20, 16, 20, 20)
         self.metadata_layout.setSpacing(10)
         self.scroll_area = FitScrollArea(self.metadata)
-        self.table = TableTab(loader)
         self.tabs.addTab(self.scroll_area, S.TAB_METADATA)
-        self.tabs.addTab(self.table, S.TAB_TABLE)
-        self.tabs.currentChanged.connect(lambda _i: self.refit_later())
         root.addWidget(self.tabs)
         self.summary = ""
         self.copy_button: QPushButton | None = None
 
     # ------------------------------------------------------------------------ tabs
 
-    METADATA_TAB, TABLE_TAB = 0, 1
-
-    def current_tab(self) -> int:
-        return self.tabs.currentIndex()
-
-    def show_table(self, file_id: int) -> None:
-        """ "Ver tabela" next to a file: that file, on the Tabela tab."""
-        self.table.set_files(self.table.files, select=file_id)
-        self.tabs.setCurrentIndex(self.TABLE_TAB)
-
     def refit_later(self) -> None:
         self.scroll_area.refit_later()
 
     # --------------------------------------------------------------------- content
 
-    def show_report(self, state: ReportState, card: InfoCard) -> None:
+    def show_report(self, card: InfoCard) -> None:
         clear(self.metadata_layout)
         meta = self.metadata_layout
         head = QHBoxLayout()
@@ -105,11 +88,6 @@ class ValidationPane(QWidget):
         grid.setColumnStretch(1, 1)
         meta.addLayout(grid)
         meta.addStretch(1)
-
-        self.tabs.setTabVisible(self.TABLE_TAB, True)
-        self.table.set_files(state.files)
-        if not (self.current_tab() == self.TABLE_TAB and state.files):
-            self.tabs.setCurrentIndex(self.METADATA_TAB)
         self.refit_later()
 
     def show_message(self, title: str, text: str) -> None:
@@ -117,8 +95,6 @@ class ValidationPane(QWidget):
         self.metadata_layout.addWidget(label(title, "section"))
         self.metadata_layout.addWidget(label(text, "muted", wrap=True))
         self.metadata_layout.addStretch(1)
-        self.tabs.setTabVisible(self.TABLE_TAB, False)
-        self.tabs.setCurrentIndex(self.METADATA_TAB)
         self.refit_later()
 
 

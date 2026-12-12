@@ -1,8 +1,6 @@
-"""The "Tabela" tab of the right pane: an imported file's data rows, as imported.
-
-Only the table (no metadata block, no removed footer), every cell as text, both scroll
-directions. Read from the project database only when the tab is shown.
-"""
+"""An imported file shown whole on its report page: the metadata block as in the export and
+the data rows as imported, every cell as text, both scroll directions. Read from the project
+database only when the file is opened."""
 
 from __future__ import annotations
 
@@ -10,25 +8,30 @@ from collections.abc import Callable, Sequence
 
 import polars as pl
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
-from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
-    QComboBox,
+    QFrame,
     QHBoxLayout,
+    QPushButton,
     QTableView,
     QVBoxLayout,
     QWidget,
 )
 
-from mimufs.core.project import FileRecord
+from mimufs.core.project import FileHeader
 from mimufs.core.validation.info import number
 from mimufs.gui import strings_pt as S
 from mimufs.gui.widgets import label
 
 #: file_id -> (column titles, the rows as text)
 TableLoader = Callable[[int], tuple[list[str], pl.DataFrame]]
+#: file_id -> the metadata block and removed footer
+HeaderLoader = Callable[[int], FileHeader]
 Index = QModelIndex | QPersistentModelIndex
 MAX_COLUMN_WIDTH = 320
+PREVIEW_ROWS = 50  # rows shown when a file opens; "Mostrar as n linhas" shows the rest
+VISIBLE_ROWS = 12  # the table's height in rows (it scrolls inside)
+ROW_HEIGHT = 24
 
 
 class FrameModel(QAbstractTableModel):
@@ -68,28 +71,37 @@ class FrameModel(QAbstractTableModel):
         return str(section + 1)
 
 
-class TableTab(QWidget):
-    def __init__(self, loader: TableLoader | None = None, parent: QWidget | None = None) -> None:
+class FileView(QWidget):
+    """One imported file, opened in place under its row on the report page: the report's
+    metadata block (title, filter, Páginas) as in the export, then the data table (the first
+    rows, all on request) and the footer removed at import."""
+
+    def __init__(self, file_id: int, loader: TableLoader, header: HeaderLoader,
+                 parent: QWidget | None = None) -> None:  # fmt: skip
         super().__init__(parent)
-        self.loader = loader
-        self.files: list[FileRecord] = []
-        self.loaded: int | None = None  # file_id on show
+        self.setObjectName("FileView")
+        self.file_id = file_id
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(8)
+        lay.setContentsMargins(0, 2, 0, 8)
+        lay.setSpacing(6)
+        block = header(file_id)
+        if block.lines:
+            frame = QFrame()
+            frame.setObjectName("StepsCard")
+            box = QVBoxLayout(frame)
+            box.setContentsMargins(14, 10, 14, 10)
+            box.setSpacing(2)
+            box.addWidget(label(S.FILE_HEADER_BLOCK, "section"))
+            for line in block.lines:
+                box.addWidget(label(line, "mono", wrap=True))
+            box.addWidget(label(S.FILE_HEADER_NOTE, "small", wrap=True))
+            lay.addWidget(frame)
         head = QHBoxLayout()
-        head.setSpacing(8)
-        self.picker = QComboBox()
-        self.picker.setAccessibleName(S.TABLE_FILE)
-        self.picker.currentIndexChanged.connect(lambda _i: self.load())
-        head.addWidget(self.picker, 1)
+        head.addWidget(label(S.FILE_TABLE, "section"))
+        head.addStretch(1)
         self.size_label = label("", "mono-muted")
         head.addWidget(self.size_label)
         lay.addLayout(head)
-        self.note = label(S.TABLE_NOTE, "small", wrap=True)
-        lay.addWidget(self.note)
-        self.empty = label(S.TABLE_EMPTY, "muted", wrap=True)
-        lay.addWidget(self.empty)
         self.model = FrameModel()
         self.view = QTableView()
         self.view.setObjectName("RawTable")
@@ -100,47 +112,44 @@ class TableTab(QWidget):
         self.view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
         self.view.setWordWrap(False)
         self.view.setAlternatingRowColors(True)
-        header = self.view.horizontalHeader()
-        header.setResizeContentsPrecision(200)  # widths from the first 200 rows only
-        header.setStretchLastSection(False)
-        self.view.verticalHeader().setDefaultSectionSize(24)
-        lay.addWidget(self.view, 1)
-        self.set_files([])
+        self.view.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
+        columns = self.view.horizontalHeader()
+        columns.setResizeContentsPrecision(200)  # widths from the first 200 rows only
+        columns.setStretchLastSection(False)
+        lay.addWidget(self.view)
+        self.all_rows = QPushButton()
+        self.all_rows.setProperty("variant", "link")
+        self.all_rows.clicked.connect(self.show_all)
+        row = QHBoxLayout()
+        row.addWidget(self.all_rows)
+        row.addStretch(1)
+        lay.addLayout(row)
+        if block.footer:
+            lay.addWidget(label(S.FILE_FOOTER.format(rows=" | ".join(block.footer)), "small",
+                                wrap=True))  # fmt: skip
+        self.titles, self.frame = loader(file_id)
+        self._show(self.frame.head(PREVIEW_ROWS))
 
-    def set_files(self, files: Sequence[FileRecord], select: int | None = None) -> None:
-        """The files of the report on show. Nothing is read until the tab is visible."""
-        self.files = list(files)
-        self.loaded = None
-        self.picker.blockSignals(True)
-        self.picker.clear()
-        for f in self.files:
-            self.picker.addItem(f"{f.original_name} · {f.period or '—'}", f.file_id)
-        if select is not None:
-            self.picker.setCurrentIndex(max(self.picker.findData(select), 0))
-        self.picker.blockSignals(False)
-        has = bool(self.files)
-        for widget in (self.picker, self.size_label, self.note, self.view):
-            widget.setVisible(has)
-        self.empty.setVisible(not has)
-        self.model.set_frame([], pl.DataFrame())
-        self.size_label.setText("")
-        if self.isVisible():
-            self.load()
-
-    def showEvent(self, event: QShowEvent) -> None:
-        super().showEvent(event)
-        self.load()
-
-    def load(self) -> None:
-        file_id = self.picker.currentData()
-        if file_id is None or self.loader is None or file_id == self.loaded:
-            return
-        titles, frame = self.loader(int(file_id))
-        self.loaded = int(file_id)
-        self.model.set_frame(titles, frame)
-        self.size_label.setText(S.TABLE_SIZE.format(rows=number(frame.height), cols=len(titles)))
+    def _show(self, frame: pl.DataFrame) -> None:
+        self.model.set_frame(self.titles, frame)
+        total, cols = self.frame.height, len(self.titles)
+        if frame.height < total:
+            text = S.TABLE_PREVIEW.format(shown=frame.height, rows=number(total), cols=cols)
+        else:
+            text = S.TABLE_SIZE.format(rows=number(total), cols=cols)
+        self.size_label.setText(text)
+        self.all_rows.setText(S.SHOW_ALL_ROWS.format(n=number(total)))
+        self.all_rows.setVisible(frame.height < total)
         self.view.resizeColumnsToContents()
         header = self.view.horizontalHeader()
         for col in range(self.model.columnCount()):
             header.resizeSection(col, min(header.sectionSize(col), MAX_COLUMN_WIDTH))
-        self.view.scrollToTop()
+        # a fixed height: the page scrolls, the table scrolls inside itself
+        visible = max(1, min(frame.height, VISIBLE_ROWS))
+        scrollbar = self.view.horizontalScrollBar().sizeHint().height()
+        self.view.setFixedHeight(
+            self.view.horizontalHeader().sizeHint().height() + visible * ROW_HEIGHT + scrollbar + 4
+        )
+
+    def show_all(self) -> None:
+        self._show(self.frame)

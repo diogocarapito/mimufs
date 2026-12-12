@@ -7,7 +7,8 @@ What it shows follows the report's state:
   extractions (a warning that never blocks, and why complete files are still better), the
   report's other warnings and "Continuar mesmo assim"; the tutorial folds behind "Como extrair".
 
-The right pane only shows metadata (and the table); all issues are here.
+Each file opens in place ("Ver ficheiro ▸"): its metadata block and table. The right pane only
+shows the report's metadata.
 """
 
 from __future__ import annotations
@@ -36,6 +37,7 @@ from mimufs.core.validation.result import Issue, Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import icon
 from mimufs.gui.status import color, look, severity_label, status_pixmap
+from mimufs.gui.table_view import FileView, HeaderLoader, TableLoader
 from mimufs.gui.widgets import StatusLine, clear, label, restyle
 
 TILE_COLUMNS = 6
@@ -164,13 +166,16 @@ class ReportPage(QWidget):
 
     remove_requested = Signal(int)
     skip_requested = Signal(str, bool)
-    table_requested = Signal(int)  # file_id: show it on the right pane's Tabela tab
     acknowledge_requested = Signal(str)
     doctor_chosen = Signal(str)  # S05: use this name as the main orientador
-    layout_changed = Signal()  # the tutorial opened or closed
+    layout_changed = Signal()  # the tutorial or a file opened or closed
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, loader: TableLoader | None = None, header: HeaderLoader | None = None,
+                 parent: QWidget | None = None) -> None:  # fmt: skip
+        """``loader`` / ``header``: a stored file's table and metadata block (the project's)."""
         super().__init__(parent)
+        self.loader = loader
+        self.header = header
         self.code = ""
         self.layout_ = QVBoxLayout(self)
         self.layout_.setContentsMargins(24, 20, 24, 24)
@@ -181,6 +186,10 @@ class ReportPage(QWidget):
         self.how_button: QPushButton | None = None
         self.tutorial: QWidget | None = None
         self.open_tutorials: set[str] = set()  # reports whose folded tutorial was opened
+        self.open_files: set[int] = set()  # files shown whole under their row
+        self.file_views: dict[int, FileView] = {}
+        self.file_buttons: dict[int, QPushButton] = {}
+        self.file_holders: dict[int, QVBoxLayout] = {}
 
     def show_report(
         self,
@@ -195,6 +204,9 @@ class ReportPage(QWidget):
         clear(self.layout_)
         self.copy_buttons = []
         self.doctor_buttons = []
+        self.file_views = {}
+        self.file_buttons = {}
+        self.file_holders = {}
         self.ack_button = self.how_button = self.tutorial = None
         lay = self.layout_
         report_heading(lay, state)
@@ -245,7 +257,8 @@ class ReportPage(QWidget):
     # ------------------------------------------------------------------ the parts
 
     def _files(self, state: ReportState, info: ProjectInfo) -> None:
-        """Each file, with its own errors and warnings right under it."""
+        """Each file, with its own errors and warnings right under it, and the file itself
+        (header block and table) when opened."""
         lay = self.layout_
         broken = sum(f.status is Status.ERROR for f in state.files)
         lay.addSpacing(6)
@@ -255,14 +268,19 @@ class ReportPage(QWidget):
         labels = {s.slot.key: s.slot.label for s in state.slots}
         for f in state.files:
             lay.addLayout(self._file_row(f, labels, multi_unit=len(info.units) > 1))
-            own = [i for i in state.issues if i.file_id == f.file_id]
-            if own:
-                box = QVBoxLayout()
-                box.setContentsMargins(26, 0, 0, 6)
-                box.setSpacing(6)
-                for issue in own:
+            box = QVBoxLayout()
+            box.setContentsMargins(26, 0, 0, 6)
+            box.setSpacing(6)
+            for issue in state.issues:
+                if issue.file_id == f.file_id:
                     box.addWidget(IssueCard(issue))
-                lay.addLayout(box)
+            holder = QVBoxLayout()
+            holder.setContentsMargins(0, 0, 0, 0)
+            box.addLayout(holder)
+            self.file_holders[f.file_id] = holder
+            lay.addLayout(box)
+            if f.file_id in self.open_files:
+                self._open_file(f.file_id)
 
     def _file_row(self, f: FileRecord, labels: dict[str, str], *, multi_unit: bool) -> QHBoxLayout:
         row = QHBoxLayout()
@@ -271,9 +289,11 @@ class ReportPage(QWidget):
         if multi_unit and f.unit:
             text += f" · {f.unit}"
         row.addWidget(StatusLine(f.status, text), 1)
-        show = QPushButton(S.SHOW_TABLE)
+        show = QPushButton(S.HIDE_FILE if f.file_id in self.open_files else S.SHOW_FILE)
         show.setProperty("variant", "link")
-        show.clicked.connect(lambda _=False, i=f.file_id: self.table_requested.emit(i))
+        show.setEnabled(self.loader is not None and self.header is not None)
+        show.clicked.connect(lambda _=False, i=f.file_id: self.toggle_file(i))
+        self.file_buttons[f.file_id] = show
         row.addWidget(show)
         remove = QPushButton(S.REMOVE_FILE)
         remove.setIcon(icon("trash", color("muted"), 14))
@@ -330,6 +350,30 @@ class ReportPage(QWidget):
         row.addWidget(button)
         row.addStretch(1)
         lay.addLayout(row)
+
+    def toggle_file(self, file_id: int) -> None:
+        """ "Ver ficheiro ▸": the file whole, under its row; again to close it."""
+        if file_id in self.open_files:
+            self.open_files.discard(file_id)
+            view = self.file_views.pop(file_id, None)
+            if view is not None:
+                view.setParent(None)
+                view.deleteLater()
+        else:
+            self.open_files.add(file_id)
+            self._open_file(file_id)
+        button = self.file_buttons.get(file_id)
+        if button is not None:
+            button.setText(S.HIDE_FILE if file_id in self.open_files else S.SHOW_FILE)
+        self.layout_changed.emit()
+
+    def _open_file(self, file_id: int) -> None:
+        holder = self.file_holders.get(file_id)
+        if holder is None or self.loader is None or self.header is None:
+            return
+        view = FileView(file_id, self.loader, self.header)
+        holder.addWidget(view)
+        self.file_views[file_id] = view
 
     def _toggle_tutorial(self) -> None:
         if self.tutorial is None or self.how_button is None:

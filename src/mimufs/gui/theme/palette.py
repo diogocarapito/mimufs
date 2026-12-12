@@ -176,6 +176,7 @@ QScrollBar::handle:horizontal {{ background: {border}; border-radius: 4px; min-w
 QScrollArea, QScrollArea > QWidget > QWidget {{ background: transparent; border: none; }}
 
 QLabel[role="mono-muted"] {{ font-family: "{mono}"; font-size: 12px; color: {muted}; }}
+QLabel[role="mono"] {{ font-family: "{mono}"; font-size: 12px; color: {text}; }}
 QLabel[role="code"] {{ font-family: "{mono}"; font-size: 13px; color: {accent_text}; }}
 QLabel[role="small"] {{ font-size: 12px; color: {muted}; }}
 QLabel[role="error"] {{ font-size: 12px; color: {err}; font-weight: 600; }}
