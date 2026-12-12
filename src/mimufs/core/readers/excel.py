@@ -5,7 +5,12 @@ and users can rename anything. The first bytes decide the reader:
 
 * ``PK\\x03\\x04`` (ZIP): OOXML workbook → openpyxl (+ :mod:`openpyxl_compat` patch)
 * ``D0 CF 11 E0`` (OLE2): legacy BIFF ``.xls`` → xlrd
-* anything else (HTML, CSV, PDF…): not an Excel file → check V01 🔴
+* tab-separated text (UTF-16 with a byte-order mark, or UTF-8), as MIM@UF also exports it
+  under an ``.xls`` name (Excel's "Unicode Text"; seen 2026-12-12) → the csv module
+* anything else (HTML, PDF…): not an Excel file → check V01 🔴
+
+Text exports keep MIM@UF's Portuguese number formatting as text (``8.336``, ``7,438``); a
+workbook stores the number. Typing in staging must parse them by the file's format.
 
 Cells are returned as text without losing information (ints stay ``"65"``, floats keep their
 decimal point, ``"65.0"``) because typing happens later, in staging, and the quality rules need
@@ -14,6 +19,8 @@ to know whether a decimal separator was present. Error messages never include ce
 
 from __future__ import annotations
 
+import codecs
+import csv
 import datetime as dt
 import io
 import warnings
@@ -37,6 +44,7 @@ BIFF_MAGIC = b"\xd0\xcf\x11\xe0"
 class FileFormat(StrEnum):
     OOXML = "ooxml"
     BIFF = "biff"
+    TEXT = "text"  # tab-separated text named .xls (no row ceiling)
     NOT_EXCEL = "not_excel"
 
 
@@ -75,25 +83,69 @@ class SheetRows:
         return len(self.rows[0]) if self.rows else 0
 
 
+#: byte-order mark -> the codec that reads the text after it
+TEXT_BOMS = ((b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"), (b"\xef\xbb\xbf", "utf-8-sig"))
+TEXT_SNIFF_BYTES = 4096
+
+
 def sniff(path: Path) -> FileFormat:
     """Detect the real format of a file from its first bytes."""
     with path.open("rb") as fh:
-        head = fh.read(8)
+        head = fh.read(TEXT_SNIFF_BYTES)
     if head.startswith(OOXML_MAGIC):
         return FileFormat.OOXML
     if head.startswith(BIFF_MAGIC):
         return FileFormat.BIFF
+    if _text_codec(head) is not None:
+        return FileFormat.TEXT
     return FileFormat.NOT_EXCEL
 
 
+def _text_codec(head: bytes) -> str | None:
+    """The codec of a tab-separated text export, or None (HTML, XML, binary, no tabs…)."""
+    codec = next((c for bom, c in TEXT_BOMS if head.startswith(bom)), "utf-8")
+    if codec == "utf-16":
+        head = head[: len(head) // 2 * 2]
+    decoder = codecs.getincrementaldecoder(codec)()
+    try:
+        text = decoder.decode(head, final=False)  # the cut may split a character: fine
+    except UnicodeDecodeError:
+        return None
+    if "\x00" in text or text.lstrip().startswith("<"):  # binary, or a web page / XML
+        return None
+    return codec if "\t" in text else None
+
+
 def read_first_sheet(path: Path) -> SheetRows:
-    """Read the first worksheet of an Excel file, whatever its extension."""
+    """Read the first worksheet of an Excel file (or a text export), whatever its extension."""
     fmt = sniff(path)
     if fmt is FileFormat.OOXML:
         return _read_ooxml(path)
     if fmt is FileFormat.BIFF:
         return _read_biff(path)
-    raise UnreadableFileError("not_excel", "file signature is not OOXML or BIFF")
+    if fmt is FileFormat.TEXT:
+        return _read_text(path)
+    raise UnreadableFileError("not_excel", "file signature is not OOXML, BIFF or text")
+
+
+# ----------------------------------------------------------------------------------- text
+
+
+def _read_text(path: Path) -> SheetRows:
+    """A tab-separated text export: quoted cells (``""`` inside), CRLF rows. A cell holding
+    only spaces is blank, as the same cell is in a workbook."""
+    data = path.read_bytes()
+    codec = _text_codec(data[:TEXT_SNIFF_BYTES]) or "utf-8"
+    try:
+        text = data.decode(codec)
+    except UnicodeDecodeError as exc:
+        raise UnreadableFileError("corrupt", type(exc).__name__) from None
+    reader = csv.reader(io.StringIO(text, newline=""), delimiter="\t", quotechar='"')
+    try:
+        rows = _pad_rows(tuple("" if not c.strip() else c for c in row) for row in reader)
+    except csv.Error as exc:
+        raise UnreadableFileError("corrupt", type(exc).__name__) from None
+    return SheetRows(FileFormat.TEXT, "", rows)
 
 
 # ---------------------------------------------------------------------------------- OOXML

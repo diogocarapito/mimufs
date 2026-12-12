@@ -48,6 +48,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Corrigido
 
+- Os ficheiros que o MIM@UF exporta como texto com o nome .xls (texto Unicode separado por tabulações, que o Excel abre sem aviso) já se importam; antes eram recusados como «não é um Excel verdadeiro».
 - No macOS, o ícone na Dock passa a ter o mesmo tamanho que o das outras aplicações.
 - Um clique em qualquer ponto do cartão de um projeto recente (incluindo o nome) abre o projeto.
 

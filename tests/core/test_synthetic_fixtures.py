@@ -167,6 +167,20 @@ def test_legacy_biff_matches_the_ooxml_file(synthetic_fixtures: dict[str, mf.Fix
     assert biff.rows.drop("_row").equals(ooxml.rows.drop("_row"))
 
 
+def test_text_export_matches_the_ooxml_file(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
+    """MIM@UF's UTF-16 tab-separated export named .xls reads like the workbook."""
+    fixture = synthetic_fixtures["variants/text_export"]
+    assert fixture.path.read_bytes()[:2] == b"\xff\xfe"
+    text = _raw(synthetic_fixtures, "variants/text_export")
+    ooxml = _raw(synthetic_fixtures, f"valid/P01.01.L01/{mf.YEAR}-12")
+    assert text.format is FileFormat.TEXT
+    assert text.code == "P01.01.L01"
+    assert (text.title, text.filter_text, text.pages) == (ooxml.title, ooxml.filter_text,
+                                                          ooxml.pages)  # fmt: skip
+    assert text.header == ooxml.header
+    assert text.rows.drop("_row").equals(ooxml.rows.drop("_row"))
+
+
 def test_xlsx_extension_reads_the_same(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     fixture = synthetic_fixtures["variants/xlsx"]
     assert fixture.path.suffix == ".xlsx"

@@ -223,7 +223,8 @@ The extension is not trusted. `readers/excel.py` reads the first bytes of each f
 |---|---|---|
 | `50 4B 03 04` (ZIP) | OOXML workbook (`.xlsx`, including MIM@UF files named `.xls`) | **openpyxl** + compat patch |
 | `D0 CF 11 E0` (OLE2) | Legacy BIFF `.xls` | **xlrd** fallback (BIFF is not readable by openpyxl) |
-| `<` / `<html` / text | HTML or CSV saved as `.xls` | Not supported → V01 🔴 "O ficheiro não é um Excel verdadeiro; exporte novamente do MIM@UF" |
+| `FF FE` / `FE FF` (UTF-16 BOM), or UTF-8 text, with tabs and not starting with `<` | **Tab-separated text** named `.xls` (Excel's "Unicode Text"; a real MIM@UF export seen 2026-12-12: UTF-16 LE, CRLF, quoted cells, metadata lines bare) | the **csv** module (tab, `"` quotes); a cell of only spaces is blank. Format `text`: no row ceiling for V09. Numbers stay in MIM@UF's PT formatting (`8.336`, `7,438`), so staging must parse them by format |
+| `<` / `<html` / anything else | HTML or XML saved as `.xls`, binary | Not supported → V01 🔴 "O ficheiro não é um Excel verdadeiro; exporte novamente do MIM@UF" |
 
 The real format is stored in `files.format` and shown in the info card.
 
@@ -695,14 +696,14 @@ All UI text lives in `gui/strings_pt.py` (keyed constants). Report instructions 
 
 | Layer | Tooling | Content |
 |---|---|---|
-| Fixtures | `tests/fixtures/make_fixtures.py` (openpyxl writer; synthetic SClínico-style PDF via a small generator) | Synthetic MIM@UF files for every report spec, saved as **OOXML with an `.xls` extension** (like the real exports) and as `.xlsx`: valid, wrong month, wrong unit, missing column, blank-header variants, filter/page mismatch, footer variants, duplicate file, ICPC batches with gaps, plus one legacy BIFF and one non-Excel file renamed `.xls` (V01). **No real patient data in the repo, ever** (a pre-commit hook blocks `.xls` outside `tests/fixtures/generated/`, which is git-ignored) |
+| Fixtures | `tests/fixtures/make_fixtures.py` (openpyxl writer; synthetic SClínico-style PDF via a small generator) | Synthetic MIM@UF files for every report spec, saved as **OOXML with an `.xls` extension** (like the real exports) and as `.xlsx`: valid, wrong month, wrong unit, missing column, blank-header variants, filter/page mismatch, footer variants, duplicate file, ICPC batches with gaps, plus one legacy BIFF, one UTF-16 tab-separated text export named `.xls`, and one non-Excel file renamed `.xls` (V01). **No real patient data in the repo, ever** (a pre-commit hook blocks `.xls` outside `tests/fixtures/generated/`, which is git-ignored) |
 | Unit | pytest | Header parser, filter tokenizer, slot keying, every check V/S/J, HbA1c resolver (table-driven), unit conversions, mapping application |
 | Golden | pytest | Fixture set → expected `patients` parquet (hash compare) |
 | GUI smoke | pytest-qt (+ Xvfb on Linux) | Open app, create project, drop files, see statuses |
 | Offline e2e | pytest-socket + netguard | Full pipeline with sockets blocked |
 | Performance | pytest-benchmark (nightly) | 30k × 800 build time and memory |
 
-**Fixture generator as built (M0).** Each MIM@UF fixture reuses the real metadata block and header of its report from `MIMUF_Header_examples.xlsx`, substitutes year, period (`Mês`, `Trimestre = YYYY-Tn`, month lists), unit, doctor and slot value, and appends seeded rows from **one shared synthetic population** (SNS numbers `9xxxxxxxx`, names `Utente 0001`, doctors `MEDICO SINTETICO …`), so the files join like a real project. It writes one valid file per slot of all 17 reports (44 files; the 2 of hidden reports have kind `hidden`), variants (`.xlsx`, legacy BIFF via `xlwt` (dev dependency), HTML renamed `.xls`, damaged title, `Total` footer), a SClínico PDF in the real 11-column layout (with wrapped names and merged "Telefone Realizado" cells, at least one appointment per month) and the CSV fallback, plus `manifest.json`. `generate()` runs as a session pytest fixture. Slot values not yet confirmed by Diogo (`Exame MCDT`, `Tipo Dado`) are placeholders shaped like the real ones. The broken variants for the V/S checks are added in M1.
+**Fixture generator as built (M0).** Each MIM@UF fixture reuses the real metadata block and header of its report from `MIMUF_Header_examples.xlsx`, substitutes year, period (`Mês`, `Trimestre = YYYY-Tn`, month lists), unit, doctor and slot value, and appends seeded rows from **one shared synthetic population** (SNS numbers `9xxxxxxxx`, names `Utente 0001`, doctors `MEDICO SINTETICO …`), so the files join like a real project. It writes one valid file per slot of all 17 reports (44 files; the 2 of hidden reports have kind `hidden`), variants (`.xlsx`, legacy BIFF via `xlwt` (dev dependency), UTF-16 tab-separated text named `.xls`, HTML renamed `.xls`, damaged title, `Total` footer), a SClínico PDF in the real 11-column layout (with wrapped names and merged "Telefone Realizado" cells, at least one appointment per month) and the CSV fallback, plus `manifest.json`. `generate()` runs as a session pytest fixture. Slot values not yet confirmed by Diogo (`Exame MCDT`, `Tipo Dado`) are placeholders shaped like the real ones. The broken variants for the V/S checks are added in M1.
 
 ---
 

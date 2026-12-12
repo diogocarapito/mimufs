@@ -810,6 +810,26 @@ def write_biff(
     return path
 
 
+def write_text_export(path: Path, rows: Iterable[Sequence[object]]) -> Path:
+    """Rows as MIM@UF's tab-separated text export named ``.xls`` (UTF-16 LE with a BOM, CRLF,
+    every non-empty cell quoted with ``""`` inside; the metadata lines unquoted). Excel opens
+    it silently, so it passes for a real workbook."""
+    lines = []
+    for row in rows:
+        cells = ["" if c is None else c.isoformat() if isinstance(c, dt.date) else str(c)
+                 for c in row]  # fmt: skip
+        while cells and not cells[-1]:
+            cells.pop()
+        if len(cells) <= 1:  # title, filter and Páginas lines are written bare
+            lines.append(cells[0] if cells else "")
+        else:
+            lines.append("\t".join(f'"{c.replace(chr(34), chr(34) * 2)}"' if c else ""
+                                   for c in cells))  # fmt: skip
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"\xff\xfe" + "\r\n".join(lines).encode("utf-16-le"))
+    return path
+
+
 def write_html_table(path: Path, rows: Iterable[Sequence[object]]) -> Path:
     """An HTML table saved with an ``.xls`` name: not an Excel file (check V01)."""
     body = "\n".join(
@@ -1004,6 +1024,14 @@ def generate(
             "variants/legacy_biff",
             write_biff(variants / f"P01.01.L01_{year}-12_biff.xls", base),
             "legacy_biff",
+            "P01.01.L01",
+            f"{year}-12",
+            n_dec,
+        ),
+        Fixture(
+            "variants/text_export",
+            write_text_export(variants / f"P01.01.L01_{year}-12_texto.xls", base),
+            "text_export",
             "P01.01.L01",
             f"{year}-12",
             n_dec,
