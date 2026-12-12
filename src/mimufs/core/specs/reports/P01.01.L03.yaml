@@ -106,6 +106,7 @@ header:
     header: Profissao
     name: Profissao
     type: cat
-doctor_pages: []
+doctor_pages:  # may be chosen in Páginas: Total or the project doctor (Diogo, 2026-12-12)
+- Médico Familia
 filter_expect: {}
 no_pages: false

@@ -50,6 +50,9 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 ### Corrigido
 
 - «Flag Médico Família = Total» é aceite onde se pedia «C/ Med Fam» (Inscritos › Utente, Resultados de análises, Biometrias), e a unidade pode estar só nas «Páginas» em vez do «Filtro do relatório»: já não dão aviso.
+- Indicadores da unidade e Indicadores por médico (P02.01.R01, P02.01.R03) aceitam qualquer mês do período, para quando o último ainda não está disponível no MIM@UF.
+- Dados dos utentes (P01.01.L03) aceita «Médico Familia» nas «Páginas» (Total ou o médico do projeto) sem aviso.
+- Ao abrir um projeto depois de uma atualização, os relatórios são verificados de novo: os avisos que a nova versão já não dá desaparecem sem reimportar.
 - Os ficheiros que o MIM@UF exporta como texto com o nome .xls (texto Unicode separado por tabulações, que o Excel abre sem aviso) já se importam; antes eram recusados como «não é um Excel verdadeiro».
 - No macOS, o ícone na Dock passa a ter o mesmo tamanho que o das outras aplicações.
 - Um clique em qualquer ponto do cartão de um projeto recente (incluindo o nome) abre o projeto.

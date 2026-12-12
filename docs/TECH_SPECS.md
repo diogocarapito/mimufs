@@ -192,7 +192,7 @@ duckdb.connect(
 |---|---|
 | `meta` | key/value project info: schema_version, name, unit (the main one), extra_units (JSON `[{name, analysis}]`, up to 2), doctor (the project's author), orientadores (JSON `[{name, list_analysis}]`, up to 3, the main one first, as in MIM@UF), description, periods (JSON), created_at, app_version (ruleset_version from M3) |
 | `files` | file_id, sha256, original_name, raw_path, report_code, imported_at, format, the parsed metadata needed to rebuild the sheet (code_source, title, filter_text, pages JSON, header/header2 JSON, stored columns, removed footer rows), n_rows, max_row, and from validation unit (the project unit the file belongs to) and slot_keys/months (JSON), period, status |
-| `issues` | issue_id, report_code, file_id NULL, check_id, severity, message, location, fix_hint, rule (the message template, e.g. `S01.missing_slots`; added 2026-12-12, and a project whose issues have no rule is re-validated once on open) (re-written by every re-validation of the report) |
+| `issues` | issue_id, report_code, file_id NULL, check_id, severity, message, location, fix_hint, rule (the message template, e.g. `S01.missing_slots`; added 2026-12-12) (re-written by every re-validation of the report). On open, every imported report is re-validated when `meta.checks_digest` differs from the running build's (`project.checks_digest()`: a hash of the app version, the validation/readers/specs sources and the report YAML) or some issue has no rule, so stored issues never lag behind the rules |
 | `report_state` | report_code, skipped (optional reports), acknowledged_at + ack_digest + ack_note ("Continuar mesmo assim"; valid only while the report's blocking issues, i.e. all but missing extractions, hash to `ack_digest`) |
 | `event_log` | ts, kind (`OK` or a check id), report_code, message: the validation log panel; counts and file names only |
 | `raw_<report>` | every source column as VARCHAR + `file_id`, `row_num` (exactly what was read; `drop: true` columns never stored) |
@@ -336,7 +336,7 @@ slots:                              # see 6.2
   values: { peso: "(?i)^peso", altura: "(?i)^altura", … }   # slot id → regex on the filter value
 pages_expect: { Flag Médico Família: [C/ Med Fam, Total] }   # V06 (🟠 by default); a value or a list of accepted values
 filter_expect: {}                                            # e.g. { Area MCDT: ANÁLISES CLÍNICAS }
-doctor_pages: []                    # page keys holding a doctor (V06 doctor rule)
+doctor_pages: []                    # page/filter keys holding a doctor (V06: Total or the project's doctor); allowed by V13 even when metadata doesn't list them (P01.01.L03)
 doctor_pages_default: total_or_project_doctor
 no_pages: false                     # true for P05.01.L02
 metadata:                           # V13: what a complete metadata block names (from the real headers)
@@ -368,7 +368,7 @@ Output mapping to the patient dataset (`to_patients`) is added per spec in M2, f
 
 | kind | Reports | Slot key | S01 completeness |
 |---|---|---|---|
-| `months` | P01.01.L01 (`[start, end]`); P04.01.L05 (`all`); snapshot reports (`[end]`) | `YYYY-MM` from the effective `Mês` | every required month |
+| `months` | P01.01.L01 (`[end]`); P04.01.L05 (`all`); snapshot reports (`[end]`); P02.01.R01/R03 (`[end]` + `any_month: true`: any month the periods touch fills the one slot, since the newest month is sometimes not published yet; decided 2026-12-12) | `YYYY-MM` from the effective `Mês` (`any_month`: the anchor month) | every required month |
 | `month_coverage` | P06.01.01.L03 (files by `Trimestre` or `Mês`); P05.01.L02 (one file whose filter lists months) | the set of months each file covers (`YYYY-Tn` → 3 months) | the 12 months covered, no overlap (🟠 on gaps or overlaps); shown as T1–T4 for P06 |
 | `year` | P05.R01, P06.01.R02, P07.01.01.L01, SClínico | `Ano` | 1 file for the year |
 | `values` | P07.03.01.L01 by `Exame MCDT`; P10.01.L01 by `Tipo Dado` | the slot id whose regex matches the filter value | every listed value. An unmatched value → 🟠 "Exame/tipo não reconhecido" with a picker to assign it to a slot (remembered in the user's settings) |

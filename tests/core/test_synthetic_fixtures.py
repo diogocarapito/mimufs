@@ -26,6 +26,7 @@ from mimufs.core.specs.models import (
     YearSlots,
     accepted_values,
 )
+from mimufs.core.validation.checks import same_key
 from tests.fixtures import make_fixtures as mf
 
 SPECS = mimuf_specs()
@@ -107,7 +108,9 @@ def test_valid_file_parses_to_its_report_and_slot(
         assert wanted in raw.effective(key) or raw.page(key) == wanted, key
     for key in spec.doctor_pages:
         page = raw.page(key)
-        assert page is not None
+        if page is None:  # optional where the real header has no such page (P01.01.L03)
+            assert not any(same_key(key, k) for k in spec.metadata.pages), key
+            continue
         assert is_total(page) or page == mf.PROJECT_DOCTOR
 
 

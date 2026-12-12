@@ -121,8 +121,17 @@ class MonthsSlots(_SlotsBase):
 
     kind: Literal["months"]
     months: MonthSpec
+    #: One file whose Mês may be any month of the project, the anchor preferred: the newest
+    #: month is sometimes not published yet (indicators; Diogo, 2026-12-12).
+    any_month: bool = False
 
     _check_months = field_validator("months")(_check_month_spec)
+
+    @model_validator(mode="after")
+    def _one_anchor(self) -> MonthsSlots:
+        if self.any_month and (self.months == "all" or len(self.months) != 1):
+            raise ValueError("any_month needs exactly one anchor month ('start' or 'end')")
+        return self
 
 
 class MonthCoverageSlots(_SlotsBase):

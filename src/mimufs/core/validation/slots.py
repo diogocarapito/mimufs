@@ -132,6 +132,14 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
         for key, in_quarter in quarters.items():
             label = key[5:] + (f" {key[:4]}" if many else "")
             out.append(SlotDef(key, label, int(key[:4]), tuple(in_quarter)))
+    elif isinstance(slots, MonthsSlots) and slots.any_month:
+        (ym,) = months
+        first, last = ctx.months[0], ctx.months[-1]
+        detail = M.ANY_MONTH_DETAIL.format(
+            first=_month_label(first, True), last=_month_label(last, True),
+            preferred=_month_label(ym, True),
+        )  # fmt: skip
+        out.append(SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,), detail))
     elif isinstance(slots, MonthsSlots | MonthCoverageSlots):
         out += [SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,)) for ym in months]
     elif isinstance(slots, ValuesSlots):
@@ -237,11 +245,15 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     wanted_set = set(wanted)
     span = set(ctx.span)
     anchored = not isinstance(slots, MonthCoverageSlots) and slots.months != "all"
+    # any_month: every month of the project fills the one (anchor) slot.
+    any_month = isinstance(slots, MonthsSlots) and slots.any_month
     valid: list[str] = []
     for ym in months:
         nearest = min(wanted, key=lambda w: abs(_index(w) - _index(ym)))
         if ym in wanted_set:
             valid.append(ym)
+        elif any_month and ym in ctx.months:
+            valid.append(wanted[0])
         elif ym not in span:
             issues.append(
                 _issue(
@@ -272,7 +284,7 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
         return Placement((), months, period, tuple(issues))
 
     if isinstance(slots, MonthsSlots):
-        return Placement(tuple(valid), months, period, tuple(issues))
+        return Placement(tuple(dict.fromkeys(valid)), months, period, tuple(issues))
     if isinstance(slots, MonthCoverageSlots):
         if slots.display == "quarters":
             keys = sorted({f"{v[:4]}-T{(int(v[5:]) - 1) // 3 + 1}" for v in valid})

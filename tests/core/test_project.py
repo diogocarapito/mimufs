@@ -350,6 +350,25 @@ def test_old_projects_get_issue_rules_on_open(
     assert state.passes
 
 
+def test_issues_are_checked_again_when_the_checks_change(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """A project last opened by another build re-runs its checks: no stale warnings."""
+    project = new_project(tmp_path)
+    project.import_paths(valid_paths(synthetic_fixtures, "P04.01.L05")[:10])
+    with project.connect() as con:
+        con.execute("UPDATE issues SET message = 'velho'")
+        con.execute("UPDATE meta SET value = 'other build' WHERE key = 'checks_digest'")
+    project.close()
+    reopened = Project.open(project.db_path)
+    assert "velho" not in [i.message for i in reopened.report_state("P04.01.L05").issues]
+    with reopened.connect() as con:
+        con.execute("UPDATE issues SET message = 'velho'")  # same build: nothing re-run
+    reopened.close()
+    again = Project.open(project.db_path)
+    assert {i.message for i in again.report_state("P04.01.L05").issues} == {"velho"}
+
+
 def test_acknowledge_warnings_until_they_change(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:

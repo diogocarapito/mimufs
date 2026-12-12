@@ -32,6 +32,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -74,6 +75,24 @@ log = logging.getLogger(__name__)
 
 SUFFIX = ".mimufs"
 SCHEMA_VERSION = "1"
+
+
+@cache
+def checks_digest() -> str:
+    """Changes whenever the checks, the readers or the report specs do (or the app version):
+    a project opened by a different build checks its reports again, so stored issues never
+    lag behind the rules that produced them."""
+    core = Path(__file__).parent
+    h = hashlib.sha256(__version__.encode())
+    sources = [(core / "validation", "*.py"), (core / "readers", "*.py"),
+               (core / "specs", "*.py"), (core / "specs" / "reports", "*.yaml")]  # fmt: skip
+    for folder, pattern in sources:
+        for f in sorted(folder.glob(pattern)):
+            h.update(f.name.encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:16]
+
+
 MAX_LOG_EVENTS = 500
 
 _SCHEMA = """
@@ -430,6 +449,7 @@ class Project:
                 "periods": period.to_json(info.periods),
                 "created_at": stamp.isoformat(),
                 "app_version": __version__,
+                "checks_digest": checks_digest(),
             }
             con.executemany("INSERT INTO meta VALUES (?, ?)", list(values.items()))
         log.info("project created (%d period(s))", len(info.periods))
@@ -454,18 +474,24 @@ class Project:
             raise ProjectError("O ficheiro não é um projeto do mimufs válido.") from None
         if not rows:
             raise ProjectError("O ficheiro não é um projeto do mimufs válido.")
-        project._fill_rules()
+        project._refresh_issues()
         return project
 
-    def _fill_rules(self) -> None:
-        """Issues stored before 2026-12-12 have no rule: check those reports again, once."""
+    def _refresh_issues(self) -> None:
+        """Check every report again when the stored issues came from other checks: a project
+        last saved by another build, or issues stored before 2026-12-12 (they have no rule).
+        Acknowledgements survive when the blocking issues come out the same."""
+        digest = checks_digest()
         with self.connect() as con:
-            rows = con.execute(
-                "SELECT DISTINCT report_code FROM issues WHERE rule IS NULL"
-            ).fetchall()
-        for (code,) in rows:
+            stored = con.execute("SELECT value FROM meta WHERE key = 'checks_digest'").fetchall()
+            unruled = con.execute("SELECT 1 FROM issues WHERE rule IS NULL LIMIT 1").fetchall()
+        if stored and stored[0][0] == digest and not unruled:
+            return
+        for code in self.imported_codes():
             if code in self._specs:
                 self.revalidate(code)
+        with self.connect() as con:
+            con.execute("INSERT OR REPLACE INTO meta VALUES ('checks_digest', ?)", [digest])
 
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:

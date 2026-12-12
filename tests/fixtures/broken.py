@@ -492,6 +492,43 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
             ),
         ),
     )
+    b.add(  # P05.01.L02 has no Páginas: the unit is only in its column (Diogo, 2026-12-12)
+        "V13_unit_only_in_column",
+        "P05.01.L02",
+        [],
+        mutate=(
+            f"{y}-01..12",
+            lambda r: set_filter(
+                r, f" E ({{Unidade Funcional / Polo Hospitalar}} = {mf.UNIT})", ""
+            ),
+        ),
+    )
+    b.add(  # Dados dos Utentes may be exported for the project doctor only (Diogo, 2026-12-12)
+        "V13_doctor_page",
+        "P01.01.L03",
+        [],
+        mutate=(f"{y}-12", lambda r: set_page(r, "Médico Familia", mf.PROJECT_DOCTOR)),
+    )
+    b.add(
+        "V06_doctor_page_other",
+        "P01.01.L03",
+        [("V06", E)],
+        mutate=(f"{y}-12", lambda r: set_page(r, "Médico Familia", other_doctor)),
+        contains=["página de outro médico", other_doctor],
+    )
+    b.add(  # indicators: any month of the project when the last is not published yet
+        "V04_indicator_earlier_month",
+        "P02.01.R01",
+        [],
+        mutate=(f"{y}-12", lambda r: _set_month(r, f"{y}-12", f"{y}-10")),
+    )
+    b.add(
+        "V04_indicator_outside",
+        "P02.01.R03",
+        [("V04", E), ("S01", W)],
+        mutate=(f"{y}-12", lambda r: _set_month(r, f"{y}-12", f"{y + 1}-01")),
+        contains=[f"{y + 1}-01 está fora do período do projeto"],
+    )
     b.add(
         "V13_no_pages_section",
         "P07.03.01.L01",
@@ -509,6 +546,11 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         contains=["não têm as mesmas colunas"],
     )
     return b.scenarios
+
+
+def _set_month(rows: RowsT, old: str, new: str) -> RowsT:
+    """Every metadata/header cell naming month ``old`` names ``new`` instead."""
+    return [[c.replace(old, new) if isinstance(c, str) else c for c in row] for row in rows]
 
 
 def _icpc_filter(rows: RowsT, items: str) -> RowsT:

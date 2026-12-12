@@ -11,12 +11,14 @@ required: true
 purpose: Os mesmos indicadores, por médico de família.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- 'Mês = {fim}; Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos.'
+- 'Mês = {fim} (se ainda não estiver disponível, o último mês disponível do período); Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos.'
 - Exporte para Excel.
 slots:
   kind: months
   months:
   - end
+  # any month of the project: the last one is sometimes not published yet (Diogo, 2026-12-12)
+  any_month: true
 filter_expect:
   Ano Contratual: '{ano}'
   Grupo de Indicadores: Todos os Indicadores

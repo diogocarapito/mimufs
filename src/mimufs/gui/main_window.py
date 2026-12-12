@@ -202,11 +202,18 @@ class MainWindow(QMainWindow):
             self.open_path(Path(path))
 
     def open_path(self, path: Path) -> Project | None:
+        # Opening may check every report again (after an update): show that it is working.
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
         try:
             project = Project.open(path)
         except ProjectError as exc:
+            QApplication.restoreOverrideCursor()
             QMessageBox.warning(self, S.OPEN_FAILED, str(exc))
             return None
+        except BaseException:
+            QApplication.restoreOverrideCursor()
+            raise
+        QApplication.restoreOverrideCursor()
         self.show_project(project)
         return project
 

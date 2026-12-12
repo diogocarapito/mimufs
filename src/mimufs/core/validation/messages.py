@@ -11,6 +11,9 @@ from collections.abc import Iterable
 
 MONTHS_PT = ("Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez")
 
+#: Tooltip of an any_month slot (indicator reports): which months it accepts.
+ANY_MONTH_DETAIL = "Qualquer mês de {first} a {last}; de preferência {preferred}."
+
 #: key -> (message, fix hint). Placeholders are filled with str.format.
 TEMPLATES: dict[str, tuple[str, str | None]] = {
     # V01 — readable MIM@UF export

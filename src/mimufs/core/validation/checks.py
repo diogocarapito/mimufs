@@ -220,7 +220,8 @@ def same_key(found: str, expected: str) -> bool:
 def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
     """What a file's metadata block lacks or adds, by part (empty when complete): the keys
     missing from the filter (but the unit) and Páginas, filter keys not asked for, Páginas
-    keys not asked for that restrict the data (``Key: value``; ``Total`` restricts nothing)."""
+    keys not asked for that restrict the data (``Key: value``; ``Total`` restricts nothing).
+    Doctor keys (``doctor_pages``) may appear in either part: V06 checks their value."""
     expect = spec.metadata
 
     def missing(keys: Sequence[str], wanted: Sequence[KeyChoice]) -> list[str]:
@@ -230,7 +231,8 @@ def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
         return [MetadataExpect.label(w) for w in wanted if not present(w)]
 
     def unasked(key: str, wanted: Sequence[KeyChoice]) -> bool:
-        return not any(same_key(key, c) for w in wanted for c in MetadataExpect.choices(w))
+        allowed = [*wanted, *spec.doctor_pages]
+        return not any(same_key(key, c) for w in allowed for c in MetadataExpect.choices(w))
 
     filter_keys = [c.key for c in raw.filter]
     # The unit may be chosen in Páginas instead of the filter: V03 confirms it from either (or a
