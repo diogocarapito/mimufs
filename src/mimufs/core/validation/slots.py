@@ -189,7 +189,7 @@ def _period_text(raw: RawSheet, months: Sequence[str]) -> str:
 
 def _issue(template: str, severity: Status, location: str, **values: object) -> Issue:
     message, hint = M.text(template, **values)
-    return Issue(template.split(".")[0], severity, message, location, hint)
+    return Issue(template.split(".")[0], severity, message, location, hint, rule=template)
 
 
 # ---------------------------------------------------------------------------------- place

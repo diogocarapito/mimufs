@@ -116,6 +116,7 @@ CREATE TABLE IF NOT EXISTS issues (
     location VARCHAR,
     fix_hint VARCHAR
 );
+ALTER TABLE issues ADD COLUMN IF NOT EXISTS rule VARCHAR;  -- message template (since 2026-12-12)
 CREATE TABLE IF NOT EXISTS report_state (
     report_code VARCHAR PRIMARY KEY,
     skipped BOOLEAN NOT NULL DEFAULT FALSE,
@@ -257,6 +258,21 @@ class ReportState:
         return isinstance(self.spec, MimufReportSpec) or sclinico_pdf.PDF_READER_READY
 
     @property
+    def blocking(self) -> tuple[Issue, ...]:
+        """Issues that must be fixed or acknowledged: all but the missing extractions."""
+        return tuple(i for i in self.issues if not i.missing)
+
+    @property
+    def missing(self) -> tuple[Issue, ...]:
+        """Warnings about missing extractions (they never block, PRD §6.1)."""
+        return tuple(i for i in self.issues if i.missing)
+
+    @property
+    def needs_ack(self) -> bool:
+        """Warnings other than missing extractions, not yet acknowledged."""
+        return self.status is Status.WARNING and bool(self.blocking) and not self.acknowledged
+
+    @property
     def passes(self) -> bool:
         """Can phase 02 be left with this report as it is?"""
         if self.skipped:
@@ -264,7 +280,7 @@ class ReportState:
         if self.status is Status.PENDING:
             return not self.spec.required or not self.available
         if self.status is Status.WARNING:
-            return self.acknowledged
+            return not self.needs_ack
         return self.status is Status.VALID
 
 
@@ -429,7 +445,18 @@ class Project:
             raise ProjectError("O ficheiro não é um projeto do mimufs válido.") from None
         if not rows:
             raise ProjectError("O ficheiro não é um projeto do mimufs válido.")
+        project._fill_rules()
         return project
+
+    def _fill_rules(self) -> None:
+        """Issues stored before 2026-12-12 have no rule: check those reports again, once."""
+        with self.connect() as con:
+            rows = con.execute(
+                "SELECT DISTINCT report_code FROM issues WHERE rule IS NULL"
+            ).fetchall()
+        for (code,) in rows:
+            if code in self._specs:
+                self.revalidate(code)
 
     @contextmanager
     def connect(self) -> Iterator[duckdb.DuckDBPyConnection]:
@@ -900,9 +927,11 @@ class Project:
             con.execute("DELETE FROM issues WHERE report_code = ?", [code])
             for issue in issues:
                 con.execute(
-                    "INSERT INTO issues VALUES (nextval('issue_id_seq'), ?, ?, ?, ?, ?, ?, ?)",
+                    "INSERT INTO issues (issue_id, report_code, file_id, check_id, severity, "
+                    "message, location, fix_hint, rule) "
+                    "VALUES (nextval('issue_id_seq'), ?, ?, ?, ?, ?, ?, ?, ?)",
                     [code, issue.file_id, issue.check_id, int(issue.severity), issue.message,
-                     issue.location, issue.fix_hint],
+                     issue.location, issue.fix_hint, issue.rule or None],
                 )  # fmt: skip
             for file_id, placement in placements.items():
                 own = [i for i in issues if i.file_id == file_id]
@@ -944,7 +973,7 @@ class Project:
         state = self.report_state(code)
         if state.status is Status.ERROR:
             raise ProjectError("Há erros por corrigir: não é possível continuar mesmo assim.")
-        digest = _digest(state.issues)
+        digest = _digest(state.blocking)
         with self.connect() as con:
             con.execute(
                 "INSERT INTO report_state (report_code, acknowledged_at, ack_digest, ack_note) "
@@ -953,7 +982,7 @@ class Project:
                 "ack_note = excluded.ack_note",
                 [code, datetime.now().replace(microsecond=0), digest, note],
             )
-        n = len(state.issues)
+        n = len(state.blocking)
         self.log_event(
             "OK", code, f"Avisos confirmados pelo utilizador ({n}): continuar mesmo assim."
         )
@@ -1013,10 +1042,10 @@ class Project:
     def issues(self, code: str) -> list[Issue]:
         with self.connect() as con:
             rows = con.execute(
-                "SELECT check_id, severity, message, location, fix_hint, file_id FROM issues "
-                "WHERE report_code = ? ORDER BY severity DESC, issue_id", [code]
+                "SELECT check_id, severity, message, location, fix_hint, file_id, rule "
+                "FROM issues WHERE report_code = ? ORDER BY severity DESC, issue_id", [code]
             ).fetchall()  # fmt: skip
-        return [Issue(r[0], Status(r[1]), r[2], r[3], r[4], r[5]) for r in rows]
+        return [Issue(r[0], Status(r[1]), r[2], r[3], r[4], r[5], r[6] or "") for r in rows]
 
     def report_state(self, code: str) -> ReportState:
         spec = self._specs[code]
@@ -1035,8 +1064,10 @@ class Project:
             status = Status.PENDING
         else:
             status = worst([*(f.status for f in files), status_of(issues)])
-        acknowledged = (
-            status is Status.WARNING and ack_digest is not None and ack_digest == _digest(issues)
+        # Older acknowledgements covered every issue; newer ones only those that block.
+        acknowledged = status is Status.WARNING and ack_digest in (
+            _digest(i for i in issues if not i.missing),
+            _digest(issues),
         )
         return ReportState(code, spec, status, skipped and not files, acknowledged, files,
                            slots, issues)  # fmt: skip
@@ -1092,7 +1123,7 @@ class Project:
 
 def _rejected(name: str, code: str | None, template: str, **values: object) -> ImportOutcome:
     message, hint = M.text(template, **values)
-    issue = Issue(template.split(".")[0], Status.ERROR, message, name, hint)
+    issue = Issue(template.split(".")[0], Status.ERROR, message, name, hint, rule=template)
     return ImportOutcome(name, code, None, Status.ERROR, (issue,))
 
 

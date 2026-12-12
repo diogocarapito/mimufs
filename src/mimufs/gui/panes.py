@@ -1,4 +1,4 @@
-"""Right-hand validation pane, the "Rever e continuar" gate, phase 01 and locked phases."""
+"""Right-hand metadata pane, the "Rever e continuar" gate, phase 01 and locked phases."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
-    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
@@ -27,50 +26,24 @@ from mimufs.core.project import (
     ReportState,
 )
 from mimufs.core.validation.info import InfoCard
-from mimufs.core.validation.result import Issue, Status
+from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import pixmap
 from mimufs.gui.member_list import MemberList
 from mimufs.gui.new_project import extra_units_of, orientadores_of
 from mimufs.gui.periods_editor import PeriodsEditor
-from mimufs.gui.status import color, look, severity_label, status_icon, status_pixmap
+from mimufs.gui.report_page import IssueCard
+from mimufs.gui.status import color, look
 from mimufs.gui.table_view import TableLoader, TableTab
 from mimufs.gui.widgets import FitScrollArea, StatusLine, clear, label
 
 
-class IssueCard(QFrame):
-    """What (bold), where (mono), how to fix it (→ hint)."""
-
-    def __init__(self, issue: Issue) -> None:
-        super().__init__()
-        self.setObjectName("IssueCard")
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(14, 12, 14, 12)
-        layout.setSpacing(10)
-        ic = QLabel()
-        ic.setPixmap(status_pixmap(issue.severity, 16))
-        layout.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
-        texts = QVBoxLayout()
-        texts.setSpacing(4)
-        texts.addWidget(label(issue.message, wrap=True, name="IssueMessage"))
-        where = f"{severity_label(issue.severity)} {issue.check_id}"
-        if issue.location:
-            where += f" · {issue.location}"
-        texts.addWidget(label(where, wrap=True, name="IssueWhere"))
-        if issue.fix_hint:
-            texts.addWidget(label(f"→ {issue.fix_hint}", "body", wrap=True))
-        layout.addLayout(texts, 1)
-
-
 class ValidationPane(QWidget):
-    """The right pane: three tabs, Metadados · Diagnóstico · Tabela.
+    """The right pane: Metadados (the info card) and Tabela. Errors and warnings are shown in
+    the middle, under each file (``ReportPage``); here only what the files are.
 
-    A report opens on Diagnóstico when it has something to say (issues or files just refused),
-    otherwise on Metadados. Someone exploring tables stays on Tabela from report to report.
+    Someone exploring tables stays on Tabela from report to report.
     """
-
-    acknowledge_requested = Signal(str)
-    doctor_chosen = Signal(str)
 
     def __init__(self, loader: TableLoader | None = None, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -82,46 +55,24 @@ class ValidationPane(QWidget):
         self.tabs.setObjectName("PaneTabs")
         self.tabs.setDocumentMode(True)
         self.metadata = QWidget()
-        self.metadata_layout = self._page_layout(self.metadata)
-        self.diagnostics = QWidget()
-        self.layout_ = self._page_layout(self.diagnostics)
-        self.scrolls = [FitScrollArea(self.metadata), FitScrollArea(self.diagnostics)]
+        self.metadata_layout = QVBoxLayout(self.metadata)
+        self.metadata_layout.setContentsMargins(20, 16, 20, 20)
+        self.metadata_layout.setSpacing(10)
+        self.scroll_area = FitScrollArea(self.metadata)
         self.table = TableTab(loader)
-        self.tabs.addTab(self.scrolls[0], S.TAB_METADATA)
-        self.tabs.addTab(self.scrolls[1], S.TAB_DIAGNOSTICS)
+        self.tabs.addTab(self.scroll_area, S.TAB_METADATA)
         self.tabs.addTab(self.table, S.TAB_TABLE)
         self.tabs.currentChanged.connect(lambda _i: self.refit_later())
         root.addWidget(self.tabs)
         self.summary = ""
         self.copy_button: QPushButton | None = None
-        self.doctor_buttons: list[QPushButton] = []
-
-    @staticmethod
-    def _page_layout(page: QWidget) -> QVBoxLayout:
-        layout = QVBoxLayout(page)
-        layout.setContentsMargins(20, 16, 20, 20)
-        layout.setSpacing(10)
-        return layout
 
     # ------------------------------------------------------------------------ tabs
 
-    METADATA_TAB, DIAGNOSTICS_TAB, TABLE_TAB = 0, 1, 2
+    METADATA_TAB, TABLE_TAB = 0, 1
 
     def current_tab(self) -> int:
         return self.tabs.currentIndex()
-
-    def _set_tabs(self, *, diagnostics: bool, table: bool) -> None:
-        self.tabs.setTabVisible(self.DIAGNOSTICS_TAB, diagnostics)
-        self.tabs.setTabVisible(self.TABLE_TAB, table)
-
-    def _diagnostics_label(self, issues: Sequence[Issue]) -> None:
-        n = len(issues)
-        self.tabs.setTabText(
-            self.DIAGNOSTICS_TAB, S.TAB_DIAGNOSTICS_COUNT.format(n=n) if n else S.TAB_DIAGNOSTICS
-        )
-        # icon + colour + count, never colour alone (CLAUDE.md rule 7)
-        severity = max((i.severity for i in issues), default=Status.VALID)
-        self.tabs.setTabIcon(self.DIAGNOSTICS_TAB, status_icon(severity))
 
     def show_table(self, file_id: int) -> None:
         """ "Ver tabela" next to a file: that file, on the Tabela tab."""
@@ -129,55 +80,12 @@ class ValidationPane(QWidget):
         self.tabs.setCurrentIndex(self.TABLE_TAB)
 
     def refit_later(self) -> None:
-        for scroll in self.scrolls:
-            scroll.refit_later()
+        self.scroll_area.refit_later()
 
     # --------------------------------------------------------------------- content
 
-    def show_report(
-        self,
-        state: ReportState,
-        card: InfoCard,
-        rejected: Sequence[ImportOutcome] = (),
-        doctors: Sequence[str] = (),
-    ) -> None:
-        """``doctors``: names to offer when the project's doctor isn't in the list (S05)."""
-        clear(self.layout_)
+    def show_report(self, state: ReportState, card: InfoCard) -> None:
         clear(self.metadata_layout)
-        self.doctor_buttons = []
-        lay = self.layout_
-        refused = [issue for outcome in rejected for issue in outcome.issues]
-        if refused:
-            lay.addWidget(label(S.LAST_IMPORT, "section"))
-            for issue in refused:
-                lay.addWidget(IssueCard(issue))
-            lay.addSpacing(8)
-            lay.addWidget(label(S.DIAGNOSTICS, "section"))
-        if not state.issues:
-            lay.addWidget(label(S.NO_ISSUES, "muted"))
-        for issue in state.issues:
-            lay.addWidget(IssueCard(issue))
-            if issue.check_id == "S05":
-                for name in doctors:
-                    button = QPushButton(S.USE_DOCTOR.format(name=name))
-                    button.clicked.connect(lambda _=False, n=name: self.doctor_chosen.emit(n))
-                    self.doctor_buttons.append(button)
-                    row = QHBoxLayout()
-                    row.addWidget(button)
-                    row.addStretch(1)
-                    lay.addLayout(row)
-        if state.status is Status.WARNING:
-            if state.acknowledged:
-                lay.addWidget(StatusLine(Status.VALID, S.ACKNOWLEDGE_DONE))
-            else:
-                button = QPushButton(S.ACKNOWLEDGE)
-                button.clicked.connect(lambda: self.acknowledge_requested.emit(state.code))
-                row = QHBoxLayout()
-                row.addWidget(button)
-                row.addStretch(1)
-                lay.addLayout(row)
-        lay.addStretch(1)
-
         meta = self.metadata_layout
         head = QHBoxLayout()
         head.addWidget(label(S.METADATA, "section"))
@@ -198,42 +106,24 @@ class ValidationPane(QWidget):
         meta.addLayout(grid)
         meta.addStretch(1)
 
-        self._set_tabs(diagnostics=True, table=True)
-        self._diagnostics_label([*refused, *state.issues])
+        self.tabs.setTabVisible(self.TABLE_TAB, True)
         self.table.set_files(state.files)
-        exploring = self.current_tab() == self.TABLE_TAB and bool(state.files)
-        if not exploring:
-            has_news = bool(refused or state.issues)
-            self.tabs.setCurrentIndex(self.DIAGNOSTICS_TAB if has_news else self.METADATA_TAB)
-        self.refit_later()
-
-    def show_rejected(self, outcomes: Sequence[ImportOutcome]) -> None:
-        clear(self.layout_)
-        clear(self.metadata_layout)
-        self.layout_.addWidget(label(S.LAST_IMPORT, "section"))
-        issues = [issue for outcome in outcomes for issue in outcome.issues]
-        for issue in issues:
-            self.layout_.addWidget(IssueCard(issue))
-        self.layout_.addStretch(1)
-        self.metadata_layout.addStretch(1)
-        self._set_tabs(diagnostics=True, table=False)
-        self._diagnostics_label(issues)
-        self.tabs.setCurrentIndex(self.DIAGNOSTICS_TAB)
+        if not (self.current_tab() == self.TABLE_TAB and state.files):
+            self.tabs.setCurrentIndex(self.METADATA_TAB)
         self.refit_later()
 
     def show_message(self, title: str, text: str) -> None:
-        clear(self.layout_)
         clear(self.metadata_layout)
         self.metadata_layout.addWidget(label(title, "section"))
         self.metadata_layout.addWidget(label(text, "muted", wrap=True))
         self.metadata_layout.addStretch(1)
-        self._set_tabs(diagnostics=False, table=False)
+        self.tabs.setTabVisible(self.TABLE_TAB, False)
         self.tabs.setCurrentIndex(self.METADATA_TAB)
         self.refit_later()
 
 
 class GatePage(QWidget):
-    """Phase 02's last sub-step: every report at a glance, global import, acknowledgements."""
+    """Phase 02's last sub-step: every report at a glance, refused files, acknowledgements."""
 
     open_report = Signal(str)
     acknowledge_requested = Signal(str)
@@ -246,7 +136,10 @@ class GatePage(QWidget):
         self.layout_.setSpacing(10)
         self.passes = False
 
-    def show_overview(self, states: Sequence[ReportState]) -> None:
+    def show_overview(
+        self, states: Sequence[ReportState], rejected: Sequence[ImportOutcome] = ()
+    ) -> None:
+        """``rejected``: files of the last import that weren't stored (whatever their report)."""
         clear(self.layout_)
         lay = self.layout_
         lay.addWidget(label(S.GATE_TITLE, "title"))
@@ -282,7 +175,7 @@ class GatePage(QWidget):
             grid.addWidget(label(f"{state.filled}/{len(state.slots)}", "mono-muted"), row, 2)
             grid.addWidget(label(S.YES if state.spec.required else S.NO, "small"), row, 3)
             actions = QHBoxLayout()
-            if state.status is Status.WARNING and not state.acknowledged:
+            if state.needs_ack:
                 ack = QPushButton(S.ACKNOWLEDGE)
                 ack.clicked.connect(
                     lambda _=False, c=state.code: self.acknowledge_requested.emit(c)
@@ -301,6 +194,13 @@ class GatePage(QWidget):
         grid.setColumnStretch(4, 1)
         grid.setVerticalSpacing(10)
         lay.addLayout(grid)
+        refused = [issue for outcome in rejected for issue in outcome.issues]
+        if refused:
+            lay.addSpacing(10)
+            lay.addWidget(label(S.REFUSED_HEADER.format(n=len(rejected)), "section"))
+            lay.addWidget(label(S.REFUSED_NOTE, "small", wrap=True))
+            for issue in refused:
+                lay.addWidget(IssueCard(issue))
         lay.addStretch(1)
 
 

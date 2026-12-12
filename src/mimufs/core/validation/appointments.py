@@ -32,7 +32,7 @@ class AppointmentFile:
 def _issue(template: str, location: str | None = None, file_id: int | None = None,
            **values: object) -> Issue:  # fmt: skip
     message, hint = M.text(template, **values)
-    return Issue(template.split(".")[0], Status.WARNING, message, location, hint, file_id)
+    return Issue(template.split(".")[0], Status.WARNING, message, location, hint, file_id, template)
 
 
 def check_file(f: AppointmentFile, ctx: ProjectCtx) -> tuple[list[Issue], Placement]:

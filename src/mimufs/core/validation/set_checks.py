@@ -46,7 +46,7 @@ def _issue(
     **values: object,
 ) -> Issue:
     message, hint = M.text(template, **values)
-    return Issue(template.split(".")[0], severity, message, location, hint, file_id)
+    return Issue(template.split(".")[0], severity, message, location, hint, file_id, template)
 
 
 def check_duplicates(

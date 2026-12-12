@@ -20,6 +20,13 @@ class Status(IntEnum):
     ERROR = 4  # 🔴 must be fixed (or the file removed)
 
 
+#: Warnings that only say an extraction (a month, a slot, an ICPC set) is missing. They show
+#: as 🟠 but don't need "Continuar mesmo assim" (decided 2026-12-12).
+MISSING_RULES = frozenset(
+    {"S01.missing_slots", "S01.missing_months", "S02.missing_set", "S02.missing"}
+)
+
+
 @dataclass(frozen=True)
 class Issue:
     """One problem: what is wrong (message), where (location) and how to fix it (fix_hint)."""
@@ -30,6 +37,12 @@ class Issue:
     location: str | None = None  # "ficheiro.xls · Páginas"
     fix_hint: str | None = None  # PT-PT, actionable
     file_id: int | None = None  # the stored file it belongs to (None: report-level)
+    rule: str = ""  # the message template, e.g. "S01.missing_slots" ("" in old projects)
+
+    @property
+    def missing(self) -> bool:
+        """An extraction is missing: a warning that never blocks the next phase (PRD §6.1)."""
+        return self.rule in MISSING_RULES
 
     def __post_init__(self) -> None:
         if self.severity not in (Status.WARNING, Status.ERROR):

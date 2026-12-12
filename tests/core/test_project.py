@@ -308,19 +308,62 @@ def test_remove_file_revalidates(tmp_path: Path, synthetic_fixtures: dict[str, m
     assert any(victim.sha256[:12] in p.name for p in project.raw_dir.iterdir())  # copy kept
 
 
+def test_missing_extractions_warn_but_do_not_block(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = new_project(tmp_path)
+    project.import_paths(valid_paths(synthetic_fixtures, "P04.01.L05")[:10])
+    state = project.report_state("P04.01.L05")
+    assert (state.status, state.passes, state.needs_ack) == (Status.WARNING, True, False)
+    assert [i.rule for i in state.missing] == ["S01.missing_slots"]
+    assert state.blocking == ()
+
+
+def test_old_projects_get_issue_rules_on_open(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """Issues stored before 2026-12-12 have no rule: the report is checked again on open."""
+    project = new_project(tmp_path)
+    project.import_paths(valid_paths(synthetic_fixtures, "P04.01.L05")[:10])
+    with project.connect() as con:
+        con.execute("UPDATE issues SET rule = NULL")
+    assert project.report_state("P04.01.L05").passes is False  # unknown rule: blocks
+    project.close()
+    reopened = Project.open(project.db_path)
+    state = reopened.report_state("P04.01.L05")
+    assert [i.rule for i in state.issues] == ["S01.missing_slots"]
+    assert state.passes
+
+
 def test_acknowledge_warnings_until_they_change(
     tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
     project = new_project(tmp_path)
     paths = valid_paths(synthetic_fixtures, "P04.01.L05")
     project.import_paths(paths[:10])
+    (copy,) = _renamed_copies(tmp_path, paths[:1])
+    project.import_paths([copy])  # the same bytes twice: V11, which must be acknowledged
     state = project.report_state("P04.01.L05")
     assert (state.status, state.passes) == (Status.WARNING, False)
-    project.acknowledge("P04.01.L05", "meses em falta")
+    project.acknowledge("P04.01.L05", "ficheiro repetido")
     assert project.report_state("P04.01.L05").passes
-    project.import_paths(paths[10:11])  # the warnings change: confirm again
+    project.import_paths(paths[10:11])  # only the missing months change: still acknowledged
+    assert project.report_state("P04.01.L05").passes
+    (copy,) = _renamed_copies(tmp_path, paths[1:2])
+    project.import_paths([copy])  # a new warning that blocks: confirm again
     state = project.report_state("P04.01.L05")
     assert (state.status, state.acknowledged, state.passes) == (Status.WARNING, False, False)
+
+
+def _renamed_copies(tmp_path: Path, paths: list[Path]) -> list[Path]:
+    out = tmp_path / "copies"
+    out.mkdir(exist_ok=True)
+    copies = []
+    for path in paths:
+        target = out / f"copia_{path.name}"
+        target.write_bytes(path.read_bytes())
+        copies.append(target)
+    return copies
 
 
 def test_errors_cannot_be_acknowledged(

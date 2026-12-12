@@ -1,9 +1,20 @@
-"""A report's two sub-steps (PRD §6.3): how to extract it (phase 02 Extração, ``ExtractPage``)
-and its imported files (phase 03 Importação, ``ReportPage``)."""
+"""A report's sub-step in phase 02 Extração & Importação (PRD §6.3), in the middle of the screen.
+
+What it shows follows the report's state:
+
+* nothing imported yet: how to extract it (the tutorial), open;
+* files imported: each file with its own errors and warnings under it, then the missing
+  extractions (a warning that never blocks, and why complete files are still better), the
+  report's other warnings and "Continuar mesmo assim"; the tutorial folds behind "Como extrair".
+
+The right pane only shows metadata (and the table); all issues are here.
+"""
 
 from __future__ import annotations
 
-from PySide6.QtCore import QTimer, Signal, SignalInstance
+from collections.abc import Sequence
+
+from PySide6.QtCore import Qt, QTimer, Signal, SignalInstance
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (
     QFrame,
@@ -18,16 +29,40 @@ from PySide6.QtWidgets import (
 from shiboken6 import isValid
 
 from mimufs.core.period import month_key
-from mimufs.core.project import ProjectInfo, ReportState, SlotState
+from mimufs.core.project import FileRecord, ImportOutcome, ProjectInfo, ReportState, SlotState
 from mimufs.core.specs.loader import load_icpc_batches
 from mimufs.core.specs.models import IcpcSetsSlots, MetadataExpect, MimufReportSpec
-from mimufs.core.validation.result import Status
+from mimufs.core.validation.result import Issue, Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.iconset import icon
-from mimufs.gui.status import color, look, status_pixmap
+from mimufs.gui.status import color, look, severity_label, status_pixmap
 from mimufs.gui.widgets import StatusLine, clear, label, restyle
 
 TILE_COLUMNS = 6
+
+
+class IssueCard(QFrame):
+    """What (bold), where (mono), how to fix it (→ hint)."""
+
+    def __init__(self, issue: Issue) -> None:
+        super().__init__()
+        self.setObjectName("IssueCard")
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(14, 12, 14, 12)
+        layout.setSpacing(10)
+        ic = QLabel()
+        ic.setPixmap(status_pixmap(issue.severity, 16))
+        layout.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
+        texts = QVBoxLayout()
+        texts.setSpacing(4)
+        texts.addWidget(label(issue.message, wrap=True, name="IssueMessage"))
+        where = f"{severity_label(issue.severity)} {issue.check_id}"
+        if issue.location:
+            where += f" · {issue.location}"
+        texts.addWidget(label(where, wrap=True, name="IssueWhere"))
+        if issue.fix_hint:
+            texts.addWidget(label(f"→ {issue.fix_hint}", "body", wrap=True))
+        layout.addLayout(texts, 1)
 
 
 class SlotTile(QFrame):
@@ -78,12 +113,9 @@ def skip_row(state: ReportState, emit: SignalInstance) -> QHBoxLayout | None:
     return row
 
 
-def slot_grids(lay: QVBoxLayout, state: ReportState, *, extraction: bool = False) -> None:
-    """The required extractions; multi-unit projects get one grid per unit, under its name.
-
-    ``extraction``: each tile says only whether a file is there (phase 02), not its checks."""
-    filled = sum(bool(s.file_ids) for s in state.slots) if extraction else state.filled
-    lay.addWidget(label(S.REQUIRED_SLOTS.format(filled=filled, total=len(state.slots)),
+def slot_grids(lay: QVBoxLayout, state: ReportState) -> None:
+    """The required extractions; multi-unit projects get one grid per unit, under its name."""
+    lay.addWidget(label(S.REQUIRED_SLOTS.format(filled=state.filled, total=len(state.slots)),
                         "section"))  # fmt: skip
     by_unit: dict[str, list[SlotState]] = {}
     for slot in state.slots:
@@ -95,12 +127,7 @@ def slot_grids(lay: QVBoxLayout, state: ReportState, *, extraction: bool = False
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(8)
         for n, slot in enumerate(unit_slots):
-            if extraction:
-                status = Status.VALID if slot.file_ids else Status.PENDING
-                text = S.EXTRACT_STATE_TEXT[status.name]
-                tile = SlotTile(slot.slot.label, status, slot.slot.detail, text)
-            else:
-                tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail)
+            tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail)
             grid.addWidget(tile, n // TILE_COLUMNS, n % TILE_COLUMNS)
         grid.setColumnStretch(TILE_COLUMNS, 1)
         lay.addLayout(grid)
@@ -130,11 +157,17 @@ def expected_metadata(spec: MimufReportSpec) -> list[tuple[str, str]]:
     ]
 
 
-class ExtractPage(QWidget):
-    """Phase 02: how to get one report out of MIM@UF (or SClínico); nothing is imported here."""
+class ReportPage(QWidget):
+    """One report of phase 02: the tutorial until it has files, then its files and checks.
 
+    Files are imported only from the left bar's "Importar tudo" (no drop zone here)."""
+
+    remove_requested = Signal(int)
     skip_requested = Signal(str, bool)
-    import_requested = Signal(str)  # code: open its Importação sub-step
+    table_requested = Signal(int)  # file_id: show it on the right pane's Tabela tab
+    acknowledge_requested = Signal(str)
+    doctor_chosen = Signal(str)  # S05: use this name as the main orientador
+    layout_changed = Signal()  # the tutorial opened or closed
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -143,12 +176,26 @@ class ExtractPage(QWidget):
         self.layout_.setContentsMargins(24, 20, 24, 24)
         self.layout_.setSpacing(10)
         self.copy_buttons: list[QPushButton] = []
+        self.doctor_buttons: list[QPushButton] = []
+        self.ack_button: QPushButton | None = None
+        self.how_button: QPushButton | None = None
+        self.tutorial: QWidget | None = None
+        self.open_tutorials: set[str] = set()  # reports whose folded tutorial was opened
 
-    def show_report(self, state: ReportState, info: ProjectInfo) -> None:
+    def show_report(
+        self,
+        state: ReportState,
+        info: ProjectInfo,
+        rejected: Sequence[ImportOutcome] = (),
+        doctors: Sequence[str] = (),
+    ) -> None:
+        """``rejected``: files of the last import that weren't stored; ``doctors``: names to
+        offer when the main orientador isn't among the family doctors (S05)."""
         self.code = state.code
-        spec = state.spec
         clear(self.layout_)
         self.copy_buttons = []
+        self.doctor_buttons = []
+        self.ack_button = self.how_button = self.tutorial = None
         lay = self.layout_
         report_heading(lay, state)
         if not state.available:
@@ -156,11 +203,155 @@ class ExtractPage(QWidget):
         row = skip_row(state, self.skip_requested)
         if row is not None:
             lay.addLayout(row)
-
         lay.addSpacing(8)
-        slot_grids(lay, state, extraction=True)
+        slot_grids(lay, state)
 
-        lay.addSpacing(8)
+        refused = [issue for outcome in rejected for issue in outcome.issues]
+        if refused:
+            lay.addSpacing(6)
+            lay.addWidget(label(S.REFUSED_HEADER.format(n=len(rejected)), "section"))
+            lay.addWidget(label(S.REFUSED_NOTE, "small", wrap=True))
+            for issue in refused:
+                lay.addWidget(IssueCard(issue))
+
+        if not state.files:
+            lay.addSpacing(6)
+            lay.addWidget(label(S.NOT_IMPORTED_YET, "body", wrap=True))
+            self.tutorial = self._tutorial(state, info)
+            lay.addWidget(self.tutorial)
+            lay.addStretch(1)
+            return
+
+        self._files(state, info)
+        self._missing(state)
+        self._report_issues(state, doctors)
+        self._acknowledgement(state)
+
+        lay.addSpacing(6)
+        opened = state.code in self.open_tutorials
+        how = QPushButton(S.HIDE_HOW if opened else S.SHOW_HOW)
+        how.setProperty("variant", "link")
+        how.clicked.connect(self._toggle_tutorial)
+        self.how_button = how
+        row = QHBoxLayout()
+        row.addWidget(how)
+        row.addStretch(1)
+        lay.addLayout(row)
+        self.tutorial = self._tutorial(state, info)
+        lay.addWidget(self.tutorial)
+        self.tutorial.setVisible(opened)  # after it has a parent: never a window of its own
+        lay.addStretch(1)
+
+    # ------------------------------------------------------------------ the parts
+
+    def _files(self, state: ReportState, info: ProjectInfo) -> None:
+        """Each file, with its own errors and warnings right under it."""
+        lay = self.layout_
+        broken = sum(f.status is Status.ERROR for f in state.files)
+        lay.addSpacing(6)
+        if broken:
+            lay.addWidget(StatusLine(Status.ERROR, S.FILES_WITH_ERRORS.format(n=broken)))
+        lay.addWidget(label(S.FILES_HEADER.format(n=len(state.files)), "section"))
+        labels = {s.slot.key: s.slot.label for s in state.slots}
+        for f in state.files:
+            lay.addLayout(self._file_row(f, labels, multi_unit=len(info.units) > 1))
+            own = [i for i in state.issues if i.file_id == f.file_id]
+            if own:
+                box = QVBoxLayout()
+                box.setContentsMargins(26, 0, 0, 6)
+                box.setSpacing(6)
+                for issue in own:
+                    box.addWidget(IssueCard(issue))
+                lay.addLayout(box)
+
+    def _file_row(self, f: FileRecord, labels: dict[str, str], *, multi_unit: bool) -> QHBoxLayout:
+        row = QHBoxLayout()
+        slots = ", ".join(labels.get(k, k) for k in f.slot_keys) or f.period or "—"
+        text = f"{f.original_name} · " + S.FILE_LINE.format(slots=slots, rows=f.n_rows)
+        if multi_unit and f.unit:
+            text += f" · {f.unit}"
+        row.addWidget(StatusLine(f.status, text), 1)
+        show = QPushButton(S.SHOW_TABLE)
+        show.setProperty("variant", "link")
+        show.clicked.connect(lambda _=False, i=f.file_id: self.table_requested.emit(i))
+        row.addWidget(show)
+        remove = QPushButton(S.REMOVE_FILE)
+        remove.setIcon(icon("trash", color("muted"), 14))
+        remove.clicked.connect(lambda _=False: self._confirm_remove(f.file_id, f.original_name))
+        row.addWidget(remove)
+        return row
+
+    def _missing(self, state: ReportState) -> None:
+        """Missing extractions: 🟠, never blocking, with why complete files are better."""
+        if not state.missing:
+            return
+        frame, layout = card(S.MISSING_HEADER)
+        frame.setObjectName("MissingCard")
+        layout.addWidget(label(S.MISSING_WHY, "small", wrap=True))
+        for issue in state.missing:
+            layout.addWidget(IssueCard(issue))
+        self.layout_.addSpacing(6)
+        self.layout_.addWidget(frame)
+
+    def _report_issues(self, state: ReportState, doctors: Sequence[str]) -> None:
+        """The report's own issues (S02–S05…): not about one file, not a missing extraction."""
+        ids = {f.file_id for f in state.files}
+        issues = [i for i in state.blocking if i.file_id not in ids]
+        if not issues:
+            return
+        lay = self.layout_
+        lay.addSpacing(6)
+        lay.addWidget(label(S.REPORT_ISSUES, "section"))
+        for issue in issues:
+            lay.addWidget(IssueCard(issue))
+            if issue.check_id == "S05":
+                for name in doctors:
+                    button = QPushButton(S.USE_DOCTOR.format(name=name))
+                    button.clicked.connect(lambda _=False, n=name: self.doctor_chosen.emit(n))
+                    self.doctor_buttons.append(button)
+                    row = QHBoxLayout()
+                    row.addWidget(button)
+                    row.addStretch(1)
+                    lay.addLayout(row)
+
+    def _acknowledgement(self, state: ReportState) -> None:
+        """ "Continuar mesmo assim" for warnings other than missing extractions."""
+        if state.status is not Status.WARNING or not state.blocking:
+            return
+        lay = self.layout_
+        if state.acknowledged:
+            lay.addWidget(StatusLine(Status.VALID, S.ACKNOWLEDGE_DONE))
+            return
+        lay.addWidget(label(S.ACK_NOTE, "small", wrap=True))
+        button = QPushButton(S.ACKNOWLEDGE)
+        button.clicked.connect(lambda: self.acknowledge_requested.emit(state.code))
+        self.ack_button = button
+        row = QHBoxLayout()
+        row.addWidget(button)
+        row.addStretch(1)
+        lay.addLayout(row)
+
+    def _toggle_tutorial(self) -> None:
+        if self.tutorial is None or self.how_button is None:
+            return
+        opened = not self.tutorial.isVisible()
+        self.tutorial.setVisible(opened)
+        self.how_button.setText(S.HIDE_HOW if opened else S.SHOW_HOW)
+        if opened:
+            self.open_tutorials.add(self.code)
+        else:
+            self.open_tutorials.discard(self.code)
+        self.layout_changed.emit()
+
+    # --------------------------------------------------------------- the tutorial
+
+    def _tutorial(self, state: ReportState, info: ProjectInfo) -> QWidget:
+        """How to extract the report, and what the exported file must contain."""
+        spec = state.spec
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(10)
         how = S.HOW_TO_EXTRACT if isinstance(spec, MimufReportSpec) else S.HOW_TO_EXTRACT_SCLINICO
         steps, steps_layout = card(how)
         lines = spec.render_instructions(
@@ -190,15 +381,7 @@ class ExtractPage(QWidget):
                 layout.addWidget(label(value, "body", wrap=True))
             layout.addWidget(label(S.EXPECTED_NOTE, "small", wrap=True))
             lay.addWidget(frame)
-
-        nxt = QHBoxLayout()
-        nxt.addWidget(label(S.EXTRACT_NEXT, "small", wrap=True), 1)
-        go = QPushButton(S.GO_IMPORT)
-        go.clicked.connect(lambda: self.import_requested.emit(state.code))
-        self.go_import = go
-        nxt.addWidget(go)
-        lay.addLayout(nxt)
-        lay.addStretch(1)
+        return box
 
     def _icpc_helper(self, sets_file: str) -> QFrame:
         frame, layout = card(S.ICPC_HELPER)
@@ -232,70 +415,6 @@ class ExtractPage(QWidget):
     def _restore(button: QPushButton) -> None:
         if isValid(button):  # the page may have been rebuilt meanwhile
             button.setText(S.COPY_CODES)
-
-
-class ReportPage(QWidget):
-    """Phase 03: a report's imported files and slots. Files are imported only from the left
-    bar's "Importar tudo" (no drop zone here); how to extract is in phase 02."""
-
-    remove_requested = Signal(int)
-    skip_requested = Signal(str, bool)
-    table_requested = Signal(int)  # file_id: show it on the right pane's Tabela tab
-    extract_requested = Signal(str)  # code: open its Extração sub-step
-
-    def __init__(self, parent: QWidget | None = None) -> None:
-        super().__init__(parent)
-        self.code = ""
-        self.layout_ = QVBoxLayout(self)
-        self.layout_.setContentsMargins(24, 20, 24, 24)
-        self.layout_.setSpacing(10)
-
-    def show_report(self, state: ReportState, info: ProjectInfo) -> None:
-        self.code = state.code
-        clear(self.layout_)
-        lay = self.layout_
-        report_heading(lay, state)
-        if not state.available:
-            lay.addWidget(StatusLine(Status.PENDING, S.NOT_AVAILABLE))
-        row = skip_row(state, self.skip_requested)
-        if row is not None:
-            lay.addLayout(row)
-
-        lay.addSpacing(8)
-        slot_grids(lay, state)
-
-        hint = QHBoxLayout()
-        hint.addWidget(label(S.IMPORT_HINT, "small", wrap=True), 1)
-        how = QPushButton(S.HOW_TO_EXTRACT_LINK)
-        how.setProperty("variant", "link")
-        how.clicked.connect(lambda: self.extract_requested.emit(state.code))
-        self.how_button = how
-        hint.addWidget(how)
-        lay.addLayout(hint)
-
-        if state.files:
-            lay.addSpacing(6)
-            lay.addWidget(label(S.FILES_HEADER.format(n=len(state.files)), "section"))
-            labels = {s.slot.key: s.slot.label for s in state.slots}
-            for f in state.files:
-                row = QHBoxLayout()
-                slots = ", ".join(labels.get(k, k) for k in f.slot_keys) or f.period or "—"
-                text = f"{f.original_name} · " + S.FILE_LINE.format(slots=slots, rows=f.n_rows)
-                if len(info.units) > 1 and f.unit:
-                    text += f" · {f.unit}"
-                row.addWidget(StatusLine(f.status, text), 1)
-                show = QPushButton(S.SHOW_TABLE)
-                show.setProperty("variant", "link")
-                show.clicked.connect(lambda _=False, i=f.file_id: self.table_requested.emit(i))
-                row.addWidget(show)
-                remove = QPushButton(S.REMOVE_FILE)
-                remove.setIcon(icon("trash", color("muted"), 14))
-                remove.clicked.connect(
-                    lambda _=False, f=f: self._confirm_remove(f.file_id, f.original_name)
-                )
-                row.addWidget(remove)
-                lay.addLayout(row)
-        lay.addStretch(1)
 
     def _confirm_remove(self, file_id: int, name: str) -> None:
         answer = QMessageBox.question(self, S.REMOVE_FILE, S.REMOVE_CONFIRM.format(name=name))

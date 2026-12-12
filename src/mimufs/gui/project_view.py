@@ -1,9 +1,10 @@
-"""The project screen (TECH_SPECS §14.1): the 7 phases in a step bar across the top, the current
-phase's sub-steps on the left (in Importação, under a drop zone for everything at once), the step
-in the middle, diagnostics on the right, the validation log and the footer below.
+"""The project screen (TECH_SPECS §14.1): the 6 phases in a step bar across the top, the current
+phase's sub-steps on the left (in 02 Extração & Importação, under a drop zone for everything at
+once), the step in the middle (with its errors and warnings), metadata on the right, the
+validation log and the footer below.
 
-Every report has two sub-steps: how to extract it (02 Extração) and its imported files (03
-Importação, which ends with the "Rever e continuar" gate).
+In phase 02 every report is one sub-step: how to extract it until it has files, then its files
+and checks. The phase ends with the "Rever e continuar" gate.
 """
 
 from __future__ import annotations
@@ -35,52 +36,22 @@ from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.panes import GatePage, LockedPage, ProjectPage, ValidationPane
 from mimufs.gui.password_dialog import ask_password
-from mimufs.gui.report_page import ExtractPage, ReportPage
+from mimufs.gui.report_page import ReportPage
 from mimufs.gui.status import color, locked_icon, look, status_icon
 from mimufs.gui.stepper import StepBar
 from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 ROLE = Qt.ItemDataRole.UserRole
-#: ("project",) ("extract", code) ("report", code) ("gate",) ("locked", "04", n)
+#: ("project",) ("report", code) ("gate",) ("locked", "03", n)
 Key = tuple[str, ...]
-EXTRACT, IMPORT = S.EXTRACT_PHASE, S.IMPORT_PHASE
+IMPORT = S.IMPORT_PHASE
 #: (archive name, the previous try was wrong) -> the password, or None to skip the archive
 PasswordPrompt = Callable[[str, bool], "str | None"]
 
 
-def extracted(state: ReportState) -> int:
-    """Slots with at least one file: what has been extracted (whatever its checks say)."""
-    return sum(bool(s.file_ids) for s in state.slots)
-
-
-def extract_status(state: ReportState) -> Status:
-    """A report in phase 02: 🟢 every slot has a file; 🟠 some; ⚪ none (or skipped)."""
-    if state.skipped:
-        return Status.SKIPPED
-    n = extracted(state)
-    if state.slots and n == len(state.slots):
-        return Status.VALID
-    return Status.WARNING if n else Status.PENDING
-
-
-def extract_phase_status(states: Sequence[ReportState]) -> Status:
-    """Phase 02: 🟢 when every required report is extracted (optional ones may be skipped or
-    left out); ⚪ before the first file; 🟠 in between."""
-    if not any(s.files for s in states):
-        return Status.PENDING
-
-    def done(s: ReportState) -> bool:
-        status = extract_status(s)
-        return status in (Status.VALID, Status.SKIPPED) or (
-            status is Status.PENDING and (not s.spec.required or not s.available)
-        )
-
-    return Status.VALID if all(done(s) for s in states) else Status.WARNING
-
-
 def phase_status(states: Sequence[ReportState]) -> Status:
-    """Phase 03: 🟢 when every report passes; 🔴 on any error; ⚪ before the first import."""
+    """Phase 02: 🟢 when every report passes; 🔴 on any error; ⚪ before the first import."""
     if all(s.passes for s in states) and any(s.files for s in states):
         return Status.VALID
     if any(s.status is Status.ERROR for s in states):
@@ -109,7 +80,7 @@ class ProjectView(QWidget):
         self.states: dict[str, ReportState] = {}
         self.items: dict[Key, QTreeWidgetItem] = {}
         self.steps: dict[str, list[Key]] = {}  # phase number -> its sub-steps, in order
-        self.headers: list[QTreeWidgetItem] = []  # group titles in phases 02 and 03
+        self.headers: list[QTreeWidgetItem] = []  # group titles in phase 02
         self.rows: dict[str, list[QTreeWidgetItem]] = {}  # phase -> its rows in the left bar
         self.last_in_phase: dict[str, Key] = {}  # reopen a phase where it was left
         self.current: Key = ("project",)
@@ -200,21 +171,18 @@ class ProjectView(QWidget):
         self.stack = QStackedWidget()
         self.project_page = ProjectPage()
         self.project_page.save_requested.connect(self._save_info)
-        self.extract_page = ExtractPage()
-        self.extract_page.skip_requested.connect(self._skip)
-        self.extract_page.import_requested.connect(lambda code: self.select(("report", code)))
         self.report_page = ReportPage()
         self.report_page.remove_requested.connect(self._remove_file)
         self.report_page.skip_requested.connect(self._skip)
-        self.report_page.extract_requested.connect(lambda code: self.select(("extract", code)))
+        self.report_page.acknowledge_requested.connect(self._acknowledge)
+        self.report_page.doctor_chosen.connect(self._choose_doctor)
         self.gate_page = GatePage()
         self.gate_page.open_report.connect(lambda code: self.select(("report", code)))
         self.gate_page.acknowledge_requested.connect(self._acknowledge)
         self.gate_page.skip_requested.connect(self._skip)
         self.locked_page = LockedPage()
         self.scrolls: dict[QWidget, FitScrollArea] = {}
-        pages = (self.project_page, self.extract_page, self.report_page, self.gate_page,
-                 self.locked_page)  # fmt: skip
+        pages = (self.project_page, self.report_page, self.gate_page, self.locked_page)
         for page in pages:
             area = FitScrollArea(page)
             self.scrolls[page] = area
@@ -225,11 +193,10 @@ class ProjectView(QWidget):
                      self.project_page.orientadores.rows_changed,
                      self.project_page.periods.changed):  # fmt: skip
             rows.connect(refit)
+        self.report_page.layout_changed.connect(self.scrolls[self.report_page].refit_later)
         content = self.stack
 
         self.pane = ValidationPane(self.project.file_table)
-        self.pane.acknowledge_requested.connect(self._acknowledge)
-        self.pane.doctor_chosen.connect(self._choose_doctor)
         self.pane.setMinimumWidth(340)
         self.report_page.table_requested.connect(self.pane.show_table)
 
@@ -277,8 +244,7 @@ class ProjectView(QWidget):
         for number, _name in S.PHASES:
             if number == "01":
                 self._leaf(("project",), S.PHASE_SUBSTEPS["01"][0])
-            elif number in (EXTRACT, IMPORT):
-                kind = "extract" if number == EXTRACT else "report"
+            elif number == IMPORT:
                 for group in order:
                     header = QTreeWidgetItem(self.nav, [group.upper(), ""])
                     header.setFlags(Qt.ItemFlag.NoItemFlags)
@@ -290,9 +256,8 @@ class ProjectView(QWidget):
                     self.headers.append(header)
                     self.rows.setdefault(number, []).append(header)
                     for code in groups[group]:
-                        self._leaf((kind, code), self.project.specs[code].nav_title)
-                if number == IMPORT:
-                    self._leaf(("gate",), S.GATE)
+                        self._leaf(("report", code), self.project.specs[code].nav_title)
+                self._leaf(("gate",), S.GATE)
             else:
                 for n, sub in enumerate(S.PHASE_SUBSTEPS.get(number, ())):
                     self._leaf(("locked", number, str(n)), sub)
@@ -319,14 +284,12 @@ class ProjectView(QWidget):
     def phase_of(self, key: Key) -> str:
         if key[0] == "project":
             return "01"
-        if key[0] == "extract":
-            return EXTRACT
         if key[0] in ("report", "gate"):
             return IMPORT
         return key[1]
 
     def _first_report_key(self) -> Key:
-        return self.substeps(EXTRACT)[0]
+        return self.substeps(IMPORT)[0]
 
     def refresh(self) -> None:
         """Re-read the project and update every visible part."""
@@ -350,12 +313,6 @@ class ProjectView(QWidget):
                 item.setIcon(0, status_icon(state.status))
                 item.setText(1, f"{state.filled}/{len(state.slots)}")
                 item.setToolTip(0, f"{state.code} · {look(state.status).label}")
-            elif key[0] == "extract":
-                state = self.states[key[1]]
-                status = extract_status(state)
-                item.setIcon(0, status_icon(status))
-                item.setText(1, f"{extracted(state)}/{len(state.slots)}")
-                item.setToolTip(0, f"{state.code} · {S.EXTRACT_STATE_TEXT[status.name]}")
             elif key[0] == "gate":
                 item.setIcon(0, status_icon(Status.VALID if self.gate_passes else Status.PENDING))
             elif key[0] == "project":
@@ -367,11 +324,6 @@ class ProjectView(QWidget):
         for number, _name in S.PHASES:
             if number == "01":
                 self.stepbar.set_status(number, Status.VALID)
-            elif number == EXTRACT:
-                complete = sum(extract_status(s) in (Status.VALID, Status.SKIPPED) for s in states)
-                self.stepbar.set_status(
-                    number, extract_phase_status(states), f"{complete}/{len(states)}"
-                )
             elif number == IMPORT:
                 self.stepbar.set_status(number, phase_status(states), done)
             else:
@@ -440,40 +392,27 @@ class ProjectView(QWidget):
         phase_name = dict(S.PHASES)[phase]
         crumbs = [f"{phase} {phase_name}"]
         rejected = [o for o in self.last_outcomes if o.file_id is None]
-        # Extração is a tutorial: no diagnostics to show beside it
-        self.pane.setVisible(key[0] not in ("gate", "extract") or bool(rejected))
+        self.pane.setVisible(key[0] != "gate")  # the gate is a table of every report
         if key[0] == "project":
             self.project_page.show_info(info, self.project.folder, self.project.family_doctors())
             self._show_page(self.project_page)
             self.pane.show_message(S.METADATA, str(self.project.db_path))
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])
-        elif key[0] == "extract":
-            state = self.states[key[1]]
-            self.extract_page.show_report(state, info)
-            self._show_page(self.extract_page)
-            if rejected:
-                self.pane.show_rejected(rejected)
-            crumbs += [state.spec.group, state.code]
         elif key[0] == "report":
             state = self.states[key[1]]
-            self.report_page.show_report(state, info)
-            self._show_page(self.report_page)
-            card = build_card(self.project, state)
             mine = [o for o in rejected if o.code in (None, state.code)]
             doctors = (
                 self.project.doctor_candidates(state.code)
                 if any(i.check_id == "S05" for i in state.issues)
                 else []
             )
-            self.pane.show_report(state, card, mine, doctors)
+            self.report_page.show_report(state, info, mine, doctors)
+            self._show_page(self.report_page)
+            self.pane.show_report(state, build_card(self.project, state))
             crumbs += [state.spec.group, state.code]
         elif key[0] == "gate":
-            self.gate_page.show_overview(list(self.states.values()))
+            self.gate_page.show_overview(list(self.states.values()), rejected)
             self._show_page(self.gate_page)
-            if rejected:
-                self.pane.show_rejected(rejected)
-            else:
-                self.pane.show_message(S.GATE_TITLE, S.GATE_BODY)
             crumbs.append(S.GATE)
         else:
             title = S.PHASE_SUBSTEPS.get(phase, ("",))[int(key[2])] if len(key) > 2 else phase_name

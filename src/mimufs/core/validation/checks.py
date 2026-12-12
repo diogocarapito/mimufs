@@ -57,7 +57,7 @@ def column_letter(index: int) -> str:
 def _issue(ctx: FileCtx, template: str, severity: Status, where: str, **values: object) -> Issue:
     message, hint = M.text(template, **values)
     location = f"{ctx.name} · {where}" if where else ctx.name
-    return Issue(template.split(".")[0], severity, message, location, hint, ctx.file_id)
+    return Issue(template.split(".")[0], severity, message, location, hint, ctx.file_id, template)
 
 
 def _values(raw: RawSheet, key: str) -> tuple[list[str], str]:
@@ -371,7 +371,7 @@ def check_file(
     if project.multi_unit:
         placement = for_unit(placement, unit) if unit else replace(placement, slot_keys=())
     placed = [
-        Issue(i.check_id, i.severity, i.message, i.location, i.fix_hint, file_id)
+        Issue(i.check_id, i.severity, i.message, i.location, i.fix_hint, file_id, i.rule)
         for i in placement.issues
     ]
     issues = placed + [issue for check in FILE_CHECKS.values() for issue in check(ctx)]

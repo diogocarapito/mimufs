@@ -60,7 +60,7 @@ SEVERITY_ERROR = "Erro"
 COUNTS_FOOTER = "{ok} ok · {warn} aviso · {err} erro · {pending} falta"
 
 # Home: recent projects and dictionaries
-RECENT_PROGRESS = "Passo 03 · {done}/{total} relatórios"
+RECENT_PROGRESS = "Passo 02 · {done}/{total} relatórios"
 RECENT_OPENED = "Aberto {when}"
 RECENT_MISSING = "Projeto não encontrado"
 RECENT_REMOVE = "Remover da lista"
@@ -105,7 +105,7 @@ OPEN_FAILED = "Não foi possível abrir o projeto"
 NEW_PROJECT_TITLE = "Novo projeto"
 NEW_PROJECT_SUBTITLE = (
     "Preencha os dados do projeto: pode alterá-los depois. Depois de criar, o mimufs abre o "
-    "passo 02 Extração."
+    "passo 02 Extração & Importação."
 )
 FIELD_UNIT = "Unidade *"
 FIELD_UNIT_HELP = (
@@ -162,22 +162,20 @@ PROJECT_ORIENTADOR = "Orientador: {name}"
 PROJECT_UNITS = "+ {others}"
 PHASES = (
     ("01", "Projeto"),
-    ("02", "Extração"),
-    ("03", "Importação"),
-    ("04", "Agregação"),
-    ("05", "Qualidade dos dados"),
-    ("06", "Normalização"),
-    ("07", "Tabelas & Exportação"),
+    ("02", "Extração & Importação"),
+    ("03", "Agregação"),
+    ("04", "Qualidade dos dados"),
+    ("05", "Normalização"),
+    ("06", "Tabelas & Exportação"),
 )
-#: the phase that teaches how to extract, the one that imports and checks (its last sub-step
-#: is the gate), and the last phase
-EXTRACT_PHASE, IMPORT_PHASE, LAST_PHASE = "02", "03", "07"
+#: the phase with one sub-step per report (its last sub-step is the gate), and the last phase
+IMPORT_PHASE, LAST_PHASE = "02", "06"
 PHASE_SUBSTEPS = {
     "01": ("Dados do projeto",),
-    "04": ("Construir dataset", "Saídas da lista"),
-    "05": ("Regras de qualidade",),
-    "06": ("Tipos de consulta",),
-    "07": ("Tabelas e exportação",),
+    "03": ("Construir dataset", "Saídas da lista"),
+    "04": ("Regras de qualidade",),
+    "05": ("Tipos de consulta",),
+    "06": ("Tabelas e exportação",),
 }
 GROUP_ORDER = (
     "Consultas", "Inscritos", "Indicadores", "Problemas", "Doenças", "Medicação & MCDT",
@@ -189,7 +187,7 @@ NEXT = "Seguinte ›"
 SUBSTEP_OF = "Sub-passo {n} de {total}"
 PHASE_LOCKED_TITLE = "Este passo ainda não está disponível"
 PHASE_LOCKED_BODY = (
-    "Termine «Rever e continuar» na Importação. A agregação dos dados chega numa próxima "
+    "Termine «Rever e continuar» no passo 02. A agregação dos dados chega numa próxima "
     "versão do mimufs."
 )
 
@@ -229,7 +227,27 @@ IMPORT_HINT = (
     "relatório e a extração pelo conteúdo de cada ficheiro, e confirma que o cabeçalho está "
     "completo (nome, filtro, páginas e colunas)."
 )
-HOW_TO_EXTRACT_LINK = "Como extrair ›"
+NOT_IMPORTED_YET = (
+    "Ainda não há ficheiros deste relatório. Siga os passos abaixo e largue os ficheiros "
+    "exportados em «Importar tudo», à esquerda: o mimufs reconhece o relatório e a extração "
+    "pelo conteúdo de cada ficheiro."
+)
+SHOW_HOW = "Como extrair ▸"
+HIDE_HOW = "Como extrair ▾"
+FILES_WITH_ERRORS = (
+    "{n} ficheiro(s) com erros: corrija-os (exporte de novo) ou remova-os para poder continuar."
+)
+REFUSED_HEADER = "RECUSADOS NA ÚLTIMA IMPORTAÇÃO · {n}"
+REFUSED_NOTE = "Estes ficheiros não foram guardados no projeto."
+MISSING_HEADER = "EXTRAÇÕES EM FALTA"
+MISSING_WHY = (
+    "Pode avançar sem elas: extrações em falta não bloqueiam o passo seguinte. Ainda assim, "
+    "recomendamos o relatório completo: os meses, lotes ou dados em falta ficam vazios no "
+    "dataset, e as contagens, médias e indicadores calculados a partir dele ficam subestimados, "
+    "sem nada nas tabelas finais que o assinale."
+)
+REPORT_ISSUES = "AVISOS DO RELATÓRIO"
+ACK_NOTE = "Estes avisos não impedem o uso dos dados, mas têm de ser confirmados para continuar."
 EXPECTED_METADATA = "O FICHEIRO EXPORTADO DEVE TER"
 EXPECTED_TITLE = "Nome do relatório (1.ª linha)"
 EXPECTED_FILTER = "Filtro do relatório (os parâmetros pedidos)"
@@ -241,18 +259,6 @@ EXPECTED_NOTE = (
     "Ao importar, o mimufs confirma cada um destes pontos. Não edite o ficheiro depois de o "
     "exportar."
 )
-EXTRACT_NEXT = (
-    "Depois de exportar, importe os ficheiros no passo 03 Importação: pode importar todos de uma "
-    "vez."
-)
-GO_IMPORT = "Ir para a Importação ›"
-#: a report's status in phase 02 (the left bar's tooltip), by Status name
-EXTRACT_STATE_TEXT = {
-    "PENDING": "Por extrair",
-    "SKIPPED": "Dispensado",
-    "VALID": "Extraído",
-    "WARNING": "Extração incompleta",
-}
 
 # Password for an encrypted .zip/.7z
 PASSWORD_TITLE = "Arquivo protegido"
@@ -285,13 +291,9 @@ LEVELS = {
     "family": "Família",
 }
 
-# Validation pane and log
-DIAGNOSTICS = "DIAGNÓSTICO"
-NO_ISSUES = "Sem problemas."
+# Metadata pane and log
 METADATA = "METADADOS"
 TAB_METADATA = "Metadados"
-TAB_DIAGNOSTICS = "Diagnóstico"
-TAB_DIAGNOSTICS_COUNT = "Diagnóstico ({n})"
 TAB_TABLE = "Tabela"
 TABLE_FILE = "Ficheiro"
 TABLE_SIZE = "{rows} linhas · {cols} colunas"
@@ -302,7 +304,6 @@ COPY_SUMMARY = "copiar resumo"
 ACKNOWLEDGE = "Continuar mesmo assim"
 ACKNOWLEDGE_DONE = "Avisos confirmados. Pode continuar."
 USE_DOCTOR = "Usar «{name}»"
-LAST_IMPORT = "ÚLTIMA IMPORTAÇÃO"
 LOG_TITLE = "REGISTO DE VALIDAÇÃO"
 LOG_SUMMARY = "{files} ficheiros · {seconds} s"
 

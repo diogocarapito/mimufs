@@ -25,11 +25,10 @@ from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import RecentCard
 from mimufs.gui.main_window import MainWindow
 from mimufs.gui.new_project import NewProjectPage, NewProjectView
-from mimufs.gui.panes import IssueCard
 from mimufs.gui.password_dialog import PasswordDialog
 from mimufs.gui.project_view import ROLE, ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog
-from mimufs.gui.report_page import SlotTile
+from mimufs.gui.report_page import IssueCard, SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
 from mimufs.gui.widgets import DropZone
@@ -67,8 +66,10 @@ def import_and_wait(qtbot: QtBot, view: ProjectView, paths: list[Path], code: st
     qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
 
 
-def pane_texts(view: ProjectView, name: str) -> list[str]:
-    return [w.text() for w in view.pane.findChildren(QLabel) if w.objectName() == name]
+def page_texts(view: ProjectView, name: str | None = None) -> list[str]:
+    """Label texts in the middle of the screen (where errors and warnings are shown)."""
+    labels = view.report_page.findChildren(QLabel)
+    return [w.text() for w in labels if name is None or w.objectName() == name]
 
 
 def nav_status(view: ProjectView, code: str) -> str:
@@ -97,16 +98,15 @@ def test_broken_fixtures_show_the_right_status_and_messages(
         problems = []
         if nav_status(view, sc.code) != look(expected).label:
             problems.append(f"left bar {nav_status(view, sc.code)!r}")
-        tab = view.pane.DIAGNOSTICS_TAB if sc.expect else view.pane.METADATA_TAB
-        if view.pane.current_tab() != tab:
+        if view.pane.current_tab() != view.pane.METADATA_TAB:
             problems.append(f"opened on tab {view.pane.current_tab()}")
-        where = " | ".join(pane_texts(view, "IssueWhere"))
+        where = " | ".join(page_texts(view, "IssueWhere"))
         for check_id, severity in sc.expect:
             if f"{severity_label(severity)} {check_id}" not in where:
                 problems.append(f"no card for {check_id}")
-        messages = " | ".join(pane_texts(view, "IssueMessage"))
+        messages = " | ".join(page_texts(view, "IssueMessage"))
         problems += [f"missing text {t!r}" for t in sc.contains if t not in messages]
-        if len(view.pane.findChildren(IssueCard)) < len(sc.expect):
+        if len(view.report_page.findChildren(IssueCard)) < len(sc.expect):
             problems.append("too few issue cards")
         states = tile_states(view)
         if any(cid.startswith("V") and sev is Status.ERROR for cid, sev in sc.expect) and (
@@ -125,8 +125,8 @@ def test_refused_files_are_explained(
     paths = [broken_scenarios[n].files[0] for n in ("V01_html", "V01_corrupt", "V02_unknown")]
     import_and_wait(qtbot, view, paths, "P01.01.L01")
     view.select(("report", "P01.01.L01"))
-    assert S.LAST_IMPORT in [w.text() for w in view.pane.findChildren(QLabel)]
-    messages = " | ".join(pane_texts(view, "IssueMessage"))
+    assert S.REFUSED_HEADER.format(n=3) in page_texts(view)
+    messages = " | ".join(page_texts(view, "IssueMessage"))
     assert "não é um Excel verdadeiro" in messages
     assert "danificado" in messages
     assert "Relatório não reconhecido" in messages
@@ -149,21 +149,39 @@ def test_gate_unlocks_after_a_complete_import(
     assert view.gate_passes
     assert view.next.isEnabled()
     view.next.click()
-    assert view.current == ("locked", "04", "0")
+    assert view.current == ("locked", "03", "0")
     total = len(view.project.report_codes())
     assert view.progress == S.RECENT_PROGRESS.format(done=total, total=total)
 
 
-def test_acknowledge_warnings_from_the_pane(
+def test_missing_extractions_warn_without_blocking(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, broken_scenarios: dict[str, Scenario]
 ) -> None:
+    """A missing month: 🟠 with why complete files are better, but nothing to confirm."""
     view = open_project(window, tmp_path / "p")
     import_and_wait(qtbot, view, list(broken_scenarios["S01_missing_month"].files))
     view.select(("report", "P04.01.L05"))
-    (button,) = [b for b in view.pane.findChildren(QPushButton) if b.text() == S.ACKNOWLEDGE]
+    assert nav_status(view, "P04.01.L05") == S.STATUS_WARNING
+    texts = page_texts(view)
+    assert S.MISSING_HEADER in texts
+    assert S.MISSING_WHY in texts
+    assert view.report_page.ack_button is None
+    assert view.states["P04.01.L05"].passes
+
+
+def test_acknowledge_warnings_in_the_middle(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, broken_scenarios: dict[str, Scenario]
+) -> None:
+    view = open_project(window, tmp_path / "p")
+    import_and_wait(qtbot, view, list(broken_scenarios["V11_same_file"].files))
+    view.select(("report", "P01.01.L03"))
+    assert not view.states["P01.01.L03"].passes
+    assert S.ACK_NOTE in page_texts(view)
+    button = view.report_page.ack_button
+    assert button is not None
     button.click()
-    assert view.states["P04.01.L05"].acknowledged
-    assert S.ACKNOWLEDGE_DONE in [w.text() for w in view.pane.findChildren(QLabel)]
+    assert view.states["P01.01.L03"].acknowledged
+    assert S.ACKNOWLEDGE_DONE in page_texts(view)
     assert "0 aviso" in view.counts.text()
 
 
@@ -181,7 +199,7 @@ def test_pick_the_doctor_name_from_the_list(
     import_and_wait(qtbot, view, paths)
     view.select(("report", "P01.01.L01"))
     assert nav_status(view, "P01.01.L01") == S.STATUS_WARNING
-    first = view.pane.doctor_buttons[0]
+    first = view.report_page.doctor_buttons[0]
     assert first.text() == S.USE_DOCTOR.format(name="MEDICO SINTETICO UM: M 00001")
     first.click()
     assert view.project.info.orientadores == (
@@ -204,14 +222,18 @@ def test_remove_a_duplicate(
     assert nav_status(view, "P01.01.L03") == S.STATUS_VALID
 
 
-def test_right_pane_tabs_and_raw_table(
+def test_right_pane_shows_metadata_and_raw_table(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
+    """The right pane has no issues (they are in the middle): Metadados and Tabela only."""
     view = open_project(window, tmp_path / "p")
     pane = view.pane
     view.select(("report", "P01.01.L01"))
-    assert pane.current_tab() == pane.METADATA_TAB  # nothing to diagnose yet
-    assert pane.tabs.tabText(pane.DIAGNOSTICS_TAB) == S.TAB_DIAGNOSTICS
+    assert [pane.tabs.tabText(i) for i in range(pane.tabs.count())] == [
+        S.TAB_METADATA,
+        S.TAB_TABLE,
+    ]
+    assert pane.current_tab() == pane.METADATA_TAB
     pane.tabs.setCurrentIndex(pane.TABLE_TAB)
     assert pane.table.empty.isVisible()
     fixture = synthetic_fixtures["valid/P01.01.L01/2024-12"]
@@ -224,17 +246,13 @@ def test_right_pane_tabs_and_raw_table(
     raw = view.project.load_sheet(view.project.files()[0].file_id)
     assert model.headerData(0, Qt.Orientation.Horizontal) == raw.header[0]
     assert model.data(model.index(0, 0)) == (raw.rows["c0"][0] or "")
-    # a report with issues opens on Diagnóstico, its tab saying how many
+    # issues stay in the middle, under their file; the pane stays on what it showed
     pane.tabs.setCurrentIndex(pane.METADATA_TAB)
-    view.select(("report", "P01.01.L03"))
-    assert pane.current_tab() == pane.METADATA_TAB
-    import_and_wait(qtbot, view, [synthetic_fixtures["valid/P01.01.L03/2024-12"].path])
     import_and_wait(qtbot, view, [fixture.path])  # the same file again: V11
     view.select(("report", "P01.01.L01"))
-    assert pane.current_tab() == pane.DIAGNOSTICS_TAB
-    n = len(view.states["P01.01.L01"].issues)
-    assert pane.tabs.tabText(pane.DIAGNOSTICS_TAB) == S.TAB_DIAGNOSTICS_COUNT.format(n=n)
-    assert not pane.tabs.tabIcon(pane.DIAGNOSTICS_TAB).isNull()
+    assert pane.current_tab() == pane.METADATA_TAB
+    assert not pane.findChildren(IssueCard)
+    assert any("V11" in t for t in page_texts(view, "IssueWhere"))
     # "Ver tabela" next to a file opens it on the Tabela tab
     (show, *_) = [b for b in view.report_page.findChildren(QPushButton)
                   if b.text() == S.SHOW_TABLE]  # fmt: skip
@@ -274,40 +292,45 @@ def test_clean_layout(window: MainWindow, tmp_path: Path) -> None:
     assert "*.pdf" in S.IMPORT_FILTER
 
 
-def test_extraction_and_import_are_separate_steps(
+def test_report_page_follows_the_report_state(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
-    """02 Extração teaches (no import, no diagnostics); 03 Importação imports and checks."""
+    """One sub-step per report: the tutorial until it has files, then the files and checks,
+    with the tutorial folded behind "Como extrair"."""
     view = open_project(window, tmp_path / "p")
     assert view.current == view.substeps("02")[0]
-    assert view.current[0] == "extract"
-    view.select(("extract", "P01.01.L01"))
-    texts = [w.text() for w in view.extract_page.findChildren(QLabel)]
+    assert view.current[0] == "report"
+    view.select(("report", "P01.01.L01"))
+    texts = page_texts(view)
+    assert S.NOT_IMPORTED_YET in texts
     assert S.HOW_TO_EXTRACT in texts
     assert S.EXPECTED_METADATA in texts  # what the import will check
     assert "P01.01.L01. Inscritos > Utente" in texts
     assert "Mês, Unidade Funcional / Polo Hospitalar" in texts
     assert any("sem título: Nome" in t for t in texts)
-    assert not view.pane.isVisible()
-    assert not view.drop_box.isVisible()
-    assert view.items[("extract", "P01.01.L01")].text(1) == "0/1"
-    # the import page has no tutorial, but links to it
-    view.extract_page.go_import.click()
-    assert view.current == ("report", "P01.01.L01")
-    assert S.HOW_TO_EXTRACT not in [w.text() for w in view.report_page.findChildren(QLabel)]
+    assert view.report_page.how_button is None  # nothing to fold yet
     assert view.pane.isVisible()
-    # one of the 5 biometrics extracted: the tiles say only what is there
+    assert view.drop_box.isVisible()
+    assert view.items[("report", "P01.01.L01")].text(1) == "0/1"
+    # one of the 5 biometrics imported: its file, the missing ones, the tutorial folded
     import_and_wait(qtbot, view, [synthetic_fixtures["valid/P10.01.L01/peso"].path])
-    assert view.items[("extract", "P10.01.L01")].text(1) == "1/5"
-    view.select(("extract", "P10.01.L01"))
-    tiles = [t.findChild(QLabel, "SlotTileState").text()
-             for t in view.extract_page.findChildren(SlotTile)]  # fmt: skip
-    assert tiles == [S.EXTRACT_STATE_TEXT["VALID"]] + [S.EXTRACT_STATE_TEXT["PENDING"]] * 4
     view.select(("report", "P10.01.L01"))
-    view.report_page.how_button.click()
-    assert view.current == ("extract", "P10.01.L01")
-    tooltip = view.items[("extract", "P10.01.L01")].toolTip(0)
-    assert tooltip == f"P10.01.L01 · {S.EXTRACT_STATE_TEXT['WARNING']}"
+    assert view.items[("report", "P10.01.L01")].text(1) == "1/5"
+    texts = page_texts(view)
+    assert S.FILES_HEADER.format(n=1) in texts
+    assert S.MISSING_WHY in texts
+    assert S.NOT_IMPORTED_YET not in texts
+    page = view.report_page
+    assert page.tutorial is not None
+    assert page.how_button is not None
+    assert not page.tutorial.isVisibleTo(page)
+    assert page.how_button.text() == S.SHOW_HOW
+    page.how_button.click()
+    assert page.tutorial.isVisibleTo(page)
+    assert page.how_button.text() == S.HIDE_HOW
+    view.refresh()  # stays open for this report
+    assert view.report_page.tutorial is not None
+    assert view.report_page.tutorial.isVisibleTo(view.report_page)
 
 
 def test_report_sections(window: MainWindow, tmp_path: Path) -> None:
@@ -318,19 +341,18 @@ def test_report_sections(window: MainWindow, tmp_path: Path) -> None:
     assert view.project.specs["P05.R01"].group == "Doenças"
     assert view.project.specs["P05.01.L02"].group == "Doenças"
     for hidden in ("P06.01.R02", "P07.01.01.L01", "P01.01.L04", "P02.01.R04"):
-        assert ("extract", hidden) not in view.items
         assert ("report", hidden) not in view.items
 
 
 def test_import_shows_incomplete_metadata(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, broken_scenarios: dict[str, Scenario]
 ) -> None:
-    """V13: a file without its «Páginas» section is flagged in Diagnóstico."""
+    """V13: a file without its «Páginas» section is flagged under the file."""
     view = open_project(window, tmp_path / "p")
     import_and_wait(qtbot, view, list(broken_scenarios["V13_no_pages_section"].files))
     view.select(("report", "P07.03.01.L01"))
     assert nav_status(view, "P07.03.01.L01") == S.STATUS_WARNING
-    assert any("Falta a secção «Páginas»" in t for t in pane_texts(view, "IssueMessage"))
+    assert any("Falta a secção «Páginas»" in t for t in page_texts(view, "IssueMessage"))
 
 
 def test_footer_navigation(window: MainWindow, tmp_path: Path) -> None:
@@ -351,32 +373,31 @@ def test_step_bar_shows_each_phase_status(
     view = open_project(window, tmp_path / "p")
     items = view.stepbar.items
     assert [i.number for i in items.values()] == [n for n, _ in S.PHASES]
-    assert [items[n].state for n in ("01", "02", "03")] == ["ok", "pend", "pend"]
-    assert all(items[n].state == "locked" for n in ("04", "05", "06", "07"))
-    assert items["04"].state_label.text() == S.PHASE_STATE["locked"]
-    assert items["02"].property("current") is True  # a new project opens on Extração
+    assert [items[n].state for n in ("01", "02")] == ["ok", "pend"]
+    assert all(items[n].state == "locked" for n in ("03", "04", "05", "06"))
+    assert items["03"].state_label.text() == S.PHASE_STATE["locked"]
+    assert items["02"].property("current") is True  # a new project opens on 02
     import_and_wait(qtbot, view, [next(f.path for f in synthetic_fixtures.values()
                                        if f.kind == "valid")])  # fmt: skip
-    for number in ("02", "03"):
-        assert items[number].state == "warn"
-        assert items[number].state_label.text().startswith(S.PHASE_STATE["warn"])
-        assert not items[number].icon.pixmap().isNull()  # icon + colour + label (rule 7)
+    assert items["02"].state == "warn"
+    assert items["02"].state_label.text().startswith(S.PHASE_STATE["warn"])
+    assert not items["02"].icon.pixmap().isNull()  # icon + colour + label (rule 7)
 
 
 def test_step_bar_scopes_the_left_bar(window: MainWindow, tmp_path: Path) -> None:
     view = open_project(window, tmp_path / "p")
     view.select(("report", "P04.01.L05"))
     visible = [k for k, item in view.items.items() if not item.isHidden()]
-    assert visible == view.substeps("03")
-    assert view.drop_box.isVisible()  # "Importar tudo" only in Importação
-    view.stepbar.items["02"].clicked.emit("02")
-    assert view.current == view.substeps("02")[0]
-    assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("02")
-    assert not view.drop_box.isVisible()
-    assert view.stepbar.items["02"].property("current") is True
-    view.stepbar.items["04"].clicked.emit("04")
-    assert view.current == view.substeps("04")[0]
+    assert visible == view.substeps("02")
+    assert view.drop_box.isVisible()  # "Importar tudo" only in 02
     view.stepbar.items["03"].clicked.emit("03")
+    assert view.current == view.substeps("03")[0]
+    assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("03")
+    assert not view.drop_box.isVisible()
+    assert view.stepbar.items["03"].property("current") is True
+    view.stepbar.items["01"].clicked.emit("01")
+    assert view.current == ("project",)
+    view.stepbar.items["02"].clicked.emit("02")
     assert view.current == ("report", "P04.01.L05")  # back where it was left
 
 
@@ -423,13 +444,13 @@ def test_password_dialog(qtbot: QtBot) -> None:
 
 def test_icpc_codes_are_copied(window: MainWindow, tmp_path: Path) -> None:
     view = open_project(window, tmp_path / "p")
-    view.select(("extract", "P04.01.L01"))
-    assert len(view.extract_page.copy_buttons) == 3
-    view.extract_page.copy_buttons[2].click()
+    view.select(("report", "P04.01.L01"))
+    assert len(view.report_page.copy_buttons) == 3
+    view.report_page.copy_buttons[2].click()
     text = QGuiApplication.clipboard().text()
     assert text.startswith("S74, S75")
     assert text.count(",") == 231
-    assert view.extract_page.copy_buttons[2].text() == S.COPIED
+    assert view.report_page.copy_buttons[2].text() == S.COPIED
 
 
 def test_edit_project_info_revalidates(
@@ -475,8 +496,7 @@ def test_project_page_edits_units_and_orientadores(
     headings = [w.text() for w in view.report_page.findChildren(QLabel)]
     assert mf.UNIT in headings
     assert OTHER_UNIT in headings
-    view.select(("extract", "P01.01.L03"))
-    steps = [w.text() for w in view.extract_page.findChildren(QLabel)]
+    steps = page_texts(view)  # no files yet: the tutorial is open
     assert S.EXTRACT_PER_UNIT.format(units=f"{mf.UNIT} · {OTHER_UNIT}") in steps
 
 
@@ -787,7 +807,8 @@ def test_new_project_opens_on_the_project_screen(
     qtbot: QtBot, window: MainWindow, tmp_path: Path
 ) -> None:
     """ "+ Novo projeto" goes straight to 01 Projeto (no dialog); the project is written only
-    on "Criar projeto", which then opens 02 Extração. Cancelar leaves nothing on disk."""
+    on "Criar projeto", which then opens 02 Extração & Importação. Cancelar leaves nothing on
+    disk."""
     window.home.new_button.click()
     new = window.new_view
     assert new is not None
@@ -796,7 +817,7 @@ def test_new_project_opens_on_the_project_screen(
     items = new.stepbar.items
     assert items["01"].property("current") is True
     assert items["01"].state == "pend"
-    assert all(items[n].state == "locked" for n in ("02", "03", "04", "05", "06", "07"))
+    assert all(items[n].state == "locked" for n in ("02", "03", "04", "05", "06"))
     new.cancel_button.click()
     assert window.pages.currentWidget() is window.home
     assert window.new_view is None

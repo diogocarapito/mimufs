@@ -78,12 +78,12 @@ Family medicine units (USF/UCSP) in Portugal hold a large amount of clinical act
 
 The app is a **linear wizard with a persistent step list**. Each step has a status badge, and later steps unlock when earlier ones pass.
 
-**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**. The phases (01–07) sit in a horizontal **step bar** under the title bar, in order, each with its status as icon + colour + label (✓ Concluído green, ⚠ Incompleto amber, ⊗ Com erros red, ○ Por fazer / 🔒 Bloqueado grey); clicking one opens it where it was left (locked phases open as a preview). The **left bar** lists only the current phase's sub-steps. **Extraction and import are separate phases** (decided 2026-12-09): in **02 Extração** every report is a sub-step that teaches how to get it out of MIM@UF (or SClínico), with no import and no diagnostics pane; in **03 Importação** the left bar starts with an **"Importar tudo" drop zone** for files, folders and `.zip`/`.7z` archives, every report is a sub-step showing its imported files and checks, and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
+**Navigation model (chosen UI direction: "B v2 — console"; mockups in `docs/ui/`).** Each phase below is a big step made of small **sub-steps**. The phases (01–06) sit in a horizontal **step bar** under the title bar, in order, each with its status as icon + colour + label (✓ Concluído green, ⚠ Incompleto amber, ⊗ Com erros red, ○ Por fazer / 🔒 Bloqueado grey); clicking one opens it where it was left (locked phases open as a preview). The **left bar** lists only the current phase's sub-steps. **Extraction and import share one phase, 02 Extração & Importação** (split into two phases on 2026-12-09, merged back on 2026-12-12): the left bar starts with an **"Importar tudo" drop zone** for files, folders and `.zip`/`.7z` archives, every report is one sub-step (the tutorial until it has files, then its files and checks, §6.3), and the phase ends with a "Rever e continuar" sub-step that acts as the gate. A footer has *Anterior / Seguinte* buttons and shows "Sub-passo n de N". The app behaves like a desktop application, not a web page. The window never scrolls as a whole; each pane (navigation, content, validation panel, log) scrolls on its own. A collapsible validation log sits at the bottom. **Dark and light themes** can be switched from the title bar, and the choice is remembered in settings.
 
 ```
-01 Projeto  →  02 Extração  →  03 Importação  →  04 Agregação  →  05 Qualidade dos dados
-           →  06 Normalização (tipos de consulta)  →  07 Tabelas & Exportação
-           →  [Phase 2: 08 Visualização]
+01 Projeto  →  02 Extração & Importação  →  03 Agregação  →  04 Qualidade dos dados
+           →  05 Normalização (tipos de consulta)  →  06 Tabelas & Exportação
+           →  [Phase 2: 07 Visualização]
 ```
 
 ### 6.1 Step status model
@@ -91,7 +91,7 @@ The app is a **linear wizard with a persistent step list**. Each step has a stat
 | Status | Icon | Meaning | Can proceed? |
 |---|---|---|---|
 | **Valid** | 🟢 green check | All checks passed | Yes |
-| **Warning** | 🟠 orange triangle | Usable but incomplete or suspicious (e.g. 11 of 12 months, a filter mismatch) | Yes, **after explicit acknowledgement** ("Continuar mesmo assim"), which is recorded in the project log |
+| **Warning** | 🟠 orange triangle | Usable but incomplete or suspicious (e.g. 11 of 12 months, a filter mismatch) | **Missing extractions** (S01 missing slots or months, S02 missing ICPC sets): **yes, without acknowledgement** (decided 2026-12-12); the report page explains why complete files are still recommended. **Any other warning**: yes, **after explicit acknowledgement** ("Continuar mesmo assim"), which is recorded in the project log and covers only those warnings, so importing a missing month doesn't undo it |
 | **Error** | 🔴 red danger | Cannot be used (wrong report, wrong unit, truncated, unreadable) | No, until fixed or the file is removed |
 | **Pending** | ⚪ grey | Not started | — |
 | **Optional/skipped** | ⚪ dashed | Report marked optional and skipped by the user | Yes |
@@ -101,13 +101,13 @@ A step's status is the worst status among its items, ignoring skipped optional i
 ### 6.2 Landing page and Step 0 — New project
 
 **Landing page ("Projetos")** — what the app shows on start when no project is open (mockup: `docs/ui/mimufs-ui-v2-home-*.png`):
-- **Recent projects**: name (unit · year), doctor and description, folder path, progress ("Passo 03 · 9/18 relatórios", reports done in Importação, or "Concluído"), last opened. Click opens the project where it was left.
+- **Recent projects**: name (unit · year), doctor and description, folder path, progress ("Passo 02 · 9/18 relatórios", reports done in Extração & Importação, or "Concluído"), last opened. Click opens the project where it was left.
 - An **X** on each recent project asks for confirmation ("Remover projeto"). By default the project only leaves the list and its files stay on disk; a checkbox also moves its files to the OS trash (Lixo / Reciclagem), where they can be recovered: the `.mimufs` file, plus `raw/`, `exports/` and `logs/` unless another project shares the folder. A project whose file is missing is greyed out but keeps its X.
 - Buttons **"+ Novo projeto"** (primary) and **"Abrir projeto…"** (pick a `.mimufs` file).
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
 - Clicking the `mimufs` name in the title bar returns to this page from any project.
 
-**"Novo projeto"** opens straight on the project screen at **01 Projeto › Dados do projeto** (no dialog, decided 2026-12-09; the old mockup is `docs/ui/mimufs-ui-v2-new-project-dark.png`): the step bar shows 01 *Por fazer* and 02–07 *Bloqueado*, the footer has **Cancelar** (back to the landing page, nothing written) and **Criar projeto ›**. Nothing is written to disk until then. Its fields:
+**"Novo projeto"** opens straight on the project screen at **01 Projeto › Dados do projeto** (no dialog, decided 2026-12-09; the old mockup is `docs/ui/mimufs-ui-v2-new-project-dark.png`): the step bar shows 01 *Por fazer* and 02–06 *Bloqueado*, the footer has **Cancelar** (back to the landing page, nothing written) and **Criar projeto ›**. Nothing is written to disk until then. Its fields:
 
 | Field | Required | Notes |
 |---|---|---|
@@ -120,27 +120,24 @@ A step's status is the worst status among its items, ignoring skipped optional i
 
 - Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation.
 - Warning shown in the dialog: *the folder will contain identifiable clinical data; keep it only on an encrypted disk.*
-- **After "Criar projeto ›"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extraçãoportação)**, with every report "Por importar".
+- **After "Criar projeto ›"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extração & Importação)**, with every report "Por importar".
 - After P01.01.L01 is imported, the app checks the main orientador's name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from; in phase 01 the orientador fields suggest those names while typing.
 - Phase 01 edits every field (units, médico, orientadores, descrição, períodos); changing units, orientadores or periods re-validates every report.
 - A project = one folder holding a single project database file (`<name>.mimufs`), a `raw/` copy of every imported file, `exports/`, and `logs/`. Opening a project restores every step's state.
 
-### 6.3 Steps 02 Extração and 03 Importação (MVP focus)
+### 6.3 Step 02 Extração & Importação (MVP focus)
 
-Each report appears twice, once per phase (decided 2026-12-09, so learning how to extract and importing don't share one crowded screen):
+Extraction and import were two phases from 2026-12-09 and are **one phase again since 2026-12-12**: each report is a single sub-step whose middle pane follows the report's state, and every error and warning is shown there, next to its file.
 
-- **02 Extração** (the tutorial): the report's code, title and purpose, its required extractions (tiles say only *Extraído* / *Por extrair*), the numbered **"Como extrair"** steps (one more step per extra unit), the ICPC copy helper (P04.01.L01), and a card **"O ficheiro exportado deve ter"**: the report name, the filter fields (the parameters MIM@UF asks for), the Páginas fields and the columns (in any order), i.e. what check V13 and V07 confirm at import. "Ir para a Importação ›" opens the same report in 03. No diagnostics pane. A report is ✓ here when every slot has a file (whatever its checks say), ⚠ when some do, ○ when none; the phase is ✓ when every required report is extracted.
-- **03 Importação**: the screen below, without the extraction steps; "Como extrair ›" goes back to the report's 02 sub-step.
-
-The Importação screen has three panes:
+The screen has three panes:
 
 - **Left: report checklist**, grouped by source/theme. Each item shows a status icon and a progress counter (e.g. `P04.01.L05 · 9/12 meses`).
-- **Centre: the selected report**:
-  - **Why**: one line on what the report is used for in the dataset.
-  - **How to extract**: in 02 Extração (above): numbered, click-by-click MIM@UF instructions, including the exact filters, any on-platform transformations, and screenshots (optional, added later).
-  - **Required extractions ("slots")**: a grid of the expected files, e.g. Jan…Dec, T1…T4, ICPC batch 1…n, or one per Tipo Dado. Each slot shows its own status.
-  - The imported files, each with **Ver tabela** and **Remover**. There is no drop zone on the report itself (decided 2026-12-08, for a cleaner screen): a short line points to "Importar tudo".
-- **Right: three tabs**: **Metadados** (the info card, §6.3.3), **Diagnóstico** (the validation issues, with their count and worst status as icon + colour in the tab) and **Tabela** (an imported file's data rows as imported: only the table, no metadata block or removed footer, scrollable both ways, one file at a time picked from a list). A report opens on Diagnóstico when it has issues or files were just refused, else on Metadados; someone browsing tables stays on Tabela from report to report.
+- **Centre: the selected report**. Always: the code/source/level line, the title, **why** (one line on what the report is used for), "Relatório opcional · Dispensar" for optional reports, and the **required extractions ("slots")**: a grid of the expected files, e.g. Jan…Dec, T1…T4, ICPC batch 1…n, or one per Tipo Dado, each with its own status (one grid per unit in multi-unit projects). Then:
+  - **No file yet**: a line saying so and pointing to "Importar tudo", and the **tutorial**, open: the numbered **"Como extrair"** steps (click-by-click MIM@UF or SClínico instructions with the exact filters; one more step per extra unit; screenshots later), the ICPC copy helper (P04.01.L01), and a card **"O ficheiro exportado deve ter"**: the report name, the filter fields (the parameters MIM@UF asks for), the Páginas fields and the columns (in any order), i.e. what checks V13 and V07 confirm at import.
+  - **Files imported**: a red line when files have errors ("corrija-os ou remova-os para poder continuar"), then each file (status · name · slots · rows, **Ver tabela**, **Remover**) with **its own errors and warnings right under it** (what, where, how to fix). Then an amber **"Extrações em falta"** card when slots, months or ICPC sets are missing: it says they **don't block** the next phase, why complete files are still recommended (missing months or sets stay empty in the dataset, and counts, means and indicators come out lower with nothing in the final tables to show it), and lists what is missing. Then the report's other warnings (e.g. S05, with the doctor names to pick from) and **"Continuar mesmo assim"** when they need acknowledging. The tutorial folds behind a **"Como extrair ▸"** link (it stays open per report once opened).
+  - Files refused by the last import (unreadable, unknown report) are listed at the top, "Recusados na última importação"; the gate lists them all.
+  - There is no drop zone on the report itself (decided 2026-12-08): files go to "Importar tudo".
+- **Right: two tabs**, **Metadados** (the info card, §6.3.3) and **Tabela** (an imported file's data rows as imported: only the table, no metadata block or removed footer, scrollable both ways, one file at a time picked from a list). No issues here (decided 2026-12-12). Someone browsing tables stays on Tabela from report to report. *Under discussion (2026-12-12)*: showing each file whole (metadata block + table) in the middle pane instead.
 - No status pill above the report: the left bar and the step bar already show each status.
 - The validation log at the bottom starts collapsed.
 

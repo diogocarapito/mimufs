@@ -175,7 +175,8 @@ def _metadata_text(state: ReportState) -> str:
     if not files:
         return f"completos ({METADATA_PARTS})"
     n = len(files)
-    return f"incompletos em {n} ficheiro{'s' if n > 1 else ''} ({METADATA_PARTS}; ver Diagnóstico)"
+    count = f"{n} ficheiro{'s' if n > 1 else ''}"
+    return f"incompletos em {count} ({METADATA_PARTS}; ver os avisos de cada ficheiro)"
 
 
 def _status_text(state: ReportState) -> str:

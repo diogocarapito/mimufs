@@ -238,6 +238,7 @@ QTreeWidget#PhaseNav::branch {{ background: transparent; }}
 #SlotTileState[state="err"] {{ color: {err}; }}
 
 #StepsCard {{ background: {panel2}; border: 1px solid {border}; border-radius: 6px; }}
+#MissingCard {{ background: {panel2}; border: 1px solid {warn}; border-radius: 6px; }}
 #StepNumber {{ font-family: "{mono}"; color: {accent_text}; }}
 #DropZone {{ border: 1px dashed {muted}; border-radius: 6px; background: transparent; }}
 #DropZone[hover="true"] {{ border-color: {accent}; background: {panel}; }}
