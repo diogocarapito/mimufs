@@ -31,6 +31,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - Inscritos › Utente (P01.01.L01) passa a precisar só do último mês do período (já não se pede janeiro).
 - «+ Novo projeto» abre logo o ecrã do projeto, no passo 01 Projeto, em vez de uma janela à parte; o projeto só é criado em «Criar projeto».
 - Extração e importação no mesmo passo (02), um sub-passo por relatório: enquanto não há ficheiros, mostra como extrair e o que o ficheiro deve ter; depois, os ficheiros com os erros e avisos de cada um logo abaixo, e «Como extrair» fica recolhido.
+- Os ficheiros recusados na última importação aparecem só no relatório que estava aberto e em «Rever e continuar»; ao mudar de relatório deixam de aparecer.
 - Extrações em falta (um mês, uma extração, um lote ICPC) continuam a aparecer como aviso, mas já não impedem de avançar nem pedem «Continuar mesmo assim»; o relatório explica porque é melhor tê-lo completo.
 - As colunas são procuradas pelo título, por qualquer ordem: um ficheiro com as colunas noutra ordem já não dá erro.
 - O campo «Médico» passa a ser quem faz o projeto; o nome verificado na lista de médicos de família é o do médico orientador.

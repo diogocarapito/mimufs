@@ -87,6 +87,9 @@ class ProjectView(QWidget):
         self.phase = ""
         self.ask_password: PasswordPrompt = lambda name, wrong: ask_password(name, wrong, self)
         self.last_outcomes: list[ImportOutcome] = []
+        # the step open when the last import ended: the only report page that shows the files
+        # it refused without a report (moving on hides them; the gate keeps the list)
+        self.refused_on: Key | None = None
         self.busy = False
         self.gate_passes = False
 
@@ -391,6 +394,8 @@ class ProjectView(QWidget):
         phase_name = dict(S.PHASES)[phase]
         crumbs = [f"{phase} {phase_name}"]
         rejected = [o for o in self.last_outcomes if o.file_id is None]
+        if key != self.refused_on:
+            self.refused_on = None
         self.pane.setVisible(key[0] != "gate")  # the gate is a table of every report
         if key[0] == "project":
             self.project_page.show_info(info, self.project.folder, self.project.family_doctors())
@@ -399,7 +404,8 @@ class ProjectView(QWidget):
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])
         elif key[0] == "report":
             state = self.states[key[1]]
-            mine = [o for o in rejected if o.code in (None, state.code)]
+            mine = [o for o in rejected if o.code == state.code
+                    or (o.code is None and key == self.refused_on)]  # fmt: skip
             doctors = (
                 self.project.doctor_candidates(state.code)
                 if any(i.check_id == "S05" for i in state.issues)
@@ -502,6 +508,7 @@ class ProjectView(QWidget):
         self.busy = False
         self._set_busy(None)
         self.last_outcomes = list(outcomes)
+        self.refused_on = self.current
         files = len(self.last_outcomes)
         self.log.set_summary(
             S.LOG_SUMMARY.format(files=files, seconds=f"{seconds:.1f}".replace(".", ","))

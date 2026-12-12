@@ -127,14 +127,22 @@ def test_refused_files_are_explained(
 ) -> None:
     view = open_project(window, tmp_path / "p")
     paths = [broken_scenarios[n].files[0] for n in ("V01_html", "V01_corrupt", "V02_unknown")]
-    import_and_wait(qtbot, view, paths, "P01.01.L01")
     view.select(("report", "P01.01.L01"))
+    import_and_wait(qtbot, view, paths, "P01.01.L01")  # shown where the import ended
     assert S.REFUSED_HEADER.format(n=3) in page_texts(view)
     messages = " | ".join(page_texts(view, "IssueMessage"))
     assert "não é um Excel verdadeiro" in messages
     assert "danificado" in messages
     assert "Relatório não reconhecido" in messages
     assert view.project.files() == []
+    # moving on hides them from the reports (less noise); the gate keeps the list
+    view.select(("report", "P01.01.L03"))
+    assert S.REFUSED_HEADER.format(n=3) not in page_texts(view)
+    view.select(("report", "P01.01.L01"))
+    assert S.REFUSED_HEADER.format(n=3) not in page_texts(view)
+    view.select(("gate",))
+    gate_texts = [w.text() for w in view.gate_page.findChildren(QLabel)]
+    assert S.REFUSED_HEADER.format(n=3) in gate_texts
 
 
 # ------------------------------------------------------------------------- workflow
