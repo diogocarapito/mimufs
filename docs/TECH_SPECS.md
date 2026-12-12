@@ -334,7 +334,7 @@ slots:                              # see 6.2
   key: filter.Tipo Dado
   months: [end]                     # all | [start, end] | [end]: months of the project period
   values: { peso: "(?i)^peso", altura: "(?i)^altura", … }   # slot id → regex on the filter value
-pages_expect: { Flag Médico Família: C/ Med Fam }            # V06 (🟠 by default)
+pages_expect: { Flag Médico Família: [C/ Med Fam, Total] }   # V06 (🟠 by default); a value or a list of accepted values
 filter_expect: {}                                            # e.g. { Area MCDT: ANÁLISES CLÍNICAS }
 doctor_pages: []                    # page keys holding a doctor (V06 doctor rule)
 doctor_pages_default: total_or_project_doctor

@@ -303,8 +303,14 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "V06_flag_value",
         "P01.01.L01",
         [("V06", W)],
+        mutate=(f"{y}-12", lambda r: set_page(r, "Flag Médico Família", "S/ Med Fam")),
+        contains=["Flag Médico Família devia ser «C/ Med Fam ou Total»"],
+    )
+    b.add(  # Total is accepted as well as C/ Med Fam (Diogo, 2026-12-12): no issue
+        "V06_flag_total",
+        "P01.01.L01",
+        [],
         mutate=(f"{y}-12", lambda r: set_page(r, "Flag Médico Família", "Total")),
-        contains=["Flag Médico Família devia ser «C/ Med Fam»"],
     )
     b.add(
         "V06_missing_value",
@@ -474,6 +480,17 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "P07.03.01.L01",
         [],
         mutate=("hba1c", lambda r: set_page(r, "Sexo", "Total")),
+    )
+    b.add(  # the unit only in Páginas, not in the filter: V03 confirms it, no issue
+        "V13_unit_only_in_pages",
+        "P01.01.L01",
+        [],
+        mutate=(
+            f"{y}-12",
+            lambda r: set_filter(
+                r, f" E ({{Unidade Funcional / Polo Hospitalar}} = {mf.UNIT})", ""
+            ),
+        ),
     )
     b.add(
         "V13_no_pages_section",

@@ -37,7 +37,7 @@ slots:
     albuminuria: Albuminúria
   note: 'Exemplo real: ''651029:Colesterol total, s/l''. Valor = ''código:nome''. Padrões a confirmar com os nomes reais das 7 análises; um exame não reconhecido pede ao utilizador que escolha a variável.'
 pages_expect:
-  Flag Médico Família: C/ Med Fam
+  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:

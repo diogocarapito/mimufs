@@ -18,7 +18,7 @@ slots:
   months:
   - end  # only the last month since 2026-12-11 (Diogo); January was dropped
 pages_expect:
-  Flag Médico Família: C/ Med Fam
+  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
   Frequentador: Total
   Grupo Etário: Total
 metadata:

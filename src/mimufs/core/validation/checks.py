@@ -25,7 +25,7 @@ from mimufs.core.readers.mimuf_header import (
     key_alias,
     norm,
 )
-from mimufs.core.specs.models import KeyChoice, MetadataExpect, MimufReportSpec
+from mimufs.core.specs.models import KeyChoice, MetadataExpect, MimufReportSpec, accepted_values
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
@@ -148,7 +148,7 @@ def check_required_values(ctx: FileCtx) -> list[Issue]:
     """V06: the filter/page values the report needs, and the doctor pages rule."""
     raw, spec, project = ctx.raw, ctx.spec, ctx.project
     issues: list[Issue] = []
-    expectations = [(k, {v}) for k, v in spec.pages_expect.items()]
+    expectations = [(k, set(accepted_values(v))) for k, v in spec.pages_expect.items()]
     for key, value in spec.filter_expect.items():
         allowed = {value.replace("{ano}", str(y)) for y in project.years}
         expectations.append((key, allowed))
@@ -219,8 +219,8 @@ def same_key(found: str, expected: str) -> bool:
 
 def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
     """What a file's metadata block lacks or adds, by part (empty when complete): the keys
-    missing from the filter and Páginas, filter keys not asked for, Páginas keys not asked for
-    that restrict the data (``Key: value``; ``Total`` restricts nothing)."""
+    missing from the filter (but the unit) and Páginas, filter keys not asked for, Páginas
+    keys not asked for that restrict the data (``Key: value``; ``Total`` restricts nothing)."""
     expect = spec.metadata
 
     def missing(keys: Sequence[str], wanted: Sequence[KeyChoice]) -> list[str]:
@@ -233,8 +233,12 @@ def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
         return not any(same_key(key, c) for w in wanted for c in MetadataExpect.choices(w))
 
     filter_keys = [c.key for c in raw.filter]
+    # The unit may be chosen in Páginas instead of the filter: V03 confirms it from either (or a
+    # column), so its absence from the filter is not a gap (Diogo, 2026-12-12).
+    needed = [w for w in expect.filter
+              if not any(key_alias(c) == "unidade" for c in MetadataExpect.choices(w))]  # fmt: skip
     gaps: dict[str, list[str]] = {
-        "filter_missing": missing(filter_keys, expect.filter),
+        "filter_missing": missing(filter_keys, needed),
         "filter_extra": list(dict.fromkeys(k for k in filter_keys if unasked(k, expect.filter))),
     }
     if expect.pages:

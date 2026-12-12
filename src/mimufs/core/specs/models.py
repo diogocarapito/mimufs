@@ -270,7 +270,8 @@ class MimufReportSpec(_SpecBase):
     source: Literal["mimuf"]
     header: Header
     metadata: MetadataExpect
-    pages_expect: dict[str, str] = Field(default_factory=dict)
+    #: page key -> the value it must have, or a list of accepted values (V06)
+    pages_expect: dict[str, str | tuple[str, ...]] = Field(default_factory=dict)
     filter_expect: dict[str, str] = Field(default_factory=dict)
     doctor_pages: tuple[str, ...] = ()
     doctor_pages_default: Literal["total_or_project_doctor"] = "total_or_project_doctor"
@@ -360,3 +361,8 @@ class IcpcBatches(_Model):
     @property
     def target(self) -> frozenset[str]:
         return frozenset(self.target_unique)
+
+
+def accepted_values(expected: str | tuple[str, ...]) -> tuple[str, ...]:
+    """A ``pages_expect`` entry as the tuple of values it accepts."""
+    return (expected,) if isinstance(expected, str) else expected

@@ -17,7 +17,7 @@ instructions:
 slots:
   kind: year
 pages_expect:
-  Flag Médico Família: C/ Med Fam
+  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
 doctor_pages:
 - Médico
 metadata:

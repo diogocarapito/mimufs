@@ -24,6 +24,7 @@ from mimufs.core.specs.models import (
     MonthsSlots,
     ValuesSlots,
     YearSlots,
+    accepted_values,
 )
 from tests.fixtures import make_fixtures as mf
 
@@ -100,7 +101,7 @@ def test_valid_file_parses_to_its_report_and_slot(
     assert raw.effective("unidade", column_units) == (mf.UNIT,)
 
     for key, expected in spec.pages_expect.items():
-        assert raw.page(key) == expected, key
+        assert raw.page(key) in accepted_values(expected), key
     for key, expected in spec.filter_expect.items():
         wanted = expected.replace("{ano}", str(mf.YEAR))
         assert wanted in raw.effective(key) or raw.page(key) == wanted, key
