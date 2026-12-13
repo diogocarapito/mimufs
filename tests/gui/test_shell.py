@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -14,7 +15,7 @@ from pytestqt.qtbot import QtBot
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.gui import strings_pt as S
-from mimufs.gui.app import app_icon, app_icon_name
+from mimufs.gui.app import app_icon, app_icon_name, set_process_app_name
 from mimufs.gui.main_window import MainWindow
 from mimufs.gui.theme.palette import TOKENS, build_qss, current_theme
 from mimufs.gui.update_dialog import UpdateDialog
@@ -263,3 +264,38 @@ def test_macos_dock_icon_keeps_apples_icon_grid(qapp: QApplication) -> None:
     assert image.width() == image.height() == 1024
     assert image.pixelColor(50, 512).alpha() == 0  # transparent margin around the 824 px tile
     assert image.pixelColor(512, 512).alpha() == 255
+
+
+def test_app_name_is_not_python_when_run_from_source() -> None:
+    """`briefcase dev` runs inside Python, so macOS would title the app menu "Python"."""
+    assert set_process_app_name("mimufs", "com.mimufs.mimufs", platform="linux") is False
+    if sys.platform != "darwin":
+        return
+    import ctypes
+    import ctypes.util
+
+    assert set_process_app_name("mimufs", "com.mimufs.mimufs") is True
+    foundation = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation") or "")
+    foundation.CFBundleGetMainBundle.restype = ctypes.c_void_p
+    foundation.CFBundleGetValueForInfoDictionaryKey.restype = ctypes.c_void_p
+    foundation.CFBundleGetValueForInfoDictionaryKey.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+    foundation.CFStringCreateWithCString.restype = ctypes.c_void_p
+    foundation.CFStringCreateWithCString.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_uint32,
+    ]
+    foundation.CFStringGetCString.restype = ctypes.c_bool
+    foundation.CFStringGetCString.argtypes = [
+        ctypes.c_void_p,
+        ctypes.c_char_p,
+        ctypes.c_long,
+        ctypes.c_uint32,
+    ]
+    utf8 = 0x08000100
+    key = foundation.CFStringCreateWithCString(None, b"CFBundleName", utf8)
+    value = foundation.CFBundleGetValueForInfoDictionaryKey(foundation.CFBundleGetMainBundle(), key)
+    buffer = ctypes.create_string_buffer(64)
+    assert value
+    assert foundation.CFStringGetCString(value, buffer, len(buffer), utf8)
+    assert buffer.value == b"mimufs"
