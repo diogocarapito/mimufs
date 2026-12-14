@@ -928,7 +928,8 @@ def test_new_project_from_a_folder_fills_the_form_and_imports_it(
     assert page.periods.periods_or_none() == (Period.year(mf.YEAR),)
     assert page.found_notes["unit"].text() == S.FOUND_IN_FILES
     assert page.found_notes["period"].text() == S.FOUND_IN_FILES
-    assert page.found_notes["doctor"].text() == S.NOT_FOUND_IN_FILES  # one doctor only
+    assert page.doctor.text() == mf.PROJECT_DOCTOR  # from Médico de Registo / Consulta
+    assert page.found_notes["doctor"].text() == S.FOUND_IN_FILES
     page.doctor.setText("Interno Teste")
     page.folder.setText(str(tmp_path / "pasta"))
     new.create_button.click()
@@ -956,3 +957,21 @@ def test_a_folder_without_exports_opens_the_plain_form(
     assert new.page.source is None
     for box in window.findChildren(QMessageBox):
         box.close()
+
+
+def test_folder_doctor_falls_back_to_settings(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path,
+    synthetic_fixtures: dict[str, mf.Fixture],
+) -> None:  # fmt: skip
+    """A folder whose exports name no doctor: the Médico comes from Definições, and says so."""
+    window.store.update(doctor_name="Interno Teste")
+    only = tmp_path / "so_inscritos"
+    only.mkdir()
+    src = synthetic_fixtures[f"valid/P01.01.L03/{mf.YEAR}-12"].path
+    (only / src.name).write_bytes(src.read_bytes())  # Médico Familia: Total, no work pages
+    window.ask_source_folder = lambda: only
+    window.new_from_folder()
+    qtbot.waitUntil(lambda: window.new_view is not None, timeout=30_000)
+    page = window.new_view.page  # type: ignore[union-attr]
+    assert page.doctor.text() == "Interno Teste"
+    assert page.found_notes["doctor"].text() == S.FROM_SETTINGS

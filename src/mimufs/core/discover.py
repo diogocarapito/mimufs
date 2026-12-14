@@ -8,7 +8,9 @@ already say, for the user to confirm:
 * **orientador**: a specific doctor in the ``Médico Familia`` page (the list exported), else a
   doctor page value that is one of the family doctors of Inscritos › Utente, else the most
   frequent doctor page value;
-* **doctor** (the author): the most frequent doctor page value that is not the orientador;
+* **doctor** (the author): the doctor of the work pages (``Médico de Registo``, ``Médico
+  Consulta``, ``Médico``), the most frequent first, preferring one who is not the orientador;
+  else the orientador (a family doctor's own project);
 * **period**: from the first to the last month the files cover (Mês, Trimestre, else Ano), in
   the year most files cover (and the next or previous one, if files cover it too).
 
@@ -146,6 +148,7 @@ def discover(
     units: Counter[str] = Counter()
     doctors: Counter[str] = Counter()
     list_owners: Counter[str] = Counter()  # specific doctors in the Médico Familia page
+    authors: Counter[str] = Counter()  # in the other doctor pages: who registered / consulted
     family: set[str] = set()
     months: set[str] = set()
     year_votes: Counter[int] = Counter()  # files per calendar year
@@ -186,6 +189,8 @@ def discover(
                 doctors[norm(value)] += 1
                 if norm_text(key) == FAMILY_DOCTOR_PAGE:
                     list_owners[norm(value)] += 1
+                else:
+                    authors[norm(value)] += 1
         months.update(file_months(raw))
         year_votes.update(file_years(raw))
         if raw.spec.doctor_list:
@@ -197,7 +202,9 @@ def discover(
         orientador = next((d for d in ranked if any(same_doctor(d, f) for f in family)), "")
     if not orientador and ranked:
         orientador = ranked[0]
-    doctor = next((d for d in ranked if not same_doctor(d, orientador)), "")
+    by_work = _ranked(authors)
+    doctor = next((d for d in by_work if not same_doctor(d, orientador)), "")
+    doctor = doctor or next(iter(by_work), "") or orientador
     periods = _span(_months_kept(months, year_votes))
     found = Discovery(
         units=_units(units),

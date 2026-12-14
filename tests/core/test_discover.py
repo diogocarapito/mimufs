@@ -43,7 +43,8 @@ def test_a_folder_of_exports_gives_unit_orientador_and_period(
     assert found.units == (mf.UNIT,)
     # Médico Familia is Total everywhere: the doctor page value that is a family doctor
     assert found.orientador == mf.PROJECT_DOCTOR
-    assert found.doctor == ""  # only one doctor is named: no author to tell apart
+    # only the orientador is named (Médico de Registo / Consulta): the project is theirs
+    assert found.doctor == mf.PROJECT_DOCTOR
     assert found.periods == (Period.year(mf.YEAR),)
     files = list(valid_dir(synthetic_fixtures).rglob("*.xls*"))
     hidden = [p for p in files if p.parent.name not in active_specs()]  # e.g. P01.01.L04

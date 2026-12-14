@@ -145,6 +145,7 @@ DISCOVER_UNUSED = (
 DISCOVER_IMPORT_NOTE = "Todos são importados quando criar o projeto."
 FOUND_IN_FILES = "Encontrado nos ficheiros."
 NOT_FOUND_IN_FILES = "Não encontrado nos ficheiros: preencha à mão."
+FROM_SETTINGS = "Não encontrado nos ficheiros: preenchido a partir das Definições."
 FIELD_UNIT = "Unidade *"
 FIELD_UNIT_HELP = (
     "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»). Pode juntar mais 2 "

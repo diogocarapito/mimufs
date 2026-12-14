@@ -115,7 +115,8 @@ class NewProjectPage(QWidget):
         self.unit_error = label("", "error")
         self._field(layout, S.FIELD_UNIT, self.units, self.unit_error, S.FIELD_UNIT_HELP)
         self._found_note(layout, "unit", found, found is not None and bool(found.units))
-        self.doctor = QLineEdit(doctor or (found.doctor if found else ""))
+        # the files name the doctor more surely than Definições (another user's, an old name)
+        self.doctor = QLineEdit((found.doctor if found else "") or doctor)
         self.doctor_error = label("", "error")
         self.description = QPlainTextEdit()
         self.description.setFixedHeight(64)
@@ -130,8 +131,8 @@ class NewProjectPage(QWidget):
         if mode != "scratch":  # from scratch: filled later (Definições, S05, 01 Projeto)
             self._field(layout, S.FIELD_DOCTOR, self.doctor, self.doctor_error,
                         S.FIELD_DOCTOR_HELP)  # fmt: skip
-            self._found_note(layout, "doctor", found,
-                             found is not None and not doctor and bool(found.doctor))  # fmt: skip
+            self._found_note(layout, "doctor", found, found is not None and bool(found.doctor),
+                             fallback=S.FROM_SETTINGS if doctor else "")  # fmt: skip
             self._field(layout, S.FIELD_ORIENTADOR, self.orientadores, self.orientador_error,
                         S.FIELD_ORIENTADOR_HELP)  # fmt: skip
             self._found_note(layout, "orientador", found,
@@ -208,9 +209,15 @@ class NewProjectPage(QWidget):
         return frame
 
     def _found_note(self, layout: QVBoxLayout, key: str, found: Discovery | None,
-                    ok: bool) -> None:  # fmt: skip
-        """Under a field filled from the files: where its value came from (icon + text)."""
+                    ok: bool, fallback: str = "") -> None:  # fmt: skip
+        """Under a field filled from the files: where its value came from (icon + text).
+        ``fallback``: the note when the files had nothing but the field was filled anyway."""
         if found is None:
+            return
+        if not ok and fallback:
+            note = label(fallback, "small", wrap=True)
+            layout.addWidget(note)
+            self.found_notes[key] = note
             return
         row = QHBoxLayout()
         row.setSpacing(6)

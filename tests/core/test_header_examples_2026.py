@@ -103,5 +103,6 @@ def test_discover_on_the_2026_headers(files: dict[str, Path]) -> None:
     found = discover(list(files.values()))
     assert found.units == (hx.UNIT,)
     assert found.orientador == hx.ORIENTADOR  # the «Médico Familia» page
+    assert found.doctor in hx.OTHER_DOCTORS  # Médico de Registo / Médico Consulta
     assert found.periods == (Period.year(hx.YEAR),)
     assert found.recognised == 12
