@@ -15,7 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
-- Biometria (P10.01.L01): Método, UMA e Barthel podem ser importados como extrações opcionais (não contam como em falta).
+- Biometria (P10.01.L01): Método, «Carga tabágica em UMA» e «Índice de Barthel» podem ser importados como extrações opcionais (não contam como em falta).
 - Os relatórios do MIM@UF com os cabeçalhos de 2026 são aceites: «Flag Médico Família: Médico Família», campos que passaram de coluna para «Páginas» (médico de família, médico prescritor, motivo de isenção), novas colunas (grupos farmacoterapêuticos N2 a N5, método contracetivo), subcódigos ICPC (K86.001) e médicos escritos «NOME M:00000».
 - Ao abrir uma pasta com extrações, o campo «Médico» também é preenchido a partir dos ficheiros (Médico de Registo / Médico Consulta); as Definições só servem quando os ficheiros não indicam nenhum médico.
 - «Novo projeto» pergunta como quer começar: do zero (só a unidade e o período, e depois o tutorial de cada relatório) ou a partir de uma pasta com as extrações, de onde o mimufs descobre a unidade, o médico orientador, o médico e as datas e importa tudo.

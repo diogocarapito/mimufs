@@ -205,16 +205,21 @@ def test_two_lab_codes_of_total_cholesterol(
 
 
 def test_biometrics_optional_types(tmp_path: Path) -> None:
-    """Método, UMA and Barthel may be extracted (Diogo, 2026-12-14): they fill their own tiles
-    and are never a missing extraction."""
+    """Método, «Carga tabágica em UMA» and «Índice de Barthel» may be extracted (Diogo,
+    2026-12-14): they fill their own tiles and are never a missing extraction."""
     project = episodes_project(tmp_path)
     peso = hx.write_all(tmp_path / "x")["P10.01.L01"]
     barthel = rewrite(peso, tmp_path / "barthel.xls", "Peso(Kg)", "Índice de Barthel")
-    (outcome,) = project.import_paths([barthel])
-    assert outcome.status is Status.VALID
-    assert outcome.slots == ("Barthel",)
+    uma = rewrite(peso, tmp_path / "uma.xls", "Peso(Kg)", "Carga tabágica em UMA")
+    outcomes = project.import_paths([barthel, uma])
+    assert {o.status for o in outcomes} == {Status.VALID}
+    assert sorted(o.slots for o in outcomes) == [("Carga tabágica (UMA)",), ("Índice de Barthel",)]
     state = project.report_state("P10.01.L01")
-    assert [s.slot.label for s in state.optional_slots] == ["Método", "UMA", "Barthel"]
+    assert [s.slot.label for s in state.optional_slots] == [
+        "Método",
+        "Carga tabágica (UMA)",
+        "Índice de Barthel",
+    ]
     assert (state.filled, len(state.required_slots)) == (0, 5)
     (missing,) = state.missing
     assert "Barthel" not in missing.message

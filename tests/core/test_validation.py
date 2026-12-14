@@ -219,8 +219,8 @@ def test_expected_slots_per_kind() -> None:
         "PAd",
         "DM desde",
         "Método",
-        "UMA",
-        "Barthel",
+        "Carga tabágica (UMA)",
+        "Índice de Barthel",
     ]  # the last 3 optional (Diogo, 2026-12-14)
     assert [s.optional for s in expected_slots(SPECS["P10.01.L01"], CTX)].count(True) == 3
     assert labels("P05.R01") == ["2024"]
