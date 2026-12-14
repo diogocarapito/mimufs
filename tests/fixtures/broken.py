@@ -304,9 +304,9 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "P01.01.L01",
         [("V06", W)],
         mutate=(f"{y}-12", lambda r: set_page(r, "Flag Médico Família", "S/ Med Fam")),
-        contains=["Flag Médico Família devia ser «C/ Med Fam ou Total»"],
+        contains=["Flag Médico Família devia ser «C/ Med Fam ou Médico Família ou Total»"],
     )
-    b.add(  # Total is accepted as well as C/ Med Fam (Diogo, 2026-12-12): no issue
+    b.add(  # Total is accepted as well as C/ Med Fam / Médico Família (Diogo, 2026-12-12): no issue
         "V06_flag_total",
         "P01.01.L01",
         [],

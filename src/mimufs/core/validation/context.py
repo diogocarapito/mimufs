@@ -88,9 +88,24 @@ class ProjectCtx:
         return same_doctor(found, self.orientador)
 
 
+#: the professional number after a doctor's name: "NOME: M 00001" or "NOME M:00001"
+_DOCTOR_NUMBER_RE = re.compile(r"[\s:]*\bm\s*:?\s*(\d+)\s*$")
+
+
+def doctor_key(value: str) -> tuple[str, str]:
+    """(name, number) of a doctor as MIM@UF writes it, case and accents folded. MIM@UF uses
+    both «NOME: M 00001» and «NOME M:00001»; the number is "" when there is none."""
+    text = norm_text(value)
+    match = _DOCTOR_NUMBER_RE.search(text)
+    if match is None:
+        return text.split(":")[0].strip(), ""
+    return text[: match.start()].strip(" :"), match[1]
+
+
 def same_doctor(found: str, name: str) -> bool:
-    if not name.strip():
+    """The same doctor: the same name, and the same number when both have one
+    ("NOME MEDICO: M 00001" = "NOME MEDICO M:00001" = "Nome Medico")."""
+    if not name.strip() or not found.strip():
         return False
-    a, b = norm_text(found), norm_text(name)
-    # "NOME MEDICO: M 00001" vs "Nome Medico": the name part is enough.
-    return a == b or a.split(":")[0].strip() == b.split(":")[0].strip()
+    (a, n), (b, m) = doctor_key(found), doctor_key(name)
+    return a == b and (not n or not m or n == m)

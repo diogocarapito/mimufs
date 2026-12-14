@@ -36,9 +36,12 @@ def test_real_header_parses_and_binds(code: str, header_example_files: dict[str,
     bound = bind_columns(raw, raw.spec)
     assert bound.mismatches == ()
     assert bound.extra_columns == ()
-    expected = [c.name for c in raw.spec.header.columns if c.type != "ignore" and not c.drop] + [
-        "_row"
-    ]
+    expected = [
+        c.name
+        for c in raw.spec.header.columns
+        if c.type != "ignore" and not c.drop and c.name in bound.positions  # optional: may lack
+    ] + ["_row"]
+    assert all(c.optional for c in raw.spec.header.columns if c.name not in bound.positions)
     assert bound.data.columns == expected
     assert raw.filter, "every export has a filter"
     assert raw.has_pages is (not raw.spec.no_pages)

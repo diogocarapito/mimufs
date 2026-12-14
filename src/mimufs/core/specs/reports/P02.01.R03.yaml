@@ -11,7 +11,7 @@ required: true
 purpose: Os mesmos indicadores, por médico de família.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- 'Mês = {fim} (se ainda não estiver disponível, o último mês disponível do período); Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos.'
+- 'Mês = {fim} (se ainda não estiver disponível, o último mês disponível do período); Ano Contratual = {ano}; Grupo de Indicadores = Todos os Indicadores; Tipo Indicador: todos os tipos; Médico Familia = o médico orientador (ou Total).'
 - Exporte para Excel.
 slots:
   kind: months
@@ -61,6 +61,7 @@ header:
     name: Médico Familia
     role: doctor
     type: str
+    optional: true  # in «Páginas» since the 2026 headers (Diogo, 2026-12-14)
   - at: 5
     header: ''
     name: Médico Familia_2
@@ -84,6 +85,7 @@ header:
     name: Valor
     type: float
     row2: true
-doctor_pages: []
+doctor_pages:  # the list's doctor, in Páginas (2026 headers): Total or the project doctor
+- Médico Familia
 pages_expect: {}
 no_pages: false

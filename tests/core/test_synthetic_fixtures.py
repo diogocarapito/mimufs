@@ -19,6 +19,7 @@ from mimufs.core.specs import mimuf_specs
 from mimufs.core.specs.loader import load_icpc_batches
 from mimufs.core.specs.models import (
     IcpcSetsSlots,
+    MetadataExpect,
     MimufReportSpec,
     MonthCoverageSlots,
     MonthsSlots,
@@ -109,7 +110,8 @@ def test_valid_file_parses_to_its_report_and_slot(
     for key in spec.doctor_pages:
         page = raw.page(key)
         if page is None:  # optional where the real header has no such page (P01.01.L03)
-            assert not any(same_key(key, k) for k in spec.metadata.pages), key
+            pages = [k for item in spec.metadata.pages for k in MetadataExpect.choices(item)]
+            assert not any(same_key(key, k) for k in pages), key
             continue
         assert is_total(page) or page == mf.PROJECT_DOCTOR
 

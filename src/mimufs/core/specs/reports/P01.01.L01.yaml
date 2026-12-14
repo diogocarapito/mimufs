@@ -11,14 +11,16 @@ required: true
 purpose: Base de utentes inscritos e médico de família, no último mês do período.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam; Frequentador = Total; Grupo Etário = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Médico Família; Frequentador = Total; Grupo Etário = Total.
 - Exporte para Excel.
 slots:
   kind: months
   months:
   - end  # only the last month since 2026-12-11 (Diogo); January was dropped
 pages_expect:
-  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
+  # «Médico Família» is the 2026 label of «C/ Med Fam» (headers of 2026-12-14); Total
+  # accepted too (Diogo, 2026-12-12)
+  Flag Médico Família: [Médico Família, C/ Med Fam, Total]
   Frequentador: Total
   Grupo Etário: Total
 metadata:

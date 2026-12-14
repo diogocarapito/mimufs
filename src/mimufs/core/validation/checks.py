@@ -231,7 +231,7 @@ def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
         return [MetadataExpect.label(w) for w in wanted if not present(w)]
 
     def unasked(key: str, wanted: Sequence[KeyChoice]) -> bool:
-        allowed = [*wanted, *spec.doctor_pages]
+        allowed = [*wanted, *spec.doctor_pages, *spec.pages_allowed]
         return not any(same_key(key, c) for w in allowed for c in MetadataExpect.choices(w))
 
     filter_keys = [c.key for c in raw.filter]

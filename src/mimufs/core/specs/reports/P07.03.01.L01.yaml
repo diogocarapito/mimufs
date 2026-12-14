@@ -11,8 +11,8 @@ required: true
 purpose: Último resultado de cada análise no período, por utente.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
-- 'Em Exame MCDT escolha uma análise (ex.: 651029:Colesterol total) e exporte.'
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Médico Família.
+- 'Em Exame MCDT escolha uma análise (ex.: 650410:COLESTEROL TOTAL) e exporte.'
 - Repita para as 7 análises.
 slots:
   kind: values
@@ -35,9 +35,11 @@ slots:
     hba1c: HbA1c
     creatinina: Creatinina
     albuminuria: Albuminúria
-  note: 'Exemplo real: ''651029:Colesterol total, s/l''. Valor = ''código:nome''. Padrões a confirmar com os nomes reais das 7 análises; um exame não reconhecido pede ao utilizador que escolha a variável.'
+  note: 'Exemplos reais: ''651029:Colesterol total, s/l'', ''650410:COLESTEROL TOTAL''. Valor = ''código:nome''. Padrões a confirmar com os nomes reais das 7 análises; um exame não reconhecido pede ao utilizador que escolha a variável.'
 pages_expect:
-  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
+  # «Médico Família» is the 2026 label of «C/ Med Fam» (headers of 2026-12-14); Total
+  # accepted too (Diogo, 2026-12-12)
+  Flag Médico Família: [Médico Família, C/ Med Fam, Total]
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:

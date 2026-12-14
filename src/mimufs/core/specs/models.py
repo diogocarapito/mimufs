@@ -51,6 +51,8 @@ class Column(_Model):
     type: ColumnType
     role: Role | None = None
     required: bool = False
+    #: may be absent (no V07 error): MIM@UF moved some columns to «Páginas» (2026 headers)
+    optional: bool = False
     pii: bool = False
     drop: bool = Field(False, description="Removed at import, never stored (data minimisation)")
     export_default: bool = True
@@ -283,6 +285,9 @@ class MimufReportSpec(_SpecBase):
     pages_expect: dict[str, str | tuple[str, ...]] = Field(default_factory=dict)
     filter_expect: dict[str, str] = Field(default_factory=dict)
     doctor_pages: tuple[str, ...] = ()
+    #: Páginas keys that may hold any value (no V13 "restricted" warning), e.g. a subgroup the
+    #: user picks on purpose
+    pages_allowed: tuple[str, ...] = ()
     doctor_pages_default: Literal["total_or_project_doctor"] = "total_or_project_doctor"
     no_pages: bool = False
     doctor_list: bool = Field(

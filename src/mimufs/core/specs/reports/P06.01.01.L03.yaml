@@ -11,7 +11,7 @@ required: true
 purpose: Prescrições por utente, com médico prescritor e grupo farmacoterapêutico N3. Classificadas também pelo dicionário de medicamentos.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Período = um trimestre (Trimestre = AAAA-Tn) ou um mês, até cobrir {periodo}; Unidade Funcional = {unidade}; restantes páginas = Total.
+- Período = um trimestre (Trimestre = AAAA-Tn) ou um mês, até cobrir {periodo}; Unidade Funcional = {unidade}; Médico, Médico Familia, Tipo Prescrição e restantes páginas = Total.
 - Exporte para Excel e repita até cobrir os 12 meses.
 slots:
   kind: month_coverage
@@ -21,7 +21,6 @@ slots:
 pages_expect:
   Flag Médico Família: Total
   Médico Familia: Total
-  Grupo Farmoterapeutico N2/CNPEM: Total
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:
@@ -32,7 +31,6 @@ metadata:
   - Unidade Funcional
   - Flag Médico Família
   - Médico Familia
-  - Grupo Farmoterapeutico N2/CNPEM
 header:
   rows: 1
   columns:
@@ -49,6 +47,21 @@ header:
     header: Grupo Farmoterapeutico N3/CNPEM
     name: Grupo Farmoterapeutico N3/CNPEM
     type: cat
+  - at: 20  # added in the 2026 headers (Diogo, 2026-12-14)
+    header: Grupo Farmoterapeutico N2/CNPEM
+    name: Grupo Farmoterapeutico N2/CNPEM
+    type: cat
+    optional: true
+  - at: 21  # added in the 2026 headers (Diogo, 2026-12-14)
+    header: Grupo Farmoterapeutico N4/CNPEM
+    name: Grupo Farmoterapeutico N4/CNPEM
+    type: cat
+    optional: true
+  - at: 22  # added in the 2026 headers (Diogo, 2026-12-14)
+    header: Grupo Farmoterapeutico N5/CNPEM
+    name: Grupo Farmoterapeutico N5/CNPEM
+    type: cat
+    optional: true
   - at: 3
     header: Utente
     name: Utente
@@ -74,6 +87,7 @@ header:
     name: Médico
     type: str
     role: prescriber
+    optional: true  # «Médico» is a Páginas field in the 2026 headers (Diogo, 2026-12-14)
   - at: 8
     header: ''
     name: Médico_2
@@ -94,6 +108,7 @@ header:
     header: Nº Embalagens Prescritas
     name: Nº Embalagens Prescritas
     type: int
-doctor_pages: []
+doctor_pages:  # the prescriber, in Páginas (2026 headers): Total or the project doctor
+- Médico
 filter_expect: {}
 no_pages: false

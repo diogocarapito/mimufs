@@ -11,7 +11,7 @@ required: true
 purpose: Nacionalidade, habilitações, profissão, tipo de inscrição e motivo de isenção.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Enfermeiro de Família = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total (ou o médico orientador); Enfermeiro de Família = Total; Motivo Isenção Tx. Moderadora = Total (ou o motivo que quer estudar).
 - Exporte para Excel.
 slots:
   kind: months
@@ -71,10 +71,12 @@ header:
     name: Médico Familia
     role: doctor
     type: str
+    optional: true  # in «Páginas» since the 2026 headers (Diogo, 2026-12-14)
   - at: 8
     header: Motivo Isenção Tx. Moderadora
     name: Motivo Isenção Tx. Moderadora
     type: cat
+    optional: true  # in «Páginas» since the 2026 headers (Diogo, 2026-12-14)
   - at: 9
     header: Morada
     name: Morada
@@ -108,5 +110,7 @@ header:
     type: cat
 doctor_pages:  # may be chosen in Páginas: Total or the project doctor (Diogo, 2026-12-12)
 - Médico Familia
+pages_allowed:  # any value, e.g. only «insuficiência económica» (Diogo, 2026-12-14)
+- Motivo Isenção Tx. Moderadora
 filter_expect: {}
 no_pages: false

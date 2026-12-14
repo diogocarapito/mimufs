@@ -11,7 +11,7 @@ required: true
 purpose: Último registo de peso, altura, PA sistólica, PA diastólica e “DM desde”. Uma extração por tipo de dado.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = C/ Med Fam.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Médico Família.
 - 'Em Tipo Dado escolha um só tipo (ex.: Altura(Cm)) e exporte.'
 - Repita para os 5 tipos.
 slots:
@@ -31,9 +31,11 @@ slots:
     pas: PAs
     pad: PAd
     dm_desde: DM desde
-  note: 'Exemplos reais: ''Altura(Cm)'', ''TAd''. Padrões a confirmar com os 5 nomes reais.'
+  note: 'Exemplos reais: ''Altura(Cm)'', ''Peso(Kg)'', ''TAd''. Padrões a confirmar com os 5 nomes reais.'
 pages_expect:
-  Flag Médico Família: [C/ Med Fam, Total]  # Total accepted too (Diogo, 2026-12-12)
+  # «Médico Família» is the 2026 label of «C/ Med Fam» (headers of 2026-12-14); Total
+  # accepted too (Diogo, 2026-12-12)
+  Flag Médico Família: [Médico Família, C/ Med Fam, Total]
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:
@@ -90,6 +92,11 @@ header:
     name: Resultado Último Registo
     type: str
     parse: decimal_pt
+  - at: 9  # added in the 2026 headers (Diogo, 2026-12-14)
+    header: Método Contracetivo
+    name: Método Contracetivo
+    type: str
+    optional: true
 doctor_pages: []
 filter_expect: {}
 no_pages: false

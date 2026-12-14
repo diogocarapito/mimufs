@@ -10,7 +10,7 @@ The report specs in `src/mimufs/core/specs/reports/*.yaml` were generated from t
 
 1. Unescape HTML entities (`&gt;` `&lt;` `&amp;`) in every metadata cell before parsing.
 2. Title regex `^(P\d{2}(?:\.\d{2}){0,2}\.[LR]\d{2})\.\s*(.+)$`; if it fails, identify the report by title text + header signature.
-3. Filter: clauses may or may not be wrapped in parentheses; joined by ` E `; operators `=`, `<>`, `>`, `<`, `>=`, `<=`; keys may be wrapped in `{}` and may carry a suffix such as ` (ID)`; values can be lists (`, `-separated) and can contain commas, slashes and parentheses (split ICPC lists with `,\s*(?=[A-Z]\d{2}:)`).
+3. Filter: clauses may or may not be wrapped in parentheses; joined by ` E `; operators `=`, `<>`, `>`, `<`, `>=`, `<=`; keys may be wrapped in `{}` and may carry a suffix such as ` (ID)`; values can be lists (`, `-separated) and can contain commas, slashes and parentheses (split ICPC lists with `,\s*(?=[A-Z]\d{2}(?:\.\d{3})?:)`: sub-codes such as `K86.001` are items too).
 4. Páginas lines use `Key: Value` **or** `Key = Value`; split on the first separator only (values such as `NOME MEDICO: M 00000` contain `:`). Some reports have **no Páginas** section.
 5. Header row = the first row with ≥ 2 non-empty cells after the metadata. Some reports have **two header rows** (P02.*). The first header cell varies (`NOP`, `Local`, `ICPC`, `Medicamento/CNPEM`, `DCI (CNPEM)`, `Exame MCDT`, `Mês`, `Unidade Funcional / Polo Hospitalar`).
 6. Untitled header cells are real columns (names, descriptions): name them from the spec by position.
@@ -18,6 +18,20 @@ The report specs in `src/mimufs/core/specs/reports/*.yaml` were generated from t
 8. Doctor page fields (`Médico Familia`, `Médico de Registo`, `Médico Consulta`, `Médico`): `Total` = whole unit; a specific doctor = only that doctor's page was exported (see check V06 in the PRD).
 9. The unit can come from the filter, from Páginas, or only from a data column (P02.*).
 10. A trailing `Total` row is a footer (V12), not data.
+
+## 2026 headers (Diogo, 2026-12-14)
+
+Diogo shared the current headers of 12 reports (P01.01.L01, L03, L06, P02.01.R01, R03, P04.01.L01, L05, P05.01.L02, P05.R01, P06.01.01.L03, P07.03.01.L01, P10.01.L01), anonymised (`USF Teste`, `MEDICO …`), no patient rows. They are kept verbatim in `tests/fixtures/header_examples_2026.txt`, and `tests/core/test_header_examples_2026.py` checks that every spec accepts them. What changed since the 2000-dated workbook below (older exports are still accepted):
+
+- `Flag Médico Família` now reads **`Médico Família`** (was `C/ Med Fam`): P01.01.L01, P07.03.01.L01, P10.01.L01.
+- Some columns moved to **Páginas** (specs mark them `optional: true`): P01.01.L03 `Médico Familia` and `Motivo Isenção Tx. Moderadora` (which may hold any value, e.g. only *insuficiência económica*: `pages_allowed`), P02.01.R03 `Médico Familia` (the list's doctor, now a doctor page), P06.01.01.L03 `Médico` (the prescriber, now a doctor page).
+- P01.01.L06 may export the orientador's page (`Médico Familia: <orientador>`): a doctor page.
+- P06.01.01.L03 has the pharmacological groups **N2, N3, N4 and N5** as columns (N2 is no longer a page) and is exported per month (`Mês: 2026-09`).
+- P10.01.L01 has a new last column **`Método Contracetivo`**; `Tipo Dado = Peso(Kg)`.
+- P07.03.01.L01 names the exam `650410:COLESTEROL TOTAL`.
+- P04.01.L01 ICPC lists include **sub-codes** (`K86.001:HIPERTENSÃO ARTERIAL - GRAU 1`): each is its own list item; only the 3-character codes count for the ICPC sets.
+- P05.01.L02 has no unit in the filter (the unit is a column).
+- Doctors are written `NOME: M 00000` **or** `NOME M:00000` (e.g. `Médico de Registo:MEDICO REGISTO M:00000`, no space after the colon): both are the same doctor when the name and number agree.
 
 ## P01.01.L01
 

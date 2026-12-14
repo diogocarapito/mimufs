@@ -41,8 +41,8 @@ _BARE_CLAUSE_RE = re.compile(rf"^(?P<key>[^<>={{}}]+?)\s*(?P<op>{_OP_RE})\s*(?P<
 _PAGE_LINE_RE = re.compile(r"^(?P<key>[^:=]+?)\s*[:=]\s*(?P<value>.*)$", re.S)
 
 # List values are split only where the next token clearly starts a new item.
-_ICPC_ITEM_RE = re.compile(r"^[A-Z]\d{2}(?=:|,|\s*$)")
-_ICPC_SPLIT_RE = re.compile(r",\s*(?=[A-Z]\d{2}(?::|,|$))")
+_ICPC_ITEM_RE = re.compile(r"^[A-Z]\d{2}(?:\.\d{3})?(?=:|,|\s*$)")
+_ICPC_SPLIT_RE = re.compile(r",\s*(?=[A-Z]\d{2}(?:\.\d{3})?(?::|,|$))")  # K86, K86.001
 _PERIOD_LIST_RE = re.compile(r"^\d{4}-(?:\d{2}|T[1-4])(?:\s*,\s*\d{4}-(?:\d{2}|T[1-4]))+$")
 _PERIOD_SPLIT_RE = re.compile(r",\s*(?=\d{4}-(?:\d{2}|T[1-4])\b)")
 ICPC_CODE_RE = re.compile(r"^([A-Z]\d{2})(?::|$)")
@@ -434,14 +434,15 @@ def _identify(
         return meta.code, "title", specs.get(meta.code)
 
     def signature_ok(spec: MimufReportSpec) -> bool:
-        """Every titled column of the spec is in the header (in any order)."""
+        """Every titled, non-optional column of the spec is in the header (in any order)."""
         h2 = (
             tuple(norm(c) for c in rows[meta.header_row + 1])
             if spec.header.rows == 2 and meta.header_row + 1 < len(rows)
             else None
         )
         found = locate_columns(header1, h2, spec)
-        return all(found.get(col.name) is not None for col in spec.header.columns if col.header)
+        return all(found.get(col.name) is not None
+                   for col in spec.header.columns if col.header and not col.optional)  # fmt: skip
 
     by_title = [s for s in specs.values() if norm(s.title) == meta.title]
     matches = [s for s in by_title if signature_ok(s)]
@@ -587,7 +588,8 @@ def bind_columns(raw: RawSheet, spec: MimufReportSpec) -> BoundSheet:
     for col in spec.header.columns:
         at = located.get(col.name)
         if at is None:
-            mismatches.append(_mismatch(col, spec))
+            if not _may_be_absent(col, spec):
+                mismatches.append(_mismatch(col, spec))
             continue
         positions[col.name] = at
         if col.header == "":
@@ -610,6 +612,18 @@ def bind_columns(raw: RawSheet, spec: MimufReportSpec) -> BoundSheet:
         positions=positions,
         moved=moved,
     )
+
+
+def _may_be_absent(col: Column, spec: MimufReportSpec) -> bool:
+    """An optional column, or an untitled one next to an optional column (its anchor)."""
+    if col.optional:
+        return True
+    if col.header:
+        return False
+    titled = [c for c in spec.header.columns if c.header]
+    before = [c for c in titled if c.at < col.at]
+    anchor = before[-1] if before else next((c for c in titled if c.at > col.at), None)
+    return anchor is not None and anchor.optional
 
 
 def _mismatch(col: Column, spec: MimufReportSpec) -> ColumnMismatch:

@@ -335,9 +335,10 @@ slots:                              # see 6.2
   key: filter.Tipo Dado
   months: [end]                     # all | [start, end] | [end]: months of the project period
   values: { peso: "(?i)^peso", altura: "(?i)^altura", … }   # slot id → regex on the filter value
-pages_expect: { Flag Médico Família: [C/ Med Fam, Total] }   # V06 (🟠 by default); a value or a list of accepted values
+pages_expect: { Flag Médico Família: [Médico Família, C/ Med Fam, Total] }   # V06 (🟠 by default); a value or a list of accepted values
 filter_expect: {}                                            # e.g. { Area MCDT: ANÁLISES CLÍNICAS }
 doctor_pages: []                    # page/filter keys holding a doctor (V06: Total or the project's doctor); allowed by V13 even when metadata doesn't list them (P01.01.L03)
+pages_allowed: []                   # Páginas keys that may hold any value (V13 doesn't flag them; P01.01.L03 Motivo Isenção)
 doctor_pages_default: total_or_project_doctor
 no_pages: false                     # true for P05.01.L02
 metadata:                           # V13: what a complete metadata block names (from the real headers)
@@ -355,7 +356,7 @@ header:
 
 Report key `metadata` (required, 2026-12-09; check V13, test: every real header has no gaps). Report keys added in M1 (optional): `short_title` (PT-PT label in the navigation), `doctor_list` (check S05), and `slots.labels` for `values` slots (tile labels such as `PAs`, `HbA1c`).
 
-Column keys: `at` (0-based position), `header` (exact text in the file, `""` = untitled), `name` (canonical), `type` (`str | cat | int | float | date | ignore`), `role` (`sns | nop | doctor | unit | icpc | medication | exam | indicator | prescriber | period`), `required`, `pii`, `drop`, `export_default`, `row2` (metric name lives in header row 2), `match: startswith`, `aliases` (other exact header texts accepted, e.g. `Nº Novos Utentes`; S04 treats them as the same column), `parse: decimal_pt`. Spec-level `enabled: false` hides a report from projects (`active_specs()`) while it is still recognised, so its files are refused with V02 "não é usado nesta versão" (P01.01.L04 and P02.01.R04 since 2026-12-08).
+Column keys: `at` (0-based position), `header` (exact text in the file, `""` = untitled), `name` (canonical), `type` (`str | cat | int | float | date | ignore`), `role` (`sns | nop | doctor | unit | icpc | medication | exam | indicator | prescriber | period`), `required`, `optional` (may be absent: V07 and the header signature skip it; columns MIM@UF moved to Páginas or added in the 2026 headers), `pii`, `drop`, `export_default`, `row2` (metric name lives in header row 2), `match: startswith`, `aliases` (other exact header texts accepted, e.g. `Nº Novos Utentes`; S04 treats them as the same column), `parse: decimal_pt`. Spec-level `enabled: false` hides a report from projects (`active_specs()`) while it is still recognised, so its files are refused with V02 "não é usado nesta versão" (P01.01.L04 and P02.01.R04 since 2026-12-08).
 
 Output mapping to the patient dataset (`to_patients`) is added per spec in M2, following the column-naming rules in §8.
 

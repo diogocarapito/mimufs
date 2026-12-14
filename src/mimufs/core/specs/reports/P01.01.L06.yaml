@@ -11,7 +11,7 @@ required: false
 purpose: 'Número de utentes por família. Não identifica utentes: usado só como agregado da unidade.'
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total; Frequentador Actual = Total.
+- Mês = {fim}; Unidade Funcional = {unidade}; Flag Médico Família = Total; Médico Familia = Total (ou o médico orientador); Frequentador Actual = Total.
 - Exporte para Excel.
 slots:
   kind: months
@@ -19,7 +19,6 @@ slots:
   - end
 pages_expect:
   Flag Médico Família: Total
-  Médico Familia: Total
   Frequentador Actual: Total
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
@@ -47,6 +46,7 @@ header:
     header: Nº Utentes Familia
     name: Nº Utentes Familia
     type: int
-doctor_pages: []
+doctor_pages:  # Total or the project doctor (2026 headers, Diogo, 2026-12-14)
+- Médico Familia
 filter_expect: {}
 no_pages: false
