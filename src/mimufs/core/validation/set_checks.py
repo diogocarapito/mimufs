@@ -13,7 +13,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from mimufs.core.readers.mimuf_header import RawSheet, bind_columns, is_total, locate_columns
-from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec, MonthCoverageSlots
+from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
@@ -22,6 +22,7 @@ from mimufs.core.validation.slots import (
     SlotDef,
     expected_slots,
     icpc_batches,
+    is_coverage,
     unqualify,
 )
 
@@ -96,7 +97,7 @@ def check_completeness(
     """S01: every required slot filled; coverage reports cover the 12 months without overlap."""
     if isinstance(spec.slots, IcpcSetsSlots):
         return []  # S02 reports missing ICPC sets with their code ranges
-    if isinstance(spec.slots, MonthCoverageSlots):
+    if is_coverage(spec):
         expected = [m for s in slots for m in s.months]
         counts = Counter(m for f in files for m in set(f.placement.months))
         issues = []
@@ -297,7 +298,7 @@ def check_report(
 def _unit_report(spec: MimufReportSpec, files: Sequence[ReportFile],
                  project: ProjectCtx) -> list[Issue]:  # fmt: skip
     slots = expected_slots(spec, project)
-    coverage = isinstance(spec.slots, MonthCoverageSlots)
+    coverage = is_coverage(spec)
     issues, duplicates = check_duplicates(files, {s.key: s.label for s in slots}, coverage=coverage)
     distinct = [f for f in files if f.file_id not in duplicates]
     issues += check_completeness(spec, distinct, slots)

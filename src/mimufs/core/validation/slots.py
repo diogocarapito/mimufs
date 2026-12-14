@@ -6,8 +6,9 @@ Slot keys are stable strings stored with each imported file:
 kind               key                tile label
 =================  =================  =========================================
 months             ``2024-07``        ``Jul``
+months + scope     ``2024-12/unidade``  ``Unidade`` / ``Médico orientador`` (P04.R06)
 month_coverage     ``2024-T3``        ``T3`` (quarters) or ``Jul`` (months)
-year               ``2024``           ``2024``
+year               ``2024``           ``2024`` (an ``Ano`` file, or ``Mês`` files covering it)
 values             ``2024-12/hba1c``  spec label (``HbA1c``)
 icpc_sets          ``2024-12/set2``   ``Lote 2``
 =================  =================  =========================================
@@ -57,6 +58,12 @@ class SlotDef:
 
 
 UNIT_SEP = "@"
+
+
+def is_coverage(spec: MimufReportSpec) -> bool:
+    """Slots filled by whichever files cover their months: quarters/months of a coverage
+    report, and years (one ``Ano`` file, or ``Mês`` files that together cover the year)."""
+    return isinstance(spec.slots, MonthCoverageSlots | YearSlots)
 
 
 def qualify(key: str, unit: str) -> str:
@@ -140,6 +147,14 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
             preferred=_month_label(ym, True),
         )  # fmt: skip
         out.append(SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,), detail))
+    elif isinstance(slots, MonthsSlots) and slots.scope_page:
+        for ym in months:
+            suffix = f" · {_month_label(ym, True)}" if len(months) > 1 else ""
+            out += [
+                SlotDef(f"{ym}/{scope}", label + suffix, int(ym[:4]), (ym,),
+                        M.SCOPE_DETAIL[scope].format(page=slots.scope_page))
+                for scope, label in M.SCOPE_LABELS.items()
+            ]  # fmt: skip
     elif isinstance(slots, MonthsSlots | MonthCoverageSlots):
         out += [SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,)) for ym in months]
     elif isinstance(slots, ValuesSlots):
@@ -175,6 +190,10 @@ def file_months(raw: RawSheet) -> tuple[str, ...]:
             y, q = int(match[1]), int(match[2])
             months += [_ym(y, m) for m in range(3 * q - 2, 3 * q + 1)]
     return tuple(sorted(set(months)))
+
+
+def _explicit_years(raw: RawSheet) -> bool:
+    return any(YEAR_RE.match(v.strip()) for v in raw.effective("ano"))
 
 
 def file_years(raw: RawSheet) -> tuple[int, ...]:
@@ -213,8 +232,9 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     if isinstance(slots, YearSlots):
         years = file_years(raw)
         if not years:
-            issues.append(_issue("V04.no_period", Status.ERROR, loc, what="Ano"))
+            issues.append(_issue("V04.no_period", Status.ERROR, loc, what="Ano ou Mês"))
             return Placement((), (), "", tuple(issues))
+        by_month = file_months(raw) if not _explicit_years(raw) else ()
         keys = []
         for y in years:
             if y in ctx.years:
@@ -231,6 +251,8 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
                         suggestion=ctx.years[0],
                     )
                 )
+        if by_month:  # Mês = 2026-01, …: covers only those months (S01 lists the rest)
+            return Placement(tuple(keys), by_month, _period_text(raw, by_month), tuple(issues))
         months = tuple(_ym(y, m) for y in years for m in range(1, 13))
         return Placement(tuple(keys), months, ", ".join(map(str, years)), tuple(issues))
 
@@ -283,6 +305,10 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     if not valid:
         return Placement((), months, period, tuple(issues))
 
+    if isinstance(slots, MonthsSlots) and slots.scope_page:
+        scope = _scope(raw, slots.scope_page, ctx)
+        keys = [f"{ym}/{scope}" for ym in dict.fromkeys(valid)] if scope else []
+        return Placement(tuple(keys), months, period, tuple(issues))
     if isinstance(slots, MonthsSlots):
         return Placement(tuple(dict.fromkeys(valid)), months, period, tuple(issues))
     if isinstance(slots, MonthCoverageSlots):
@@ -296,6 +322,17 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     if isinstance(slots, IcpcSetsSlots):
         return _place_icpc(raw, slots, valid, months, period, issues, loc)
     raise TypeError(f"unknown slot kind for {spec.code}")
+
+
+def _scope(raw: RawSheet, page_key: str, ctx: ProjectCtx) -> str:
+    """Which of the two files this is: the whole unit (``Total``, or no such page) or a project
+    doctor's list; "" for another doctor's page (V06 says so: it fills no slot)."""
+    values = [v for c in raw.clauses(page_key) if c.op == "=" for v in c.values]
+    page = raw.page(page_key)
+    value = values[0] if values else (page or "")
+    if not value.strip() or is_total(value):
+        return "unidade"
+    return "orientador" if ctx.is_project_doctor(value) else ""
 
 
 def _index(ym: str) -> int:

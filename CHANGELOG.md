@@ -29,6 +29,8 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- Top problemas (P04.R06) aceita dois ficheiros: o da unidade (Médico Familia = Total) e o da lista do médico orientador.
+- Episódios (P05.R01) aceita um ficheiro com o Ano ou ficheiros por Mês que juntos cubram o ano; os meses em falta são indicados.
 - Linhas sem número de utente SNS válido já não são assinaladas ao importar: passam a ser verificadas em «04 Qualidade dos dados» (o cartão de informação continua a mostrar quantas são).
 - Nova secção «Doenças» com os relatórios P05 (Episódios por ICPC e Risco de diabetes).
 - Inscritos › Utente (P01.01.L01) passa a precisar só do último mês do período (já não se pede janeiro).

@@ -101,8 +101,8 @@ def test_project_files_spare_a_shared_folder(tmp_path: Path) -> None:
 def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     project = new_project(tmp_path)
     outcomes = project.import_paths(valid_paths(synthetic_fixtures))
-    # P01.01.L04, P02.01.R04, P06.01.R02 and P07.01.01.L01 are hidden for now
-    assert len(outcomes) == 39
+    # P01.01.L04, P02.01.R04, P06.01.R02 and P07.01.01.L01 are hidden for now; P04.R06 has 2
+    assert len(outcomes) == 40
     assert {o.status for o in outcomes} == {Status.VALID}
     assert all(o.slots for o in outcomes)
     overview = project.overview()

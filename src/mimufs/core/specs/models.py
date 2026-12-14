@@ -126,6 +126,9 @@ class MonthsSlots(_SlotsBase):
     #: One file whose Mês may be any month of the project, the anchor preferred: the newest
     #: month is sometimes not published yet (indicators; Diogo, 2026-12-12).
     any_month: bool = False
+    #: Two files per month, told apart by this doctor page (also listed in ``doctor_pages``):
+    #: the whole unit (``Total``) and the médico orientador's list (P04.R06; Diogo, 2026-12-14)
+    scope_page: str | None = None
 
     _check_months = field_validator("months")(_check_month_spec)
 

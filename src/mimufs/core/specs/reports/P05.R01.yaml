@@ -11,10 +11,11 @@ required: false
 purpose: Consultas por código ICPC (episódios), por médico. Sem identificação de utentes.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Ano = {ano}; Médico Consulta = (ver nota); restantes páginas = Total.
+- Ano = {ano} (ou Mês = os meses do período, numa ou mais extrações); Médico Consulta = (ver nota); restantes páginas = Total.
 - Exporte para Excel.
 slots:
   kind: year
+  note: Um ficheiro com Ano = AAAA, ou ficheiros com Mês = AAAA-MM que juntos cubram o ano (Diogo, 2026-12-14).
 pages_expect:
   Grupo Etário 7: Total
   Sexo: Total
@@ -23,15 +24,17 @@ pages_expect:
   Area ICPC: Total
 doctor_pages:
 - Médico Consulta
+pages_allowed:  # the period may echo in Páginas or not (Ano or Mês files; Diogo, 2026-12-14)
+- Ano
+- Mês
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:
-  - Ano
+  - [Ano, Mês]  # Ano = 2026, or Mês = 2026-01 … 2026-12 (Diogo, 2026-12-14)
   pages:
   - Grupo Etário 7
   - Sexo
   - Unidade Funcional / Polo Hospitalar
-  - Ano
   - Flag Médico Família
   - Médico Familia
   - Médico Consulta

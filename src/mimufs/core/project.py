@@ -54,7 +54,6 @@ from mimufs.core.readers.mimuf_header import (
 from mimufs.core.specs import active_specs
 from mimufs.core.specs.models import (
     MimufReportSpec,
-    MonthCoverageSlots,
     ReportSpec,
     SclinicoReportSpec,
 )
@@ -69,7 +68,7 @@ from mimufs.core.validation.set_checks import (
     closest_doctors,
     report_doctors,
 )
-from mimufs.core.validation.slots import Placement, SlotDef, expected_slots
+from mimufs.core.validation.slots import Placement, SlotDef, expected_slots, is_coverage
 
 log = logging.getLogger(__name__)
 
@@ -1201,7 +1200,7 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
         text = ctx.period_text
         return [SlotState(SlotDef(text, text, ctx.years[0], tuple(ctx.months)), status, ids)]
     out = []
-    coverage = isinstance(spec.slots, MonthCoverageSlots)
+    coverage = is_coverage(spec)
     for slot in expected_slots(spec, ctx):
         if coverage:
             # quarters/months of a coverage report: filled by whichever files cover its months

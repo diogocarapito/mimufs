@@ -11,14 +11,16 @@ required: false
 purpose: Problemas mais frequentes da unidade.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = {fim}; Médico Familia = Total.
-- Exporte para Excel.
+- Mês = {fim}; Médico Familia = Total (toda a unidade). Exporte para Excel.
+- Repita com Médico Familia = o médico orientador (a lista dele). Exporte para Excel.
 slots:
   kind: months
   months:
   - end
-pages_expect:
-  Médico Familia: Total
+  # two files: the whole unit (Médico Familia = Total) and the orientador's list (Diogo,
+  # 2026-12-14); V06 refuses another doctor's page
+  scope_page: Médico Familia
+pages_expect: {}
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
   filter:
@@ -51,6 +53,7 @@ header:
     header: TOP
     name: TOP
     type: int
-doctor_pages: []
+doctor_pages:
+- Médico Familia
 filter_expect: {}
 no_pages: false

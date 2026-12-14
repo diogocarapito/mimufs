@@ -56,6 +56,10 @@ def _expected_slot(raw: RawSheet, spec: MimufReportSpec) -> str | None:
     """The slot the file covers, derived only from the parsed metadata (as M1 will)."""
     slots = spec.slots
     year = str(mf.YEAR)
+    if isinstance(slots, MonthsSlots) and slots.scope_page:
+        (month,) = raw.effective("mes")
+        page = raw.page(slots.scope_page)
+        return f"{month}/{'unidade' if page is None or is_total(page) else 'orientador'}"
     if isinstance(slots, MonthsSlots):
         (month,) = raw.effective("mes")
         return month

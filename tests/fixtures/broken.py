@@ -276,7 +276,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "P04.R06",
         [("V04", E), ("S01", W), ("V13", W)],
         mutate=(
-            f"{y}-12",
+            f"{y}-12/unidade",
             lambda r: drop_page(set_filter(r, f"Mês = {y}-12", f"Ano Civil = {y}"), "Mês"),
         ),
         contains=["Não foi possível ler o período"],
@@ -382,7 +382,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "V08_empty",
         "P04.R06",
         [("V08", W)],
-        mutate=(f"{y}-12", drop_data),
+        mutate=(f"{y}-12/unidade", drop_data),
         contains=["Relatório vazio"],
     )
 
@@ -460,7 +460,7 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         "V13_extra_filter",
         "P04.R06",
         [("V13", W)],
-        mutate=(f"{y}-12", lambda r: set_filter(r, f"Mês = {y}-12", narrowed)),
+        mutate=(f"{y}-12/unidade", lambda r: set_filter(r, f"Mês = {y}-12", narrowed)),
         contains=["campos que não são pedidos: Sexo"],
     )
     b.add(

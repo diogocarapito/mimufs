@@ -370,9 +370,9 @@ Output mapping to the patient dataset (`to_patients`) is added per spec in M2, f
 
 | kind | Reports | Slot key | S01 completeness |
 |---|---|---|---|
-| `months` | P01.01.L01 (`[end]`); P04.01.L05 (`all`); snapshot reports (`[end]`); P02.01.R01/R03 (`[end]` + `any_month: true`: any month the periods touch fills the one slot, since the newest month is sometimes not published yet; decided 2026-12-12) | `YYYY-MM` from the effective `Mês` (`any_month`: the anchor month) | every required month |
+| `months` | P01.01.L01 (`[end]`); P04.01.L05 (`all`); snapshot reports (`[end]`); P02.01.R01/R03 (`[end]` + `any_month: true`: any month the periods touch fills the one slot, since the newest month is sometimes not published yet; decided 2026-12-12); P04.R06 (`[end]` + `scope_page: Médico Familia`: 2 slots per month, `YYYY-MM/unidade` (the page is `Total`) and `YYYY-MM/orientador` (a project doctor); decided 2026-12-14) | `YYYY-MM` from the effective `Mês` (`any_month`: the anchor month; `scope_page`: + the page's scope) | every required month (and scope) |
 | `month_coverage` | P06.01.01.L03 (files by `Trimestre` or `Mês`); P05.01.L02 (one file whose filter lists months) | the set of months each file covers (`YYYY-Tn` → 3 months) | the 12 months covered, no overlap (🟠 on gaps or overlaps); shown as T1–T4 for P06 |
-| `year` | P05.R01, P06.01.R02, P07.01.01.L01, SClínico | `Ano` | 1 file for the year |
+| `year` | P05.R01, P06.01.R02, P07.01.01.L01, SClínico | `Ano`, or the `Mês` months (decided 2026-12-14) | the year's months covered, like `month_coverage`: one `Ano` file, or `Mês` files together (S01 lists missing months, overlaps) |
 | `values` | P07.03.01.L01 by `Exame MCDT`; P10.01.L01 by `Tipo Dado` | the slot id whose regex matches the filter value | every listed value. An unmatched value → 🟠 "Exame/tipo não reconhecido" with a picker to assign it to a slot (remembered in the user's settings) |
 | `icpc_sets` | P04.01.L01 | the set whose codes the file's ICPC filter covers | union of filter codes ⊇ the 688 target codes (S02) |
 

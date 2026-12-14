@@ -163,9 +163,9 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | 7 | Indicators by doctor | P02.01.R03 | 1 (as R01) | doctor | yes | Same, per family doctor |
 | 8 | Compliant / non-compliant patients | P02.01.R04 | 1 (Dec Y) | doctor | no | Cumpridores, não cumpridores, total per indicator and doctor. **Hidden for now** (`enabled: false`, 2026-12-08) |
 | 9 | Problem list by patient | P04.01.L01 Problemas > Utente | **3 ICPC sets**: A01→H99 (205), K01→S73 (251), S74→Z29 (232) | patient | yes | Target = the 688 codes of the MIM@UF sets. The tutorial shows each set with a copy button; the app checks coverage |
-| 10 | Top problems | P04.R06 Top Problemas > UF e Médico | 1 (Dec Y) | unit | no | |
+| 10 | Top problems | P04.R06 Top Problemas > UF e Médico | 2 (Dec Y): the whole unit (`Médico Familia = Total`) and the médico orientador's list (`Médico Familia = <orientador>`) (decided 2026-12-14) | unit | no | Another doctor's page is V06 🔴 |
 | 11 | New problems by patient | P04.01.L05 Novos Problemas > Utente | **12**: one per month | patient-event | yes | |
-| 12 | Episodes by ICPC | P05.R01 Episódios > Sexo e Grupo Etário | 1 (year Y) | doctor | no | Consultations per ICPC code; no patient IDs. Section **Doenças** (with P05.01.L02, since 2026-12-11) |
+| 12 | Episodes by ICPC | P05.R01 Episódios > Sexo e Grupo Etário | 1 (year Y): `Ano = Y`, or `Mês` files (one list or several) that together cover the year (decided 2026-12-14) | doctor | no | Consultations per ICPC code; no patient IDs. Section **Doenças** (with P05.01.L02, since 2026-12-11) |
 | 13 | Diabetes risk | P05.01.L02 Risco de Diabetes | 1 file listing **all months** of Y | patient | no | The filter lists the months; 🟠 if any month is missing. Section **Doenças** |
 | 14 | Medicines prescribed by patient | P06.01.01.L03 | files by **quarter or month** that together cover Y | patient-event | yes | Prescriber and group N3; also classified with the medication dictionary (§7.5) |
 | 15 | Medicines by DCI and doctor | P06.01.R02 | 1 (year Y) | doctor | no | Includes costs (PVP, SNS). **Hidden for now** (`enabled: false`, 2026-12-11) |
@@ -176,7 +176,7 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | D2 | Medication dictionary | Diogo | bundled, **user-editable** | — | — | Term → group → disease (§7.5) |
 | D3 | Indicator dictionary | `datasets_indicadores` | bundled | — | — | Expected and acceptable ranges for 173 indicators (§7.5) |
 
-Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **40 files per project** (P01.01.L01 1 + P01.01.L03 1 + P01.01.L06 1 + P02.01.R01 1 + P02.01.R03 1 + P04.01.L01 3 + P04.01.L05 12 + P04.R06 1 + P05.01.L02 1 + P05.R01 1 + P06.01.01.L03 4 + P07.03.01.L01 7 + P10.01.L01 5 + the SClínico PDF; the hidden reports are not counted), up to **30,000 distinct patients**.
+Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **41 files per project** (P01.01.L01 1 + P01.01.L03 1 + P01.01.L06 1 + P02.01.R01 1 + P02.01.R03 1 + P04.01.L01 3 + P04.01.L05 12 + P04.R06 2 + P05.01.L02 1 + P05.R01 1 + P06.01.01.L03 4 + P07.03.01.L01 7 + P10.01.L01 5 + the SClínico PDF; the hidden reports are not counted), up to **30,000 distinct patients**.
 
 #### 6.3.2 Validation (per file and per report)
 

@@ -336,6 +336,7 @@ class SlotFill:
     month_list: bool = False  # Mês = YYYY-12, …, YYYY-01 (P05.01.L02)
     filter_value: str | None = None  # values slots
     icpc_codes: tuple[str, ...] = ()  # icpc_sets slots
+    pages: tuple[tuple[str, str], ...] = ()  # Páginas values to set (P04.R06's orientador file)
 
 
 def calendar_months(months: object) -> tuple[int, ...]:
@@ -350,6 +351,17 @@ def calendar_months(months: object) -> tuple[int, ...]:
 def slot_fills(spec: MimufReportSpec, year: int = YEAR) -> list[SlotFill]:
     """One fill per slot the report needs for a whole-year project (TECH_SPECS §6.2)."""
     slots = spec.slots
+    if isinstance(slots, MonthsSlots) and slots.scope_page:
+        page = slots.scope_page
+        return [
+            fill
+            for m in calendar_months(slots.months)
+            for fill in (
+                SlotFill(f"{year}-{m:02d}/unidade", (m,), month=m),
+                SlotFill(f"{year}-{m:02d}/orientador", (m,), month=m,
+                         pages=((page, PROJECT_DOCTOR),)),
+            )
+        ]  # fmt: skip
     if isinstance(slots, MonthsSlots):
         return [SlotFill(f"{year}-{m:02d}", (m,), month=m) for m in calendar_months(slots.months)]
     if isinstance(slots, MonthCoverageSlots):
@@ -421,6 +433,10 @@ def fill_template(
                 text = re.sub(
                     r"\(ICPC = .*\)$", f"(ICPC = {html.escape(items, quote=False)})", text
                 )
+            if r in page_idxs:
+                for key, value in fill.pages:
+                    if re.match(rf"^{re.escape(key)}\s*[:=]", text):
+                        text = f"{key}: {value}"
             row[c] = text
 
     title = str(rows[0][0])
@@ -850,7 +866,7 @@ def split_header_examples(out_dir: Path) -> dict[str, Path]:
 
 
 def _file_stem(spec: MimufReportSpec, fill: SlotFill) -> str:
-    return f"{spec.code}_{fill.slot}".replace("..", "-")
+    return f"{spec.code}_{fill.slot}".replace("..", "-").replace("/", "_")
 
 
 # ---------------------------------------------------------------------------------- SClínico
