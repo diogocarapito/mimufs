@@ -97,7 +97,9 @@ def test_broken_fixtures_produce_exactly_the_expected_issues(
 def test_every_check_has_a_triggering_fixture(broken_scenarios: dict[str, Scenario]) -> None:
     triggered = {cid for sc in broken_scenarios.values() for cid, _ in sc.expect}
     # V09 needs a 1,048,576-row sheet: covered by test_truncated_sheet below instead.
-    expected = {f"V{n:02d}" for n in (*range(1, 12), 13) if n != 9} | {"S01", "S02", "S03", "S04"}
+    # V10 (patient IDs) is no import check since 2026-12-14: 04 Qualidade dos dados.
+    expected = {f"V{n:02d}" for n in (*range(1, 12), 13) if n not in (9, 10)}
+    expected |= {"S01", "S02", "S03", "S04"}
     assert expected <= triggered
 
 

@@ -1,4 +1,4 @@
-"""File-level checks V03–V10 and V13 (PRD §6.3.2) on a parsed, spec-bound MIM@UF export.
+"""File-level checks V03–V09 and V13 (PRD §6.3.2) on a parsed, spec-bound MIM@UF export.
 
 V01 (readable) and V02 (recognised report) happen at import, before there is a parsed sheet;
 V04 (period/slot) and the slot part of V06 happen while placing the file (``slots.place``);
@@ -294,7 +294,10 @@ def check_truncation(ctx: FileCtx) -> list[Issue]:
 
 
 def id_counts(bound: BoundSheet) -> tuple[int, int]:
-    """(rows using the NOP fallback, rows with no usable ID). (0, 0) without an SNS column."""
+    """(rows using the NOP fallback, rows with no usable ID). (0, 0) without an SNS column.
+
+    Shown on the info card only: patient IDs are checked and fixed in 04 Qualidade dos dados,
+    not flagged at import (V10 removed, Diogo 2026-12-14)."""
     sns_cols = bound.spec.header.by_role("sns")
     if not sns_cols or sns_cols[0].name not in bound.data.columns:
         return 0, 0
@@ -311,34 +314,6 @@ def id_counts(bound: BoundSheet) -> tuple[int, int]:
     return int(counts[0] or 0), int(counts[1] or 0)
 
 
-def check_ids(ctx: FileCtx) -> list[Issue]:
-    """V10: patients identified by a 9-digit SNS number (NOP is the fallback)."""
-    n_nop, n_none = id_counts(ctx.bound)
-    if not (n_nop or n_none):
-        return []
-    parts = []
-    if n_nop:
-        parts.append(
-            f"{n_nop} {M.plural(n_nop, 'linha', 'linhas')} sem número de utente SNS válido "
-            f"{M.plural(n_nop, 'usa', 'usam')} o NOP"
-        )
-    if n_none:
-        verb = M.plural(n_none, "linha não tem", "linhas não têm")
-        parts.append(f"{n_none} {verb} identificação do utente")
-    summary = "; ".join(parts) + "."
-    summary = summary[0].upper() + summary[1:]
-    sns_col = ctx.spec.header.by_role("sns")[0]
-    return [
-        _issue(
-            ctx,
-            "V10.ids",
-            Status.WARNING,
-            f"coluna {column_letter(ctx.bound.position(sns_col))}",
-            summary=summary,
-        )
-    ]
-
-
 FILE_CHECKS: dict[str, Callable[[FileCtx], list[Issue]]] = {
     "V03": check_unit,
     "V05": check_filter_vs_pages,
@@ -346,7 +321,6 @@ FILE_CHECKS: dict[str, Callable[[FileCtx], list[Issue]]] = {
     "V07": check_columns,
     "V08": check_rows,
     "V09": check_truncation,
-    "V10": check_ids,
     "V13": check_metadata,
 }
 

@@ -208,7 +208,7 @@ def test_sclinico_checks(tmp_path: Path) -> None:
     (outcome,) = project.import_paths([csv])
     assert outcome.status is Status.WARNING
     found = {i.check_id: i for i in project.issues("SCLINICO.consultas")}
-    assert set(found) == {"V04", "V10", "S01"}
+    assert set(found) == {"V04", "S01"}  # bad SNS numbers: 04 Qualidade dos dados, not here
     texts = " ".join(i.message for i in project.issues("SCLINICO.consultas"))
     assert "1 consulta fora do período do projeto" in texts
     assert "1 consulta sem data válida" in texts

@@ -182,15 +182,6 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "a exportação foi provavelmente cortada.",
         "Divida a extração (por exemplo, por período) e exporte cada parte em separado.",
     ),
-    # V10 — patient IDs
-    "V10.ids": (
-        "{summary}",
-        "É normal em poucos casos. Se forem muitas linhas, confirme a coluna Utente na exportação.",
-    ),
-    "V10.appointment_ids": (
-        "{n} consulta{s} sem número de utente válido (9 dígitos).",
-        None,
-    ),
     # V13 — the metadata block is complete (report name, filter, Páginas)
     "V13.title": (
         "O nome do relatório está incompleto ou alterado («{found}»); o mimufs reconheceu-o "

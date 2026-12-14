@@ -103,7 +103,7 @@ mimufs/
 │   │   │   ├── tabula_runner.py   # tabula in subprocess mode, no console window, quiet logs
 │   │   │   └── java_runtime.py    # points tabula at the bundled JRE
 │   │   ├── validation/
-│   │   │   ├── checks.py          # V03–V10, V13 file checks
+│   │   │   ├── checks.py          # V03–V09, V13 file checks
 │   │   │   ├── set_checks.py      # S01–S04 report-level checks
 │   │   │   └── result.py          # Status, Issue, ValidationResult
 │   │   ├── ingest.py              # raw_* and stg_* tables
@@ -224,7 +224,7 @@ The extension is not trusted. `readers/excel.py` reads the first bytes of each f
 |---|---|---|
 | `50 4B 03 04` (ZIP) | OOXML workbook (`.xlsx`, including MIM@UF files named `.xls`) | **openpyxl** + compat patch |
 | `D0 CF 11 E0` (OLE2) | Legacy BIFF `.xls` | **xlrd** fallback (BIFF is not readable by openpyxl) |
-| `FF FE` / `FE FF` (UTF-16 BOM), or UTF-8 text, with tabs and not starting with `<` | **Tab-separated text** named `.xls` (Excel's "Unicode Text"; a real MIM@UF export seen 2026-12-12: UTF-16 LE, CRLF, quoted cells, metadata lines bare) | the **csv** module (tab, `"` quotes); a cell of only spaces is blank. Format `text`: no row ceiling for V09. Numbers stay in MIM@UF's PT formatting (`8.336`, `7,438`), so staging must parse them by format |
+| `FF FE` / `FE FF` (UTF-16 BOM), or UTF-8 text, not starting with `<`, with a tab **or** a MIM@UF marker (`Filtro do relatório`, `Páginas:`) in the first 64 KB (the metadata lines hold no tab, and the P04.01.L01 ICPC filter alone is >20 KB in UTF-16: with a tab-only 4 KB sniff those files were refused as V01 until 2026-12-14) | **Tab-separated text** named `.xls` (Excel's "Unicode Text"; a real MIM@UF export seen 2026-12-12: UTF-16 LE, CRLF, quoted cells, metadata lines bare) | the **csv** module (tab, `"` quotes); a cell of only spaces is blank. Format `text`: no row ceiling for V09. Numbers stay in MIM@UF's PT formatting (`8.336`, `7,438`), so staging must parse them by format |
 | `<` / `<html` / anything else | HTML or XML saved as `.xls`, binary | Not supported → V01 🔴 "O ficheiro não é um Excel verdadeiro; exporte novamente do MIM@UF" |
 
 The real format is stored in `files.format` and shown in the info card.
@@ -308,7 +308,7 @@ Auto-detection of report and slot uses only this parsed metadata, never the file
 
 ```
 patient_key = "SNS:" + utente   if utente matches ^\d{9}$
-            = "NOP:" + nop      otherwise (and counted for V10)
+            = "NOP:" + nop      otherwise (counted on the info card; fixed in 04 Qualidade dos dados)
 ```
 
 When a patient appears with an SNS number in one report and only a NOP in another, a `nop → sns` crosswalk built from reports that contain both resolves the NOP to the SNS key. Unresolved NOP keys stay separate and appear in the join diagnostics.
@@ -417,7 +417,7 @@ class ValidationResult:
 ```
 
 - File checks (V01–V13) and set checks (S01–S05) are pure functions `(RawSheet | list[RawSheet], ReportSpec, ProjectCtx) -> list[Issue]`, registered in a dict so specs can disable or override severities.
-- As built (M1), in `core/validation/`: `slots.py` (expected slots per kind and year; placing a file in its slot(s) from metadata, which is where V04 and the slot part of V06 happen), `checks.py` (V03, V05–V10, V13), `set_checks.py` (V11, S01–S05), `result.py`, `info.py` (the info card). V01/V02 happen at import in `core/project.py`: refused files are never stored, only explained. V12 is not an issue: the footer is removed and shown on the info card.
+- As built (M1), in `core/validation/`: `slots.py` (expected slots per kind and year; placing a file in its slot(s) from metadata, which is where V04 and the slot part of V06 happen), `checks.py` (V03, V05–V09, V13; V10 removed 2026-12-14: patient IDs are a phase 04 task), `set_checks.py` (V11, S01–S05), `result.py`, `info.py` (the info card). V01/V02 happen at import in `core/project.py`: refused files are never stored, only explained. V12 is not an issue: the footer is removed and shown on the info card.
 - Status aggregation: file → slot (worst file in the slot; a quarter partly covered by monthly files is 🟠) → report (worst file and report issue) → step. A report **passes** the gate when it is 🟢, skipped (optional only), 🟠 with only missing-extraction warnings (`MISSING_RULES`: `S01.missing_slots`, `S01.missing_months`, `S02.missing_set`, `S02.missing`; decided 2026-12-12) or with its other warnings acknowledged, or pending and optional. Acknowledgement records a hash of the blocking issues it accepted (`ReportState.blocking`): when they change, the user confirms again; a change in missing extractions doesn't undo it. Errors can't be acknowledged.
 - V09 (truncation): the ceiling depends on the **real** format found by sniffing (§5.0): 1,048,576 rows for OOXML (what openpyxl reads), 65,536 for legacy BIFF. A file at the ceiling is 🔴. If MIM@UF has its own export row limit, it is added to the spec as `max_export_rows` once known.
 - Messages and fix hints come from PT-PT templates in **`core/validation/messages.py`** (not `gui/strings_pt.py`: checks live in `core`, which must not import the GUI), with placeholders such as `{period}`, `{expected}`, `{key}`. A test renders every template.
@@ -533,7 +533,7 @@ Derived after cleaning: BMI (from clean weight/height, only when both are dated 
 - `readers/sclinico_pdf.py` (built 2026-12-08 from Diogo's `main_consultas_sclinico`): `read_pdf` makes his call, `tabula.read_pdf(path, pages="all")`, with `pandas_options={"dtype": str}` added so SNS numbers and dates stay text. `assemble` does his clean-up on plain rows, so it is tested without Java: (1) page tables of 11 columns, or 10 when `Estado` is empty on that page, are named by position; other widths are skipped (tabula takes each page's header row as column names, which drops repeated headers; a header row left in the data is dropped too); (2) rows without a name are dropped; (3) a row with a name but no date is the rest of a wrapped name and is joined to the appointment above (his loop did this by index, which lost the 3rd line of a name and could hit a removed row); (4) names in title case; (5) cut and merged cells repaired: `Meio` "Telefone ou" → "Teleconsulta", "Através do" → "Secretariado"; `Forma de marcação` "Telefone Realizado" / "PresenciaRealizado" / "E-mail Realizado" / "Realizado" → the form + `Estado = Realizado`. Not done here (later phases): the appointment-type dictionary, ages and age bands, the manual appointments CSV.
 - Before the first call, `java_runtime.configure()` puts the **bundled** JRE's `bin` first on `PATH` (and sets `JAVA_HOME`), so tabula never uses, or needs, a Java installed on the machine. This matters on SPMS PCs, where users can't install Java. tabula-py runs in **subprocess mode** (the optional JPype extra is not installed): one Java start per PDF is fast enough, and it keeps Java out of the app's process.
 - Output contract (replaces the guessed one: the real list has no `nop` or `profissional`): `data` (`pl.Date`), `hora`, `tipo_consulta` (raw text), `nome`, `utente` (SNS, text), `data_nascimento` (`pl.Date`), `local`, `meio_realizacao`, `iniciativa`, `forma_marcacao`, `estado`. Stored in `raw_sclinico_consultas` as text (dates ISO), titles from the spec's `column_labels`. The CSV fallback needs `data`, `utente`, `tipo_consulta` (common header spellings are aliased: `Data Consulta`, `Nº Utente`, `Tipo de Consulta`…); missing optional columns are empty.
-- Validation (`core/validation/appointments.py`, all 🟠): V08 no rows; V04 rows without a date, rows outside the project's periods; V10 SNS not 9 digits; V11 same file twice; S01 months of the project without appointments, months in more than one file.
+- Validation (`core/validation/appointments.py`, all 🟠): V08 no rows; V04 rows without a date, rows outside the project's periods; V11 same file twice; S01 months of the project without appointments, months in more than one file.
 - If Java fails to start (e.g. blocked by antivirus), the file is refused with V01 "O leitor de PDF (Java) não arrancou…" and the hint offers the CSV. `--selftest` runs the reader itself on a synthetic 11-column PDF (wrapped name + merged cell).
 
 ### 10.2 Dictionaries (`core/dictionaries.py`)

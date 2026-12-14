@@ -1,9 +1,10 @@
 """Checks of the SClínico appointments list (PRD §7.1, TECH_SPECS §10.1).
 
-Per file: V08 (no appointments), V04 (dates missing or outside the project's periods), V10 (SNS
-number not 9 digits). Over all files: V11 (same file twice) and S01 (months of the project with
-no appointment; months in more than one file). Every issue is a warning: the list is usable,
-the user confirms with "Continuar mesmo assim".
+Per file: V08 (no appointments), V04 (dates missing or outside the project's periods). Patient
+numbers are not checked here: that is 04 Qualidade dos dados (Diogo, 2026-12-14). Over all
+files: V11 (same file twice) and S01 (months of the project with no appointment; months in more
+than one file). Every issue is a warning: the list is usable, the user confirms with
+"Continuar mesmo assim".
 """
 
 from __future__ import annotations
@@ -53,11 +54,6 @@ def check_file(f: AppointmentFile, ctx: ProjectCtx) -> tuple[list[Issue], Placem
             first=outside[0].strftime("%d-%m-%Y"), last=outside[-1].strftime("%d-%m-%Y"),
             period=ctx.period_text,
         ))  # fmt: skip
-    ids = frame["utente"].cast(pl.Utf8).str.strip_chars()
-    bad_ids = int((~ids.str.contains(r"^\d{9}$").fill_null(False)).sum())
-    if bad_ids:
-        summary = M.text("V10.appointment_ids", n=bad_ids, s=M.plural(bad_ids, "", "s"))[0]
-        issues.append(_issue("V10.ids", f"{f.name} · Utente", f.file_id, summary=summary))
     inside = sorted({month_key(d) for d in days if any(p.contains(d) for p in ctx.periods)})
     placement = Placement((ctx.period_text,), tuple(inside), ctx.period_text)
     return issues, placement

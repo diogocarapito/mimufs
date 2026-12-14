@@ -29,6 +29,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- Linhas sem número de utente SNS válido já não são assinaladas ao importar: passam a ser verificadas em «04 Qualidade dos dados» (o cartão de informação continua a mostrar quantas são).
 - Nova secção «Doenças» com os relatórios P05 (Episódios por ICPC e Risco de diabetes).
 - Inscritos › Utente (P01.01.L01) passa a precisar só do último mês do período (já não se pede janeiro).
 - «+ Novo projeto» abre logo o ecrã do projeto, no passo 01 Projeto, em vez de uma janela à parte; o projeto só é criado em «Criar projeto».
@@ -51,6 +52,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Corrigido
 
+- Problemas › Utente (P04.01.L01) exportado como texto (os ficheiros grandes, de ~10 MB) era recusado como «não é um Excel verdadeiro», por causa do filtro longo com os códigos ICPC.
 - «Flag Médico Família = Total» é aceite onde se pedia «C/ Med Fam» (Inscritos › Utente, Resultados de análises, Biometrias), e a unidade pode estar só nas «Páginas» em vez do «Filtro do relatório»: já não dão aviso.
 - Indicadores da unidade e Indicadores por médico (P02.01.R01, P02.01.R03) aceitam qualquer mês do período, para quando o último ainda não está disponível no MIM@UF.
 - Dados dos utentes (P01.01.L03) aceita «Médico Familia» nas «Páginas» (Total ou o médico do projeto) sem aviso.

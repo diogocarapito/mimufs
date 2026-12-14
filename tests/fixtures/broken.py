@@ -386,14 +386,9 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         contains=["Relatório vazio"],
     )
 
-    # V10 — patient IDs: 2 rows fall back to the NOP, 1 row has no ID at all
-    b.add(
-        "V10_ids",
-        "P10.01.L01",
-        [("V10", W)],
-        mutate=("dm_desde", _blank_ids),
-        contains=["2 linhas", "usam o NOP", "1 linha não tem"],
-    )
+    # Patient IDs: 2 rows fall back to the NOP, 1 row has no ID at all. Not an import issue
+    # (V10 removed, Diogo 2026-12-14): 04 Qualidade dos dados checks them; the info card counts.
+    b.add("V10_ids", "P10.01.L01", [], mutate=("dm_desde", _blank_ids))
 
     # V11 — duplicates
     # A byte copy: writing the same rows twice is not enough, OOXML embeds a timestamp.

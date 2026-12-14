@@ -195,7 +195,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 | V07 | Every column of the spec is present, found **by its title, in any order** (decided 2026-12-09: a moved column is not an issue, and columns to drop, such as `Morada`, are dropped by title wherever they are). Known untitled columns (e.g. `Nome`, `ICPC_Descricao`) are found by their offset from the titled column beside them and must be blank there; `Métrica` columns are ignored. A spec can accept other header texts for a column (`aliases`, e.g. `Nº Novos Utentes` for `Nº Novos Ut` in P04.01.L05), and mark a column `optional` when MIM@UF moved it to «Páginas» in the 2026 headers (P01.01.L03 `Médico Familia`/`Motivo Isenção`, P02.01.R03 `Médico Familia`, P06.01.01.L03 `Médico`) or added it (P06 GF N2/N4/N5, P10 `Método Contracetivo`) (decided 2026-12-14) | 🔴 missing required · 🟠 unexpected extra column |
 | V08 | Row count > 0 | 🟠 "Relatório vazio" |
 | V09 | Row count not at the format's row ceiling (1,048,576 for `.xlsx`-type files, which is what MIM@UF exports turned out to be; 65,536 for legacy `.xls`) | 🔴 "Exportação provavelmente truncada; divida a extração" |
-| V10 | Patient ID present and well-formed (9-digit SNS number; falls back to NOP) | 🟠 with count of rows using the NOP fallback or with no ID |
+| ~~V10~~ | **Removed at import (Diogo, 2026-12-14).** Rows without a valid 9-digit SNS number (NOP fallback, or no ID) are checked and addressed in **04 Qualidade dos dados** (§6.5); the info card still shows the count ("Sem nº SNS") | — |
 | V11 | Same file / same slot imported twice | 🟠 duplicate; the user chooses which to keep |
 | V12 | Footer row at the bottom of the table: first cell `Total`, empty middle cells, totals in the last columns (e.g. `Total … 23149 · 67.830`) | Removed automatically (status unchanged); its numbers are discarded. The info card shows "Rodapé removido"; the row is kept in the raw copy |
 | V13 | **Metadata complete** (decided 2026-12-09): the report name in the first row (code and title as in the spec; a damaged title found by title text or columns is flagged), every field of «Filtro do relatório» the report needs (the prompt answers, e.g. `Mês`, `ICPC`; the unit may be in the filter or only in Páginas, since V03 confirms it either way: decided 2026-12-12), the «Páginas» section and its fields, and no extra filter field, nor an extra Páginas field with a value other than `Total` (they restrict the data); a doctor field the report allows (`doctor_pages`, e.g. `Médico Familia` in P01.01.L03: decided 2026-12-12) is not extra, and V06 checks it is `Total` or the project's doctor; a field the spec lets take any value (`pages_allowed`, e.g. `Motivo Isenção Tx. Moderadora` in P01.01.L03: decided 2026-12-14) is not extra either. Doctors match whether written `NOME: M 00000` or `NOME M:00000`. The expected fields come from the real headers (`metadata:` in each spec); the unit key matches with or without `/ Polo Hospitalar`, and alternatives are allowed (`[Mês, Trimestre]`). The info card says "Metadados: completos" or in how many files they are incomplete | 🟠 one issue per part (name, filter missing/extra, Páginas section/missing/extra) |
@@ -239,6 +239,8 @@ The card can be exported as a short text/Markdown summary (useful as methods doc
 - Shows a **dataset summary**: rows, columns by group, % missing per column group.
 
 ### 6.5 Step 3 — Data quality
+
+**Patient identification** (moved here from import check V10, Diogo 2026-12-14): rows of any report, the SClínico list included, whose `Utente` is not a valid 9-digit SNS number: how many fall back to the NOP, how many have no ID at all, by report, and what to do with them (keep with the NOP key, or exclude), logged like any other correction.
 
 For each variable (MVP: **lab results** and **biometrics**):
 
@@ -286,7 +288,7 @@ The project database and the patient dataset are designed so that a Visualizatio
 - The user drops the **PDF** exported from SClínico Administrativo on "Importar tudo". The app reads it locally with tabula (it ships its own Java, so nothing needs installing), using the clean-up from Diogo's working script (TECH_SPECS §10.1): the 11 columns Data, Hora, Tipo de consulta, Nome, Nº utente, Data de nascimento, Local, Meio de realização, Iniciativa, Forma de marcação, Estado.
 - Fallback: a CSV with at least Data, Utente and Tipo de consulta, for when the PDF can't be read.
 - Built 2026-12-08 (earlier than M4): the report is required, so it now blocks "Rever e continuar" until imported (or acknowledged with warnings).
-- Checks (all 🟠): no appointments (V08), appointments without a date or outside the project's periods (V04), SNS numbers that aren't 9 digits (V10), the same file twice (V11), months with no appointment or in more than one file (S01).
+- Checks (all 🟠): no appointments (V08), appointments without a date or outside the project's periods (V04), the same file twice (V11), months with no appointment or in more than one file (S01).
 
 ### 7.2 Update notifier
 
