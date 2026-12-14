@@ -55,6 +55,7 @@ class SlotDef:
     months: tuple[str, ...]  # YYYY-MM covered by this slot
     detail: str = ""  # e.g. "A01 → H99 · 205 códigos"
     unit: str = ""  # multi-unit projects: the unit this slot belongs to
+    optional: bool = False  # may be extracted, never a missing extraction (P10 Barthel…)
 
 
 UNIT_SEP = "@"
@@ -200,7 +201,7 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
                 )
             out += [
                 SlotDef(f"{ym}/{slot_id}", slots.label(slot_id) + suffix, int(ym[:4]), (ym,),
-                        detail)
+                        detail, optional=slot_id in slots.optional)
                 for slot_id in slots.values
             ]  # fmt: skip
     elif isinstance(slots, IcpcSetsSlots):

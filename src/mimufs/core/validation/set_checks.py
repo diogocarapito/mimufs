@@ -138,7 +138,7 @@ def check_completeness(
             )
         return issues
     filled = {k for f in files for k in f.placement.slot_keys}
-    missing_slots = [s for s in slots if s.key not in filled]
+    missing_slots = [s for s in slots if s.key not in filled and not s.optional]
     if not missing_slots:
         return []
     n = len(missing_slots)

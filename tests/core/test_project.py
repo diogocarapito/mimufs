@@ -114,7 +114,7 @@ def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.F
             assert not state.passes  # required: the gate waits for the appointments list
             continue
         assert state.status is Status.VALID, code
-        assert state.filled == len(state.slots), code
+        assert state.filled == len(state.required_slots), code
         assert state.passes
 
 

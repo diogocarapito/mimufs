@@ -282,8 +282,18 @@ class ReportState:
     issues: tuple[Issue, ...]  # file and report issues, worst first
 
     @property
+    def required_slots(self) -> tuple[SlotState, ...]:
+        """The slots the report needs (optional ones, e.g. P10 Barthel, left out)."""
+        return tuple(s for s in self.slots if not s.slot.optional)
+
+    @property
+    def optional_slots(self) -> tuple[SlotState, ...]:
+        return tuple(s for s in self.slots if s.slot.optional)
+
+    @property
     def filled(self) -> int:
-        return sum(s.status not in (Status.PENDING, Status.SKIPPED) for s in self.slots)
+        """Required slots with a file."""
+        return sum(s.status not in (Status.PENDING, Status.SKIPPED) for s in self.required_slots)
 
     @property
     def available(self) -> bool:

@@ -13,7 +13,7 @@ instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
 - Mês = {fim} (se ainda não estiver disponível, o último mês disponível do período); Unidade Funcional = {unidade}; Flag Médico Família = Médico Família.
 - 'Em Tipo Dado escolha um só tipo (ex.: Altura(Cm)) e exporte.'
-- Repita para os 5 tipos.
+- 'Repita para os 5 tipos. Opcional: Método, UMA e Barthel, se os quiser incluir.'
 slots:
   kind: values
   key: filter.Tipo Dado
@@ -27,12 +27,20 @@ slots:
     pas: (?i)^(tas|pas|t\.?a\.?\s*sist|press[aã]o.*sist)
     pad: (?i)^(tad|pad|t\.?a\.?\s*diast|press[aã]o.*diast)
     dm_desde: (?i)(dm|diabetes)\s*desde
+    # optional (Diogo, 2026-12-14): extracted when the project studies them
+    metodo: (?i)^m[eé]todo
+    uma: (?i)^u\.?m\.?a\b
+    barthel: (?i)barthel
   labels:
     peso: Peso
     altura: Altura
     pas: PAs
     pad: PAd
     dm_desde: DM desde
+    metodo: Método
+    uma: UMA
+    barthel: Barthel
+  optional: [metodo, uma, barthel]
   note: 'Exemplos reais: ''Altura(Cm)'', ''Peso(Kg)'', ''TAd''. Padrões a confirmar com os 5 nomes reais.'
 pages_expect:
   # «Médico Família» is the 2026 label of «C/ Med Fam» (headers of 2026-12-14); Total

@@ -202,3 +202,21 @@ def test_two_lab_codes_of_total_cholesterol(
     assert not [i for i in state.issues if i.check_id == "V11"]
     (tile,) = [s for s in state.slots if s.slot.label == "Colesterol total"]
     assert len(tile.file_ids) == 2
+
+
+def test_biometrics_optional_types(tmp_path: Path) -> None:
+    """Método, UMA and Barthel may be extracted (Diogo, 2026-12-14): they fill their own tiles
+    and are never a missing extraction."""
+    project = episodes_project(tmp_path)
+    peso = hx.write_all(tmp_path / "x")["P10.01.L01"]
+    barthel = rewrite(peso, tmp_path / "barthel.xls", "Peso(Kg)", "Índice de Barthel")
+    (outcome,) = project.import_paths([barthel])
+    assert outcome.status is Status.VALID
+    assert outcome.slots == ("Barthel",)
+    state = project.report_state("P10.01.L01")
+    assert [s.slot.label for s in state.optional_slots] == ["Método", "UMA", "Barthel"]
+    assert (state.filled, len(state.required_slots)) == (0, 5)
+    (missing,) = state.missing
+    assert "Barthel" not in missing.message
+    assert "UMA" not in missing.message
+    assert "Peso" in missing.message

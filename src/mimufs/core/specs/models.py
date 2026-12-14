@@ -174,6 +174,8 @@ class ValuesSlots(_SlotsBase):
     labels: dict[str, str] = Field(
         default_factory=dict, description="PT-PT tile label per slot id (default: the id)"
     )
+    #: slot ids that may be extracted but are not needed (never a missing extraction)
+    optional: tuple[str, ...] = ()
 
     _check_months = field_validator("months")(_check_month_spec)
 
@@ -185,7 +187,7 @@ class ValuesSlots(_SlotsBase):
 
     @model_validator(mode="after")
     def _labels_for_known_slots(self) -> ValuesSlots:
-        unknown = set(self.labels) - set(self.values)
+        unknown = (set(self.labels) | set(self.optional)) - set(self.values)
         if unknown:
             raise ValueError(f"labels for unknown slot ids: {sorted(unknown)}")
         return self

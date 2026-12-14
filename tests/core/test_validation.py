@@ -212,7 +212,17 @@ def test_expected_slots_per_kind() -> None:
     assert len(labels("P04.01.L05")) == 12  # every month
     assert labels("P06.01.01.L03")[::11] == ["Jan", "Dez"]  # by month (quarters until 2026-12)
     assert len(labels("P06.01.01.L03")) == 12
-    assert labels("P10.01.L01") == ["Peso", "Altura", "PAs", "PAd", "DM desde"]
+    assert labels("P10.01.L01") == [
+        "Peso",
+        "Altura",
+        "PAs",
+        "PAd",
+        "DM desde",
+        "Método",
+        "UMA",
+        "Barthel",
+    ]  # the last 3 optional (Diogo, 2026-12-14)
+    assert [s.optional for s in expected_slots(SPECS["P10.01.L01"], CTX)].count(True) == 3
     assert labels("P05.R01") == ["2024"]
     icpc = expected_slots(SPECS["P04.01.L01"], CTX)
     assert [s.label for s in icpc] == ["Lote 1", "Lote 2", "Lote 3"]

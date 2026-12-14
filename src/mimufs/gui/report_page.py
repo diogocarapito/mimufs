@@ -116,11 +116,20 @@ def skip_row(state: ReportState, emit: SignalInstance) -> QHBoxLayout | None:
 
 
 def slot_grids(lay: QVBoxLayout, state: ReportState) -> None:
-    """The required extractions; multi-unit projects get one grid per unit, under its name."""
-    lay.addWidget(label(S.REQUIRED_SLOTS.format(filled=state.filled, total=len(state.slots)),
+    """The required extractions, then the optional ones; multi-unit projects get one grid per
+    unit, under its name."""
+    lay.addWidget(label(S.REQUIRED_SLOTS.format(filled=state.filled,
+                                                total=len(state.required_slots)),
                         "section"))  # fmt: skip
+    _unit_grids(lay, state.required_slots)
+    if state.optional_slots:
+        lay.addWidget(label(S.OPTIONAL_SLOTS, "section"))
+        _unit_grids(lay, state.optional_slots, pending_text=S.SLOT_OPTIONAL)
+
+
+def _unit_grids(lay: QVBoxLayout, slots: Sequence[SlotState], pending_text: str = "") -> None:
     by_unit: dict[str, list[SlotState]] = {}
-    for slot in state.slots:
+    for slot in slots:
         by_unit.setdefault(slot.slot.unit, []).append(slot)
     for unit, unit_slots in by_unit.items():
         if unit:
@@ -129,7 +138,8 @@ def slot_grids(lay: QVBoxLayout, state: ReportState) -> None:
         grid.setHorizontalSpacing(8)
         grid.setVerticalSpacing(8)
         for n, slot in enumerate(unit_slots):
-            tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail)
+            text = pending_text if slot.status is Status.PENDING else ""
+            tile = SlotTile(slot.slot.label, slot.status, slot.slot.detail, text)
             grid.addWidget(tile, n // TILE_COLUMNS, n % TILE_COLUMNS)
         grid.setColumnStretch(TILE_COLUMNS, 1)
         lay.addLayout(grid)

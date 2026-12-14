@@ -382,6 +382,7 @@ def slot_fills(spec: MimufReportSpec, year: int = YEAR) -> list[SlotFill]:
         return [
             SlotFill(slot_id, (month,), month=month, filter_value=values[slot_id])
             for slot_id in slots.values
+            if slot_id not in slots.optional
         ]
     if isinstance(slots, IcpcSetsSlots):
         batches = load_icpc_batches(slots.sets_file).batches

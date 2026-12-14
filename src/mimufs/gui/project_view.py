@@ -314,7 +314,7 @@ class ProjectView(QWidget):
             if key[0] == "report":
                 state = self.states[key[1]]
                 item.setIcon(0, status_icon(state.status))
-                item.setText(1, f"{state.filled}/{len(state.slots)}")
+                item.setText(1, f"{state.filled}/{len(state.required_slots)}")
                 item.setToolTip(0, f"{state.code} · {look(state.status).label}")
             elif key[0] == "gate":
                 item.setIcon(0, status_icon(Status.VALID if self.gate_passes else Status.PENDING))

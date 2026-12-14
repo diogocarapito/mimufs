@@ -148,7 +148,9 @@ class GatePage(QWidget):
             status_line = StatusLine(state.status, status_text)
             status_line.setMinimumWidth(130)
             grid.addWidget(status_line, row, 1)
-            grid.addWidget(label(f"{state.filled}/{len(state.slots)}", "mono-muted"), row, 2)
+            grid.addWidget(
+                label(f"{state.filled}/{len(state.required_slots)}", "mono-muted"), row, 2
+            )
             grid.addWidget(label(S.YES if state.spec.required else S.NO, "small"), row, 3)
             actions = QHBoxLayout()
             if state.needs_ack:
