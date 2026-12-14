@@ -15,7 +15,7 @@ from pathlib import Path
 
 from mimufs.core.period import Period
 from mimufs.core.validation.context import ProjectCtx
-from tests.fixtures.make_fixtures import write_rows
+from tests.fixtures.make_fixtures import write_rows, write_text_export
 
 SOURCE = Path(__file__).with_name("header_examples_2026.txt")
 SEPARATOR = "—"
@@ -86,12 +86,14 @@ def data_row(header: list[str]) -> list[str]:
     return row
 
 
-def write_all(out_dir: Path) -> dict[str, Path]:
-    """Every example as ``<code>.xls`` (OOXML, like MIM@UF), with one synthetic data row."""
+def write_all(out_dir: Path, *, text: bool = False, n_rows: int = 1) -> dict[str, Path]:
+    """Every example as ``<code>.xls`` with ``n_rows`` synthetic data rows: an OOXML workbook,
+    or (``text``) MIM@UF's tab-separated UTF-16 text export, which is what large exports are."""
     out_dir.mkdir(parents=True, exist_ok=True)
     files: dict[str, Path] = {}
+    write = write_text_export if text else write_rows
     for code, rows in examples().items():
         headers = [r for r in rows if r and len(r) > 1]
-        first = headers[0]
-        files[code] = write_rows(out_dir / f"{code}.xls", [*rows, data_row(first)])
+        row = data_row(headers[0])
+        files[code] = write(out_dir / f"{code}.xls", [*rows, *([row] * n_rows)])
     return files

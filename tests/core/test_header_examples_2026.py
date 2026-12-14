@@ -14,6 +14,7 @@ import pytest
 
 from mimufs.core.discover import discover
 from mimufs.core.period import Period
+from mimufs.core.readers.excel import FileFormat, sniff
 from mimufs.core.readers.mimuf_header import parse_filter, read_mimuf_file
 from mimufs.core.specs import mimuf_specs
 from mimufs.core.validation.checks import check_file
@@ -28,6 +29,18 @@ EXPECTED = {"P10.01.L01": ["V04.unexpected_month"]}
 @pytest.fixture(scope="module")
 def files(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Path]:
     return hx.write_all(tmp_path_factory.mktemp("headers_2026"))
+
+
+@pytest.mark.parametrize("code", CODES)
+def test_text_export_is_read(tmp_path: Path, code: str) -> None:
+    """Large exports come as tab-separated UTF-16 text. Its metadata lines hold no tab, and the
+    P04.01.L01 filter alone is >20 KB: it was refused as «não é um Excel verdadeiro» (V01)."""
+    path = hx.write_all(tmp_path, text=True)[code]
+    assert sniff(path) is FileFormat.TEXT
+    raw = read_mimuf_file(path)
+    assert raw.code == code
+    result = check_file(raw, mimuf_specs()[code], hx.PROJECT, path.name)
+    assert [i.rule for i in result.issues] == EXPECTED.get(code, [])
 
 
 def test_twelve_reports() -> None:

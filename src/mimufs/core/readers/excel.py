@@ -85,7 +85,11 @@ class SheetRows:
 
 #: byte-order mark -> the codec that reads the text after it
 TEXT_BOMS = ((b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"), (b"\xef\xbb\xbf", "utf-8-sig"))
-TEXT_SNIFF_BYTES = 4096
+#: Bytes read to recognise a text export. Its metadata lines are single cells (no tab), and
+#: the P04.01.L01 filter alone lists ~250 ICPC codes (>20 KB in UTF-16): the first tab, in the
+#: column header, can come far in. So the MIM@UF markers count as well as a tab.
+TEXT_SNIFF_BYTES = 1 << 16
+TEXT_MARKERS = ("Filtro do relatório", "Páginas:")
 
 
 def sniff(path: Path) -> FileFormat:
@@ -113,7 +117,9 @@ def _text_codec(head: bytes) -> str | None:
         return None
     if "\x00" in text or text.lstrip().startswith("<"):  # binary, or a web page / XML
         return None
-    return codec if "\t" in text else None
+    if "\t" in text or any(marker in text for marker in TEXT_MARKERS):
+        return codec
+    return None
 
 
 def read_first_sheet(path: Path) -> SheetRows:
