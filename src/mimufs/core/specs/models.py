@@ -145,6 +145,12 @@ class MonthCoverageSlots(_SlotsBase):
     kind: Literal["month_coverage"]
     months: MonthSpec
     display: Literal["months", "quarters"] = "months"
+    #: Enough months to accept the report with no warning (the newest months are sometimes not
+    #: published yet); None = every month (P06.01.01.L03: 9; Diogo, 2026-12-14)
+    min_months: int | None = Field(None, ge=1)
+    #: A month of the 12 before the period stands in for the same month of the period
+    #: (e.g. Nov 2025 for a Nov 2026 not yet available)
+    previous_year: bool = False
 
     _check_months = field_validator("months")(_check_month_spec)
 
@@ -161,12 +167,21 @@ class ValuesSlots(_SlotsBase):
     kind: Literal["values"]
     key: str = Field(pattern=r"^filter\..+")
     months: MonthSpec
+    #: any month of the period fills the anchor month's slots (the newest month is sometimes
+    #: not available yet: P10.01.L01; Diogo, 2026-12-14)
+    any_month: bool = False
     values: dict[str, str] = Field(min_length=1)
     labels: dict[str, str] = Field(
         default_factory=dict, description="PT-PT tile label per slot id (default: the id)"
     )
 
     _check_months = field_validator("months")(_check_month_spec)
+
+    @model_validator(mode="after")
+    def _any_month_one_anchor(self) -> ValuesSlots:
+        if self.any_month and (self.months == "all" or len(self.months) != 1):
+            raise ValueError("any_month needs exactly one anchor month ('start' or 'end')")
+        return self
 
     @model_validator(mode="after")
     def _labels_for_known_slots(self) -> ValuesSlots:

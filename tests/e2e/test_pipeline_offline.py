@@ -120,7 +120,7 @@ def test_pipeline_runs_offline(tmp_path: Path) -> None:
     assert summary["mimuf_files"] >= 17 + 44  # header examples + one valid file per slot
     assert summary["mimuf_rows"] > 0
     # M1: a complete import validates and opens the gate; broken fixtures raise their issues
-    assert summary["imported"] == 41  # 4 reports hidden for now; P04.R06 has 2 files
+    assert summary["imported"] == 49  # 4 hidden; P04.R06 2 files, P06.01.01.L03 12 (monthly)
     assert summary["not_valid"] == []
     assert summary["gate"] is True
     assert summary["scenario_mismatches"] == []

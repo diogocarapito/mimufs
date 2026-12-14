@@ -60,6 +60,37 @@ class SlotDef:
 UNIT_SEP = "@"
 
 
+def shifted(ym: str, years: int) -> str:
+    """The same month ``years`` later (``2025-11``, 1 → ``2026-11``)."""
+    return f"{int(ym[:4]) + years}{ym[4:]}"
+
+
+def covered_months(spec: MimufReportSpec, months: Sequence[str], ctx: ProjectCtx) -> set[str]:
+    """The period's months a file's months cover: themselves, and, when the spec allows it,
+    the period's month one year after each of the 12 months before the period."""
+    covered = set(months)
+    slots = spec.slots
+    if isinstance(slots, MonthCoverageSlots) and slots.previous_year:
+        before = set(previous_year_months(ctx))
+        covered |= {shifted(m, 1) for m in months if m in before}
+    return covered
+
+
+def previous_year_months(ctx: ProjectCtx) -> list[str]:
+    """The 12 months before the period starts."""
+    first = ctx.anchor("start")
+    return [shifted(m, -1) for m in _months_from(first, 12)]
+
+
+def _months_from(first: str, n: int) -> list[str]:
+    y, m = int(first[:4]), int(first[5:])
+    out = []
+    for _ in range(n):
+        out.append(f"{y}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
 def is_coverage(spec: MimufReportSpec) -> bool:
     """Slots filled by whichever files cover their months: quarters/months of a coverage
     report, and years (one ``Ano`` file, or ``Mês`` files that together cover the year)."""
@@ -160,10 +191,18 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
     elif isinstance(slots, ValuesSlots):
         for ym in months:
             suffix = f" · {_month_label(ym, True)}" if len(months) > 1 else ""
+            detail = ""
+            if slots.any_month:
+                detail = M.ANY_MONTH_DETAIL.format(
+                    first=_month_label(ctx.months[0], True),
+                    last=_month_label(ctx.months[-1], True),
+                    preferred=_month_label(ym, True),
+                )
             out += [
-                SlotDef(f"{ym}/{slot_id}", slots.label(slot_id) + suffix, int(ym[:4]), (ym,))
+                SlotDef(f"{ym}/{slot_id}", slots.label(slot_id) + suffix, int(ym[:4]), (ym,),
+                        detail)
                 for slot_id in slots.values
-            ]
+            ]  # fmt: skip
     elif isinstance(slots, IcpcSetsSlots):
         for ym in months:
             suffix = f" · {_month_label(ym, True)}" if len(months) > 1 else ""
@@ -268,12 +307,20 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     span = set(ctx.span)
     anchored = not isinstance(slots, MonthCoverageSlots) and slots.months != "all"
     # any_month: every month of the project fills the one (anchor) slot.
-    any_month = isinstance(slots, MonthsSlots) and slots.any_month
+    any_month = isinstance(slots, MonthsSlots | ValuesSlots) and slots.any_month
+    # a month of the 12 before the period may stand in for the same month of the period
+    stand_in = (
+        set(previous_year_months(ctx))
+        if isinstance(slots, MonthCoverageSlots) and slots.previous_year
+        else set()
+    )
     valid: list[str] = []
     for ym in months:
         nearest = min(wanted, key=lambda w: abs(_index(w) - _index(ym)))
         if ym in wanted_set:
             valid.append(ym)
+        elif ym in stand_in and shifted(ym, 1) in wanted_set:
+            valid.append(shifted(ym, 1))
         elif any_month and ym in ctx.months:
             valid.append(wanted[0])
         elif ym not in span:

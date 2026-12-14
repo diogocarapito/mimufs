@@ -9,20 +9,22 @@ from __future__ import annotations
 import dataclasses
 import difflib
 from collections import Counter, defaultdict
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from mimufs.core.readers.mimuf_header import RawSheet, bind_columns, is_total, locate_columns
-from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec
+from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec, ValuesSlots
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.context import ProjectCtx, norm_text
 from mimufs.core.validation.result import Issue, Status
 from mimufs.core.validation.slots import (
     Placement,
     SlotDef,
+    covered_months,
     expected_slots,
     icpc_batches,
     is_coverage,
+    shifted,
     unqualify,
 )
 
@@ -51,12 +53,20 @@ def _issue(
 
 
 def check_duplicates(
-    files: Sequence[ReportFile], slot_labels: dict[str, str], *, coverage: bool = False
+    files: Sequence[ReportFile],
+    slot_labels: dict[str, str],
+    *,
+    coverage: bool = False,
+    variant: Callable[[ReportFile], str] | None = None,
 ) -> tuple[list[Issue], set[int]]:
-    """V11: identical files, or two files for the same slot. Returns (issues, duplicate ids)."""
+    """V11: identical files, or two files for the same slot. Returns (issues, duplicate ids).
+
+    ``variant``: files of one slot that differ by it are not duplicates, e.g. two lab codes of
+    the same analysis (650410:COLESTEROL TOTAL and 651029:Colesterol total, s/l), both kept and
+    merged later (Diogo, 2026-12-14)."""
     issues: list[Issue] = []
     first_by_sha: dict[str, ReportFile] = {}
-    first_by_slot: dict[str, ReportFile] = {}
+    first_by_slot: dict[tuple[str, str], ReportFile] = {}
     duplicates: set[int] = set()
     for f in sorted(files, key=lambda f: f.file_id):
         if f.sha256 in first_by_sha:
@@ -74,8 +84,9 @@ def check_duplicates(
         first_by_sha[f.sha256] = f
         if coverage:
             continue  # overlapping periods of coverage reports are S01's job
+        kind = variant(f) if variant else ""
         for key in f.placement.slot_keys:
-            if key in first_by_slot:
+            if (key, kind) in first_by_slot:
                 issues.append(
                     _issue(
                         "V11.same_slot",
@@ -83,16 +94,19 @@ def check_duplicates(
                         f.name,
                         f.file_id,
                         slot=slot_labels.get(key, key),
-                        other=first_by_slot[key].name,
+                        other=first_by_slot[key, kind].name,
                     )
                 )
             else:
-                first_by_slot[key] = f
+                first_by_slot[key, kind] = f
     return issues, duplicates
 
 
 def check_completeness(
-    spec: MimufReportSpec, files: Sequence[ReportFile], slots: Sequence[SlotDef]
+    spec: MimufReportSpec,
+    files: Sequence[ReportFile],
+    slots: Sequence[SlotDef],
+    project: ProjectCtx,
 ) -> list[Issue]:
     """S01: every required slot filled; coverage reports cover the 12 months without overlap."""
     if isinstance(spec.slots, IcpcSetsSlots):
@@ -100,16 +114,19 @@ def check_completeness(
     if is_coverage(spec):
         expected = [m for s in slots for m in s.months]
         counts = Counter(m for f in files for m in set(f.placement.months))
+        covered = {m for f in files for m in covered_months(spec, f.placement.months, project)}
         issues = []
-        missing = [m for m in expected if not counts[m]]
-        if missing:
-            issues.append(
-                _issue(
-                    "S01.missing_months",
-                    Status.WARNING,
-                    items=M.listing(M.month_label(m) for m in missing),
-                )
-            )
+        missing = [m for m in expected if m not in covered]
+        minimum = getattr(spec.slots, "min_months", None) or len(expected)
+        if missing and len(expected) - len(missing) < min(minimum, len(expected)):
+            items = M.listing(M.month_label(m) for m in missing)
+            if getattr(spec.slots, "previous_year", False):
+                previous = M.listing(M.month_label(shifted(m, -1)) for m in missing)
+                issues.append(_issue("S01.missing_months_previous", Status.WARNING, items=items,
+                                     minimum=minimum, total=len(expected),
+                                     previous=previous))  # fmt: skip
+            else:
+                issues.append(_issue("S01.missing_months", Status.WARNING, items=items))
         overlap = sorted(m for m, n in counts.items() if n > 1 and m in expected)
         if overlap:
             issues.append(
@@ -299,9 +316,17 @@ def _unit_report(spec: MimufReportSpec, files: Sequence[ReportFile],
                  project: ProjectCtx) -> list[Issue]:  # fmt: skip
     slots = expected_slots(spec, project)
     coverage = is_coverage(spec)
-    issues, duplicates = check_duplicates(files, {s.key: s.label for s in slots}, coverage=coverage)
+    variant = None
+    if isinstance(spec.slots, ValuesSlots):
+        key = spec.slots.filter_key
+        variant = lambda f: " · ".join(  # noqa: E731 - the slot value: one lab code each
+            sorted(norm_text(v) for c in f.raw.clauses(key) if c.op == "=" for v in c.values)
+        )
+    issues, duplicates = check_duplicates(
+        files, {s.key: s.label for s in slots}, coverage=coverage, variant=variant
+    )
     distinct = [f for f in files if f.file_id not in duplicates]
-    issues += check_completeness(spec, distinct, slots)
+    issues += check_completeness(spec, distinct, slots, project)
     issues += check_icpc_coverage(spec, distinct)
     issues += check_consistency(spec, distinct)
     issues += check_structure(distinct, spec)

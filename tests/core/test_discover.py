@@ -89,8 +89,8 @@ def test_stray_files_change_neither_units_nor_period(
 
 def test_period_from_the_months_found(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
     months = [synthetic_fixtures[f"valid/P04.01.L05/{mf.YEAR}-{m:02d}"].path for m in (3, 4, 5)]
-    quarter = synthetic_fixtures[f"valid/P06.01.01.L03/{mf.YEAR}-T3"].path
-    found = discover([*months, quarter])
+    drugs = [synthetic_fixtures[f"valid/P06.01.01.L03/{mf.YEAR}-{m:02d}"].path for m in (7, 9)]
+    found = discover([*months, *drugs])
     assert found.periods == (Period(date(mf.YEAR, 3, 1), date(mf.YEAR, 9, 30)),)
 
 

@@ -235,6 +235,11 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Meses sem dados: {items}.",
         "Exporte os meses ou trimestres em falta.",
     ),
+    "S01.missing_months_previous": (
+        "Meses sem dados: {items}. São precisos pelo menos {minimum} dos {total} meses.",
+        "Exporte os meses em falta ou, se ainda não estiverem disponíveis, os mesmos meses do "
+        "ano anterior ({previous}).",
+    ),
     "S01.overlap": (
         "Meses em mais de um ficheiro: {items}.",
         "Remova os ficheiros repetidos ou exporte períodos que não se sobreponham.",

@@ -102,7 +102,8 @@ def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.F
     project = new_project(tmp_path)
     outcomes = project.import_paths(valid_paths(synthetic_fixtures))
     # P01.01.L04, P02.01.R04, P06.01.R02 and P07.01.01.L01 are hidden for now; P04.R06 has 2
-    assert len(outcomes) == 40
+    # files, P06.01.01.L03 12 (one per month)
+    assert len(outcomes) == 48
     assert {o.status for o in outcomes} == {Status.VALID}
     assert all(o.slots for o in outcomes)
     overview = project.overview()
@@ -278,20 +279,12 @@ def test_broken_scenarios_through_the_project(
     assert failures == {}
 
 
-def test_partly_covered_quarter_is_incomplete(
-    tmp_path: Path, broken_scenarios: dict[str, Scenario]
-) -> None:
+def test_monthly_tiles_show_the_gap(tmp_path: Path, broken_scenarios: dict[str, Scenario]) -> None:
     project = new_project(tmp_path)
-    sc = broken_scenarios["S01_coverage_gap"]  # T3 missing
-    feb_only = broken_scenarios["S01_coverage_overlap"].files[-1]  # a monthly file for Feb
-    project.import_paths([p for p in sc.files if "T1" not in p.name] + [feb_only])
+    project.import_paths(list(broken_scenarios["S01_coverage_gap"].files))  # Jul–Out missing
     tiles = {s.slot.label: s.status for s in project.report_state("P06.01.01.L03").slots}
-    assert tiles == {
-        "T1": Status.WARNING,
-        "T2": Status.VALID,
-        "T3": Status.PENDING,
-        "T4": Status.VALID,
-    }
+    assert [k for k, v in tiles.items() if v is Status.PENDING] == ["Jul", "Ago", "Set", "Out"]
+    assert {v for k, v in tiles.items() if k not in ("Jul", "Ago", "Set", "Out")} == {Status.VALID}
 
 
 # ----------------------------------------------------------------- decisions / re-validation

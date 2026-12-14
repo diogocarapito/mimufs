@@ -68,7 +68,13 @@ from mimufs.core.validation.set_checks import (
     closest_doctors,
     report_doctors,
 )
-from mimufs.core.validation.slots import Placement, SlotDef, expected_slots, is_coverage
+from mimufs.core.validation.slots import (
+    Placement,
+    SlotDef,
+    covered_months,
+    expected_slots,
+    is_coverage,
+)
 
 log = logging.getLogger(__name__)
 
@@ -1206,9 +1212,11 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
             # quarters/months of a coverage report: filled by whichever files cover its months
             covering = [
                 f for f in files
-                if set(f.months) & set(slot.months) and (not slot.unit or f.unit == slot.unit)
+                if covered_months(spec, f.months, ctx) & set(slot.months)
+                and (not slot.unit or f.unit == slot.unit)
             ]  # fmt: skip
-            covered = {m for f in covering for m in f.months} & set(slot.months)
+            covered = {m for f in covering for m in covered_months(spec, f.months, ctx)}
+            covered &= set(slot.months)
             status = worst((f.status for f in covering), Status.PENDING)
             if covering and covered != set(slot.months):
                 status = max(status, Status.WARNING)  # partly covered: "incompleto"

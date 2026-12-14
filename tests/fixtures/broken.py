@@ -422,20 +422,29 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         drop=[f"{y}-07"],
         contains=["Falta 1 extração: Jul"],
     )
-    b.add(
+    b.add(  # 8 of 12 months: under the 9 needed (Diogo, 2026-12-14)
         "S01_coverage_gap",
         "P06.01.01.L03",
         [("S01", W)],
-        drop=[f"{y}-T3"],
-        contains=[f"Meses sem dados: Jul {y}, Ago {y}, Set {y}"],
+        drop=[f"{y}-{m:02d}" for m in (7, 8, 9, 10)],
+        contains=[
+            f"Meses sem dados: Jul {y}, Ago {y}, Set {y}, Out {y}. São precisos pelo menos 9",
+        ],
     )
-    feb = b.rows("P06.01.01.L03", "", fill=mf.SlotFill(f"{y}-02", (2,), month=2))
+    b.add(  # 10 of 12 months: enough (the newest are sometimes not published yet)
+        "S01_coverage_nine",
+        "P06.01.01.L03",
+        [],
+        drop=[f"{y}-11", f"{y}-12"],
+    )
+    # a quarter file (the old pattern, still accepted) on top of the monthly ones
+    q1 = b.rows("P06.01.01.L03", "", fill=mf.SlotFill(f"{y}-T1", (1, 2, 3), quarter=1))
     b.add(
         "S01_coverage_overlap",
         "P06.01.01.L03",
         [("S01", W)],
-        extra=[("P06.01.01.L03_fevereiro", feb)],
-        contains=[f"Meses em mais de um ficheiro: Fev {y}"],
+        extra=[("P06.01.01.L03_T1", q1)],
+        contains=[f"Meses em mais de um ficheiro: Jan {y}, Fev {y}, Mar {y}"],
     )
 
     # S02 — ICPC coverage

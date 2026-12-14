@@ -68,6 +68,8 @@ def _expected_slot(raw: RawSheet, spec: MimufReportSpec) -> str | None:
             (quarter,) = raw.effective("trimestre")
             return quarter
         months = sorted(raw.effective("mes"))
+        if len(months) == 1:  # one file per month (P06.01.01.L03)
+            return months[0]
         return f"{months[0]}..{months[-1][-2:]}"
     if isinstance(slots, YearSlots):
         (ano,) = raw.effective("ano")
@@ -139,7 +141,7 @@ def test_reports_share_one_population(synthetic_fixtures: dict[str, mf.Fixture])
     assert december < everyone, "some patients left the list during the year"
     assert sns("valid/P10.01.L01/peso") <= december
     assert sns("valid/P07.03.01.L01/hba1c") == sns("valid/P10.01.L01/dm_desde")
-    assert sns(f"valid/P06.01.01.L03/{mf.YEAR}-T1") <= everyone
+    assert sns(f"valid/P06.01.01.L03/{mf.YEAR}-01") <= everyone
 
 
 def test_identifiers_are_obviously_synthetic(synthetic_fixtures: dict[str, mf.Fixture]) -> None:
@@ -159,7 +161,7 @@ def test_generation_is_deterministic(tmp_path: Path) -> None:
     assert (tmp_path / "a" / "manifest.json").read_text() == (
         tmp_path / "b" / "manifest.json"
     ).read_text()
-    for name in ("valid/P06.01.01.L03/2024-T2", "valid/P10.01.L01/pas"):
+    for name in ("valid/P06.01.01.L03/2024-04", "valid/P10.01.L01/pas"):
         a, b = read_mimuf_file(first[name].path), read_mimuf_file(second[name].path)
         assert a.rows.equals(b.rows)
         assert a.filter_text == b.filter_text

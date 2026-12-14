@@ -371,6 +371,8 @@ def slot_fills(spec: MimufReportSpec, year: int = YEAR) -> list[SlotFill]:
                 for q in range(1, 5)
             ]
         months = calendar_months(slots.months)
+        if slots.min_months:  # exported month by month (P06.01.01.L03 since 2026)
+            return [SlotFill(f"{year}-{m:02d}", (m,), month=m) for m in months]
         return [SlotFill(f"{year}-{months[0]:02d}..{months[-1]:02d}", months, month_list=True)]
     if isinstance(slots, YearSlots):
         return [SlotFill(str(year), tuple(range(1, 13)))]

@@ -210,7 +210,8 @@ def test_expected_slots_per_kind() -> None:
     assert [s.label for s in expected_slots(both, CTX)] == ["Jan", "Dez"]  # the anchors
     assert labels("P01.01.L03") == ["Dez"]  # end-of-period snapshot
     assert len(labels("P04.01.L05")) == 12  # every month
-    assert labels("P06.01.01.L03") == ["T1", "T2", "T3", "T4"]
+    assert labels("P06.01.01.L03")[::11] == ["Jan", "Dez"]  # by month (quarters until 2026-12)
+    assert len(labels("P06.01.01.L03")) == 12
     assert labels("P10.01.L01") == ["Peso", "Altura", "PAs", "PAd", "DM desde"]
     assert labels("P05.R01") == ["2024"]
     icpc = expected_slots(SPECS["P04.01.L01"], CTX)
@@ -224,7 +225,7 @@ def test_expected_slots_follow_the_project_period() -> None:
     assert labels("P01.01.L01", mid_year) == ["Set"]
     assert labels("P01.01.L03", mid_year) == ["Set"]
     assert labels("P04.01.L05", mid_year) == ["Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"]
-    assert labels("P06.01.01.L03", mid_year) == ["T1", "T2", "T3"]
+    assert labels("P06.01.01.L03", mid_year) == ["Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set"]
     assert expected_slots(SPECS["P06.01.01.L03"], mid_year)[0].months == ("2024-03",)
     assert expected_slots(SPECS["P10.01.L01"], mid_year)[0].key == "2024-09/peso"
     # An interruption: July–August are not needed.
@@ -236,7 +237,7 @@ def test_expected_slots_follow_the_project_period() -> None:
     two = ctx_for(("2023-07-01", "2024-06-30"))
     assert labels("P01.01.L01", two) == ["Jun 2024"]
     assert labels("P05.R01", two) == ["2023", "2024"]
-    assert labels("P06.01.01.L03", two) == ["T3 2023", "T4 2023", "T1 2024", "T2 2024"]
+    assert labels("P06.01.01.L03", two)[::11] == ["Jul 2023", "Jun 2024"]
 
 
 def test_months_outside_or_inside_an_interruption(

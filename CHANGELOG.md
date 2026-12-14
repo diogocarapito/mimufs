@@ -29,6 +29,9 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- Medicação por utente (P06.01.01.L03) organiza-se por mês (já não por trimestre): bastam 9 dos 12 meses, e um mês ainda indisponível pode ser substituído pelo mesmo mês do ano anterior.
+- Biometria (P10.01.L01) aceita qualquer mês do período quando o último ainda não está disponível.
+- Colesterol total aceita os dois códigos de análise em uso (650410 e 651029), sem aviso de ficheiro repetido.
 - Top problemas (P04.R06) aceita dois ficheiros: o da unidade (Médico Familia = Total) e o da lista do médico orientador.
 - Episódios (P05.R01) aceita um ficheiro com o Ano ou ficheiros por Mês que juntos cubram o ano; os meses em falta são indicados.
 - Linhas sem número de utente SNS válido já não são assinaladas ao importar: passam a ser verificadas em «04 Qualidade dos dados» (o cartão de informação continua a mostrar quantas são).

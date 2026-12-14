@@ -4,6 +4,10 @@
   médico orientador's list; another doctor's page is refused (V06) and fills nothing.
 * P05.R01 (Episódios): the year is one file with Ano = 2026, or Mês files that together cover
   January to December; missing months are listed (S01).
+* P06.01.01.L03 (Medicação): by month; 9 of 12 months are enough, and a month of the year
+  before stands in for a missing one.
+* P10.01.L01 (Biometria): any month of the period fills the slots (December preferred).
+* P07.03.01.L01 (Análises): two lab codes of total cholesterol both fill its slot.
 """
 
 from __future__ import annotations
@@ -119,3 +123,82 @@ def test_episodes_by_month_files_must_cover_the_year(tmp_path: Path) -> None:
     second = episodes(tmp_path, "s2.xls", f"(Mês = {months(7, 12)})", ano_page=False)
     project.import_paths([second])
     assert project.report_state("P05.R01").status is Status.VALID
+
+
+def rewrite(src: Path, dest: Path, old: str, new: str) -> Path:
+    """A copy of a synthetic export with ``old`` replaced in its metadata cells."""
+    wb = openpyxl.load_workbook(io.BytesIO(src.read_bytes()))
+    for row in wb.active.iter_rows(max_row=20):
+        for cell in row:
+            if isinstance(cell.value, str):
+                cell.value = cell.value.replace(old, new)
+    wb.save(dest)
+    return dest
+
+
+def drugs(fixtures: dict[str, mf.Fixture], months: range) -> list[Path]:
+    return [fixtures[f"valid/P06.01.01.L03/{mf.YEAR}-{m:02d}"].path for m in months]
+
+
+def test_drugs_nine_months_are_enough(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = synthetic_project(tmp_path)
+    project.import_paths(drugs(synthetic_fixtures, range(1, 10)))  # Jan–Set
+    state = project.report_state("P06.01.01.L03")
+    assert state.status is Status.VALID
+    assert state.issues == ()
+    tiles = {s.slot.label: s.status for s in state.slots}
+    assert tiles["Set"] is Status.VALID
+    assert tiles["Out"] is Status.PENDING
+
+
+def test_drugs_eight_months_ask_for_more(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = synthetic_project(tmp_path)
+    project.import_paths(drugs(synthetic_fixtures, range(1, 9)))  # Jan–Ago
+    (issue,) = project.report_state("P06.01.01.L03").issues
+    assert issue.rule == "S01.missing_months_previous"
+    assert issue.missing  # never blocks
+    assert f"Set {mf.YEAR - 1}" in (issue.fix_hint or "")
+
+
+def test_drugs_previous_year_month_stands_in(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = synthetic_project(tmp_path)
+    y = mf.YEAR
+    last_year = [
+        rewrite(p, tmp_path / f"{m}.xls", f"{y}-{m:02d}", f"{y - 1}-{m:02d}")
+        for m, p in zip((7, 8, 9, 10), drugs(synthetic_fixtures, range(7, 11)), strict=True)
+    ]
+    outcomes = project.import_paths([*drugs(synthetic_fixtures, range(1, 7)), *last_year])
+    assert {o.status for o in outcomes} == {Status.VALID}  # no V04 for the previous year
+    state = project.report_state("P06.01.01.L03")
+    assert state.issues == ()  # 6 + 4 stand-ins = 10 ≥ 9
+    tiles = {s.slot.label: s.status for s in state.slots}
+    assert tiles["Out"] is Status.VALID  # Out 2023 fills Out 2024
+    assert tiles["Nov"] is Status.PENDING
+
+
+def test_biometrics_any_month_of_the_period(tmp_path: Path) -> None:
+    project = episodes_project(tmp_path)
+    path = hx.write_all(tmp_path / "x")["P10.01.L01"]  # Mês = 2026-10
+    (outcome,) = project.import_paths([path])
+    assert outcome.status is Status.VALID
+    assert outcome.slots == ("Peso",)
+
+
+def test_two_lab_codes_of_total_cholesterol(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = synthetic_project(tmp_path)
+    src = synthetic_fixtures["valid/P07.03.01.L01/colesterol_total"].path
+    other = rewrite(src, tmp_path / "col2.xls", "651029:Colesterol total, s/l",
+                    "650410:COLESTEROL TOTAL")  # fmt: skip
+    project.import_paths([src, other])
+    state = project.report_state("P07.03.01.L01")
+    assert not [i for i in state.issues if i.check_id == "V11"]
+    (tile,) = [s for s in state.slots if s.slot.label == "Colesterol total"]
+    assert len(tile.file_ids) == 2

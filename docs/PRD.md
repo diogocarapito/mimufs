@@ -167,16 +167,16 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 | 11 | New problems by patient | P04.01.L05 Novos Problemas > Utente | **12**: one per month | patient-event | yes | |
 | 12 | Episodes by ICPC | P05.R01 Episódios > Sexo e Grupo Etário | 1 (year Y): `Ano = Y`, or `Mês` files (one list or several) that together cover the year (decided 2026-12-14) | doctor | no | Consultations per ICPC code; no patient IDs. Section **Doenças** (with P05.01.L02, since 2026-12-11) |
 | 13 | Diabetes risk | P05.01.L02 Risco de Diabetes | 1 file listing **all months** of Y | patient | no | The filter lists the months; 🟠 if any month is missing. Section **Doenças** |
-| 14 | Medicines prescribed by patient | P06.01.01.L03 | files by **quarter or month** that together cover Y | patient-event | yes | Prescriber and group N3; also classified with the medication dictionary (§7.5) |
+| 14 | Medicines prescribed by patient | P06.01.01.L03 | **one per month** (quarter files, the old pattern, still accepted); **9 of 12 months are enough**, and a month of the year before stands in for a missing one (the newest months are sometimes not published yet; decided 2026-12-14) | patient-event | yes | Prescriber and group N3; also classified with the medication dictionary (§7.5) |
 | 15 | Medicines by DCI and doctor | P06.01.R02 | 1 (year Y) | doctor | no | Includes costs (PVP, SNS). **Hidden for now** (`enabled: false`, 2026-12-11) |
 | 16 | Lab tests prescribed by patient | P07.01.01.L01 | 1 (year Y), `Area MCDT = ANÁLISES CLÍNICAS` | patient-event | yes | **Hidden for now** (`enabled: false`, 2026-12-11; may come back later) |
-| 17 | Lab results by patient | P07.03.01.L01 | **one per analysis** (7): total cholesterol, HDL, triglycerides, LDL, HbA1c, creatinine, albuminuria | patient | yes | Filter `{Exame MCDT} = code:name` identifies the slot; last result of the period only |
-| 18 | Biometrics by patient | P10.01.L01 | **one per Tipo Dado** (5): weight, height, systolic BP, diastolic BP, DM desde | patient | yes | Filter `{Tipo Dado} = …` (e.g. `Altura(Cm)`) identifies the slot |
+| 17 | Lab results by patient | P07.03.01.L01 | **one per analysis** (7): total cholesterol, HDL, triglycerides, LDL, HbA1c, creatinine, albuminuria | patient | yes | Filter `{Exame MCDT} = code:name` identifies the slot; last result of the period only. **Total cholesterol has two lab codes in use** (`650410:COLESTEROL TOTAL`, `651029:Colesterol total, s/l`): both files fill its slot (no V11) and are merged later (decided 2026-12-14) |
+| 18 | Biometrics by patient | P10.01.L01 | **one per Tipo Dado** (5): weight, height, systolic BP, diastolic BP, DM desde | patient | yes | Filter `{Tipo Dado} = …` (e.g. `Altura(Cm)`) identifies the slot; **any month of the period** fills it, the last preferred (decided 2026-12-14) |
 | D1 | ICPC-2e v4.4 PT dictionary | SDM / ACSS | bundled | — | — | 726 codes with names, criteria, ICD-10 (§7.5) |
 | D2 | Medication dictionary | Diogo | bundled, **user-editable** | — | — | Term → group → disease (§7.5) |
 | D3 | Indicator dictionary | `datasets_indicadores` | bundled | — | — | Expected and acceptable ranges for 173 indicators (§7.5) |
 
-Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **41 files per project** (P01.01.L01 1 + P01.01.L03 1 + P01.01.L06 1 + P02.01.R01 1 + P02.01.R03 1 + P04.01.L01 3 + P04.01.L05 12 + P04.R06 2 + P05.01.L02 1 + P05.R01 1 + P06.01.01.L03 4 + P07.03.01.L01 7 + P10.01.L01 5 + the SClínico PDF; the hidden reports are not counted), up to **30,000 distinct patients**.
+Optional reports can be skipped (⚪ dashed) without blocking the gate. Expected volume: about **49 files per project** (P01.01.L01 1 + P01.01.L03 1 + P01.01.L06 1 + P02.01.R01 1 + P02.01.R03 1 + P04.01.L01 3 + P04.01.L05 12 + P04.R06 2 + P05.01.L02 1 + P05.R01 1 + P06.01.01.L03 12 + P07.03.01.L01 7 (or 8: two cholesterol codes) + P10.01.L01 5 + the SClínico PDF; the hidden reports are not counted), up to **30,000 distinct patients**.
 
 #### 6.3.2 Validation (per file and per report)
 
@@ -204,7 +204,7 @@ Each imported file is parsed into **metadata** (report code and title, filter ex
 
 | ID | Check | Fail → |
 |---|---|---|
-| S01 | All required slots filled (12 months, the last month, all Tipo Dado / analyses), or, for month-coverage reports (P06.01.01.L03, P05.01.L02), all 12 months covered with no overlap | 🟠 list of missing slots or months · 🟠 overlapping months |
+| S01 | All required slots filled (12 months, the last month, all Tipo Dado / analyses), or, for month-coverage reports (P06.01.01.L03, P05.01.L02) and yearly ones, all 12 months covered with no overlap (P06.01.01.L03: at least 9, previous-year months standing in) | 🟠 list of missing slots or months · 🟠 overlapping months |
 | S02 | ICPC coverage (P04.01.L01): union of the ICPC codes in all batch filters covers the target ICPC list | 🟠 list of missing codes · 🟠 codes in more than one batch (overlaps are fine but flagged) |
 | S03 | Consistent unit and flags across all files of the report | 🔴 |
 | S04 | Column structure identical across all files of the report | 🔴 |

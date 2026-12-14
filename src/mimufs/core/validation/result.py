@@ -23,7 +23,13 @@ class Status(IntEnum):
 #: Warnings that only say an extraction (a month, a slot, an ICPC set) is missing. They show
 #: as 🟠 but don't need "Continuar mesmo assim" (decided 2026-12-12).
 MISSING_RULES = frozenset(
-    {"S01.missing_slots", "S01.missing_months", "S02.missing_set", "S02.missing"}
+    {
+        "S01.missing_slots",
+        "S01.missing_months",
+        "S01.missing_months_previous",
+        "S02.missing_set",
+        "S02.missing",
+    }
 )
 
 

@@ -12,10 +12,16 @@ from dataclasses import dataclass
 from mimufs.core.project import Project, ReportState
 from mimufs.core.readers.mimuf_header import BoundSheet, RawSheet, bind_columns, is_total
 from mimufs.core.specs.loader import load_icpc_batches
-from mimufs.core.specs.models import IcpcSetsSlots, MimufReportSpec, ValuesSlots
+from mimufs.core.specs.models import (
+    IcpcSetsSlots,
+    MimufReportSpec,
+    MonthCoverageSlots,
+    ValuesSlots,
+)
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.checks import id_counts
 from mimufs.core.validation.result import Status
+from mimufs.core.validation.slots import covered_months, shifted
 
 STATUS_PT = {
     Status.PENDING: "Por importar",
@@ -87,6 +93,16 @@ def build_card(project: Project, state: ReportState) -> InfoCard:
     months = sorted({m for f in state.files for m in f.months})
     expected = sorted({m for s in state.slots for m in s.slot.months})
     rows.append(("Período", _period(months, expected)))
+    slots = spec.slots
+    if isinstance(slots, MonthCoverageSlots) and slots.min_months:
+        ctx = project.ctx
+        covered = {m for f in state.files for m in covered_months(spec, f.months, ctx)}
+        gaps = [m for m in expected if m not in covered]
+        text = f"{len(expected) - len(gaps)} de {len(expected)} (mínimo {slots.min_months})"
+        if gaps and slots.previous_year:
+            stand_ins = M.listing(M.month_label(shifted(m, -1)) for m in gaps)
+            text += f"; pode completar com {stand_ins}"
+        rows.append(("Meses", text))
 
     filters: dict[str, str] = {}
     for key in [*spec.pages_expect, *spec.filter_expect, *spec.doctor_pages]:

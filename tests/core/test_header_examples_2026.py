@@ -22,8 +22,8 @@ from mimufs.core.validation.context import doctor_key, same_doctor
 from tests.fixtures import header_examples_2026 as hx
 
 CODES = sorted(hx.examples())
-#: the only issue left, on purpose: Biometria needs the last month (Diogo, 2026-12-14)
-EXPECTED = {"P10.01.L01": ["V04.unexpected_month"]}
+#: issues left on purpose (none: Biometria takes any month of the period since 2026-12-14)
+EXPECTED: dict[str, list[str]] = {}
 
 
 @pytest.fixture(scope="module")
