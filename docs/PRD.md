@@ -107,7 +107,12 @@ A step's status is the worst status among its items, ignoring skipped optional i
 - **Dictionaries** card: medication, ICPC-2 and indicators, with counts and a "Gerir dicionários" button (§7.5).
 - Clicking the `mimufs` name in the title bar returns to this page from any project.
 
-**"Novo projeto"** opens straight on the project screen at **01 Projeto › Dados do projeto** (no dialog, decided 2026-12-09; the old mockup is `docs/ui/mimufs-ui-v2-new-project-dark.png`): the step bar shows 01 *Por fazer* and 02–06 *Bloqueado*, the footer has **Cancelar** (back to the landing page, nothing written) and **Criar projeto ›**. Nothing is written to disk until then. Its fields:
+**"Novo projeto"** first asks **"Como quer começar?"** (a small dialog, decided 2026-12-14):
+
+- **Começar do zero** (the reports are still to be extracted): a short form with only **Unidade(s)**, **Período** and the folder. Médico comes from Settings, the médico orientador is set later (S05 offers the family doctors of P01.01.L01 once it is imported, or 01 Projeto). After "Criar projeto ›" the app opens the **first report's tutorial** in 02 and the user extracts the reports one by one.
+- **Abrir pasta com extrações** (the files are already exported): the user picks a folder (subfolders, `.zip`/`.7z` included). The app reads the MIM@UF headers (`core.discover`, nothing stored) and opens the full form **filled with what it found**, each field marked "Encontrado nos ficheiros" or "Não encontrado nos ficheiros: preencha à mão": **Unidade** (filter/Páginas; another unit only when it has a set of files of its own), **Médico orientador** (a specific doctor in the `Médico Familia` page, else a doctor page value that is a family doctor in P01.01.L01, else the most frequent doctor page value), **Médico** (Settings, else the other doctor named in the doctor pages), **Período** (first to last month the files cover, in the year most files cover). A card above the fields says how many exports of how many reports were found, and which files will be refused. "Criar projeto ›" creates the project, **imports the folder** and opens **Rever e continuar**. A folder with nothing to import opens the plain form.
+
+The form sits on the project screen at **01 Projeto › Dados do projeto** (no dialog, decided 2026-12-09; the old mockup is `docs/ui/mimufs-ui-v2-new-project-dark.png`): the step bar shows 01 *Por fazer* and 02–06 *Bloqueado*, the footer has **Cancelar** (back to the landing page, nothing written) and **Criar projeto ›**. Nothing is written to disk until then. Its fields (all of them, except in "Começar do zero"):
 
 | Field | Required | Notes |
 |---|---|---|
@@ -118,9 +123,9 @@ A step's status is the worst status among its items, ignoring skipped optional i
 | Período | yes (pre-filled) | Start and end date, to the day (the previous calendar year by default). **"+ Acrescentar período (interrupção)"** splits it around a gap, e.g. a doctor's leave; periods can't overlap and may touch at most 2 calendar years. Editable later in phase 01, which re-validates every report (decided 2026-11-28; replaces the year selector) |
 | Pasta do projeto | yes (pre-filled) | Default `~/Documentos/mimufs/<Unidade>_<Ano>`; "Escolher…" opens a folder picker |
 
-- Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation.
+- Inline validation: empty Unidade, Médico or Médico orientador shows a message under the field and blocks creation ("Começar do zero": only Unidade).
 - Warning shown in the dialog: *the folder will contain identifiable clinical data; keep it only on an encrypted disk.*
-- **After "Criar projeto ›"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extração & Importação)**, with every report "Por importar".
+- **After "Criar projeto ›"**: the project folder and database are created, phase 01 "Projeto" is marked ✓ (its values stay editable there), and the app opens the **first sub-step of phase 02 (Extração & Importação)**, with every report "Por importar" (from a folder: after importing it, at "Rever e continuar").
 - After P01.01.L01 is imported, the app checks the main orientador's name against the doctors found in the file (`NOME: M 00000` format). If there's no exact match, it shows 🟠 with the closest names to pick from; in phase 01 the orientador fields suggest those names while typing.
 - Phase 01 edits every field (units, médico, orientadores, descrição, períodos); changing units, orientadores or periods re-validates every report.
 - A project = one folder holding a single project database file (`<name>.mimufs`), a `raw/` copy of every imported file, `exports/`, and `logs/`. Opening a project restores every step's state.

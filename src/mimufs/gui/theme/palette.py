@@ -286,6 +286,10 @@ QToolButton#RemoveRecent {{
     background: transparent; border: 1px solid transparent; border-radius: 4px; padding: 3px;
 }}
 QToolButton#RemoveRecent:hover {{ background: {panel2}; border-color: {err}; }}
+#StartOption {{ background: {panel}; border: 1px solid {border}; border-radius: 6px; }}
+#StartOption:hover, #StartOption:focus {{ border-color: {accent}; }}
+#StartOption QLabel {{ background: transparent; }}
+#StartOptionTitle {{ font-size: 16px; font-weight: 700; color: {strong}; }}
 """
 
 

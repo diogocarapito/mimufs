@@ -91,6 +91,7 @@ class ProjectView(QWidget):
         # it refused without a report (moving on hides them; the gate keeps the list)
         self.refused_on: Key | None = None
         self.busy = False
+        self.after_import: Key | None = None  # the step to open when the import ends
         self.gate_passes = False
 
         root = QVBoxLayout(self)
@@ -462,9 +463,12 @@ class ProjectView(QWidget):
 
     # --------------------------------------------------------------------- actions
 
-    def import_paths(self, paths: list[Path], code: str = "") -> None:
+    def import_paths(self, paths: list[Path], code: str = "", then: Key | None = None) -> None:
+        """Import in a worker. ``then``: the step to open once done (e.g. the gate after a new
+        project's folder import); else the current step stays."""
         if self.busy or not paths:
             return
+        self.after_import = then
         passwords = self._passwords(paths)
         self.busy = True
         self._set_busy(S.DROP_BUSY.format(name=paths[0].name))
@@ -508,6 +512,9 @@ class ProjectView(QWidget):
         self.busy = False
         self._set_busy(None)
         self.last_outcomes = list(outcomes)
+        then, self.after_import = self.after_import, None
+        if then is not None:
+            self.select(then)
         self.refused_on = self.current
         files = len(self.last_outcomes)
         self.log.set_summary(
@@ -517,6 +524,7 @@ class ProjectView(QWidget):
 
     def _import_failed(self, exc: BaseException) -> None:
         self.busy = False
+        self.after_import = None
         self._set_busy(None)
         QMessageBox.warning(self, S.IMPORT_DIALOG, f"{type(exc).__name__}")
         self.refresh()

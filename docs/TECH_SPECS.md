@@ -115,6 +115,7 @@ mimufs/
 │   │   ├── mapping.py
 │   │   ├── export.py
 │   │   ├── dictionaries.py        # load bundled + user dictionaries, matching, versions
+│   │   ├── discover.py            # a folder of exports → unit, orientador, médico, period (new project)
 │   │   └── reference/             # icpc_mimuf_batches.json + dictionaries/ (medicamentos, ICPC-2, indicadores, manifest, README)
 │   └── gui/
 │       ├── app.py
@@ -679,7 +680,7 @@ Chosen direction: **B v2, console style**. The window is fixed, and the panes in
 | `RuleReview` | Flag table with candidate values and actions; batch-accept per rule |
 | `MappingBoard` | Left: raw values (search, multi-select); right: target categories (drop targets); keyword rule builder |
 | `HomePage` | Landing page: recent projects (from settings; the X opens `RemoveProjectDialog`, which can move the files to the trash with `QFile.moveToTrash`, see `core.project.project_files`), "+ Novo projeto", "Abrir projeto…", dictionaries card, privacy note. Shown when no project is open; the `mimufs` title returns to it |
-| `NewProjectView` (+ `NewProjectPage`) | Since 2026-12-09 no dialog: the project screen's frame (step bar with 01 current and 02–06 locked, left bar, breadcrumb, footer Cancelar / Criar projeto ›) around a `FitScrollArea` with the form: Unidade* (`MemberList`: main unit + up to 2 more, each with "Incluir na análise"), Médico* (pre-filled from settings), Médico orientador* (`MemberList`: up to 3, "Incluir na análise de lista" on the 2nd and 3rd), Descrição (`QPlainTextEdit`), Ano (`QComboBox`: previous year default, 2-year option), Pasta (`QLineEdit` + `QFileDialog`). Inline validation; on accept → `core.project.create()` in a worker → open the project at phase 02, first sub-step |
+| `NewProjectView` (+ `NewProjectPage`) | Since 2026-12-09 no dialog: the project screen's frame (step bar with 01 current and 02–06 locked, left bar, breadcrumb, footer Cancelar / Criar projeto ›) around a `FitScrollArea` with the form: Unidade* (`MemberList`: main unit + up to 2 more, each with "Incluir na análise"), Médico* (pre-filled from settings), Médico orientador* (`MemberList`: up to 3, "Incluir na análise de lista" on the 2nd and 3rd), Descrição (`QPlainTextEdit`), Ano (`QComboBox`: previous year default, 2-year option), Pasta (`QLineEdit` + `QFileDialog`). Inline validation; on accept → `core.project.create()` in a worker → open the project at phase 02, first sub-step. Since 2026-12-14 "+ Novo projeto" first opens `StartDialog` (two `StartOption` cards): **Começar do zero** → `mode="scratch"` (only Unidade, Período, Pasta) → the first report's tutorial; **Abrir pasta com extrações** → `QFileDialog` → `core.discover.discover()` in a worker (headers only; archives and PDFs counted, opened at import) → `mode="folder"`: every field pre-filled, a "Encontrado nos ficheiros" note under each, a summary card; on create the folder goes to `ProjectView.import_paths(…, then=("gate",))` |
 | `DictionaryManager` | Tabs per dictionary; `PolarsTableModel` + search; medication tab editable (add/edit/delete, import/export CSV, "Repor original", "Não classificados") |
 
 ### 14.3 Threading

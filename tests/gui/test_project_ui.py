@@ -30,7 +30,7 @@ from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import RecentCard
 from mimufs.gui.main_window import MainWindow
-from mimufs.gui.new_project import NewProjectPage, NewProjectView
+from mimufs.gui.new_project import NewProjectPage, NewProjectView, StartDialog
 from mimufs.gui.password_dialog import PasswordDialog
 from mimufs.gui.project_view import ROLE, ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog
@@ -839,8 +839,7 @@ def test_new_project_opens_on_the_project_screen(
     """ "+ Novo projeto" goes straight to 01 Projeto (no dialog); the project is written only
     on "Criar projeto", which then opens 02 Extração & Importação. Cancelar leaves nothing on
     disk."""
-    window.home.new_button.click()
-    new = window.new_view
+    new = window.open_new_view()
     assert new is not None
     assert window.pages.currentWidget() is new
     assert window.title_bar.project_name.text() == S.NEW_PROJECT_TITLE
@@ -852,8 +851,7 @@ def test_new_project_opens_on_the_project_screen(
     assert window.pages.currentWidget() is window.home
     assert window.new_view is None
 
-    window.home.new_button.click()
-    new = window.new_view
+    new = window.open_new_view()
     assert new is not None
     page = new.page
     folder = tmp_path / "USF_Exemplo"
@@ -868,3 +866,93 @@ def test_new_project_opens_on_the_project_screen(
     assert window.view.project.info.orientador == "RUI COSTA: M 04321"
     assert [f.name for f in folder.glob("*.mimufs")] == [window.view.project.db_path.name]
     assert window.new_view is None
+
+
+def start_dialog(window: MainWindow) -> StartDialog:
+    window.home.new_button.click()
+    (dialog,) = [d for d in window.findChildren(StartDialog) if d.isVisible()]
+    return dialog
+
+
+def test_new_project_asks_how_to_start(qtbot: QtBot, window: MainWindow) -> None:
+    dialog = start_dialog(window)
+    assert dialog.windowTitle() == S.NEW_PROJECT_TITLE
+    dialog.cancel_button.click()
+    assert window.new_view is None
+    assert window.pages.currentWidget() is window.home
+
+
+def test_new_project_from_scratch_asks_unit_and_period_then_opens_the_tutorial(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path
+) -> None:
+    """ "Começar do zero": only the unit and the period (and the folder); the doctor comes
+    from Definições, the orientador later. The project opens at the first report's tutorial."""
+    window.store.update(doctor_name="Interno Teste")
+    dialog = start_dialog(window)
+    qtbot.mouseClick(dialog.scratch_button, Qt.MouseButton.LeftButton)
+    new = window.new_view
+    assert new is not None
+    assert new.page.mode == "scratch"
+    page = new.page
+    assert page.units.isVisible()
+    assert page.periods.isVisible()
+    assert not page.orientadores.isVisible()
+    assert not page.doctor.isVisible()
+    assert not page.description.isVisible()
+    page.unit.setText(mf.UNIT)
+    page.folder.setText(str(tmp_path / "zero"))
+    new.create_button.click()
+    view = window.view
+    assert view is not None
+    assert view.current == view.substeps("02")[0]
+    info = view.project.info
+    assert (info.unit, info.doctor, info.orientadores) == (mf.UNIT, "Interno Teste", ())
+    assert S.NOT_IMPORTED_YET in page_texts(view)  # the tutorial is open
+
+
+def test_new_project_from_a_folder_fills_the_form_and_imports_it(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path,
+    synthetic_fixtures: dict[str, mf.Fixture],
+) -> None:  # fmt: skip
+    exports = synthetic_fixtures["valid/P01.01.L01/2024-12"].path.parents[1]
+    window.ask_source_folder = lambda: exports
+    dialog = start_dialog(window)
+    dialog.folder_button.clicked.emit()
+    qtbot.waitUntil(lambda: window.new_view is not None, timeout=60_000)
+    new = window.new_view
+    assert new is not None
+    assert new.page.mode == "folder"
+    page = new.page
+    assert page.unit.text() == mf.UNIT
+    assert page.orientador.text() == mf.PROJECT_DOCTOR
+    assert page.periods.periods_or_none() == (Period.year(mf.YEAR),)
+    assert page.found_notes["unit"].text() == S.FOUND_IN_FILES
+    assert page.found_notes["period"].text() == S.FOUND_IN_FILES
+    assert page.found_notes["doctor"].text() == S.NOT_FOUND_IN_FILES  # one doctor only
+    page.doctor.setText("Interno Teste")
+    page.folder.setText(str(tmp_path / "pasta"))
+    new.create_button.click()
+    view = window.view
+    assert view is not None
+    qtbot.waitUntil(lambda: not view.busy, timeout=120_000)
+    assert view.current == ("gate",)
+    assert len(view.last_outcomes) == sum(1 for _ in exports.rglob("*.xls*"))  # every file
+    assert view.project.files()
+    state = view.states["P01.01.L01"]
+    assert state.filled == len(state.slots)
+
+
+def test_a_folder_without_exports_opens_the_plain_form(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path
+) -> None:
+    empty = tmp_path / "vazia"
+    empty.mkdir()
+    window.ask_source_folder = lambda: empty
+    window.new_from_folder()
+    qtbot.waitUntil(lambda: window.new_view is not None, timeout=10_000)
+    new = window.new_view
+    assert new is not None
+    assert new.page.mode == "full"
+    assert new.page.source is None
+    for box in window.findChildren(QMessageBox):
+        box.close()

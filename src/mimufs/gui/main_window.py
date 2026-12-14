@@ -26,12 +26,13 @@ from PySide6.QtWidgets import (
 
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
+from mimufs.core.discover import Discovery, discover
 from mimufs.core.project import Project, ProjectError, ProjectInfo
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import HomePage
 from mimufs.gui.iconset import icon
-from mimufs.gui.new_project import NewProjectView
+from mimufs.gui.new_project import Mode, NewProjectView, StartDialog, display_path
 from mimufs.gui.project_view import ProjectView
 from mimufs.gui.remove_project import RemoveProjectDialog, describe, move_to_trash
 from mimufs.gui.settings_dialog import SettingsDialog
@@ -100,6 +101,9 @@ class MainWindow(QMainWindow):
         self.view: ProjectView | None = None
         self.new_view: NewProjectView | None = None  # "+ Novo projeto" before it is created
         self.trash: Callable[[Path], bool] = move_to_trash  # tests swap it: no real Trash
+        # "Abrir pasta com extrações" asks for the folder (tests swap it: no real dialog)
+        self.ask_source_folder: Callable[[], Path | None] = self._ask_source_folder
+        self.discovering = False  # a folder is being read for a new project
         self.setWindowTitle(S.APP_NAME)
         self.resize(1360, 860)
         self.setMinimumSize(1100, 700)
@@ -163,10 +167,62 @@ class MainWindow(QMainWindow):
         self.title_bar.project_name.setText(S.NO_PROJECT)
         self.refresh_home()
 
-    def new_project(self) -> NewProjectView:
-        """ "+ Novo projeto": straight to the project screen at 01 Projeto (no dialog)."""
+    def new_project(self) -> StartDialog:
+        """ "+ Novo projeto": ask how to start (from scratch, or from a folder of exports)."""
+        dialog = StartDialog(self)
+        dialog.accepted.connect(lambda: self._start(dialog.choice))
+        dialog.open()
+        return dialog
+
+    def _start(self, choice: str | None) -> None:
+        if choice == "scratch":
+            self.open_new_view("scratch")
+        elif choice == "folder":
+            self.new_from_folder()
+
+    def _ask_source_folder(self) -> Path | None:
+        chosen = QFileDialog.getExistingDirectory(self, S.START_FOLDER_DIALOG, str(Path.home()))
+        return Path(chosen) if chosen else None
+
+    def new_from_folder(self) -> None:
+        """Read the chosen folder in a worker, then open the form filled with what it says."""
+        source = self.ask_source_folder()
+        if source is None or self.discovering:
+            return
+        self.discovering = True
+        self.title_bar.project_name.setText(S.DISCOVER_BUSY)
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        self.workers.start(
+            Worker(discover, [source]),
+            on_finished=lambda found: self._discovered(source, found),
+            on_failed=self._discover_failed,
+        )
+
+    def _discovered(self, source: Path, found: Discovery) -> None:
+        self.discovering = False
+        QApplication.restoreOverrideCursor()
+        if found.files == 0:  # nothing to import: the plain form
+            box = QMessageBox(QMessageBox.Icon.Information, S.DISCOVER_NONE,
+                              S.DISCOVER_NONE_BODY.format(folder=display_path(source)),
+                              parent=self)  # fmt: skip
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            box.open()
+            self.open_new_view("full")
+            return
+        self.open_new_view("folder", found, source)
+
+    def _discover_failed(self, exc: BaseException) -> None:
+        self.discovering = False
+        QApplication.restoreOverrideCursor()
+        self.title_bar.project_name.setText(S.NO_PROJECT)
+        QMessageBox.warning(self, S.DISCOVER_FAILED, type(exc).__name__)
+
+    def open_new_view(self, mode: Mode = "full", discovery: Discovery | None = None,
+                      source: Path | None = None) -> NewProjectView:  # fmt: skip
+        """The project screen at 01 Projeto with the new-project form (nothing written yet)."""
         self._drop_new_view()
-        view = NewProjectView(self.store.load().doctor_name)
+        view = NewProjectView(self.store.load().doctor_name, mode=mode, discovery=discovery,
+                              source=source)  # fmt: skip
         view.page.created.connect(self._create_project)
         view.cancelled.connect(self.go_home)
         self.new_view = view
@@ -176,15 +232,20 @@ class MainWindow(QMainWindow):
         return view
 
     def _create_project(self, info: ProjectInfo, folder: Path) -> Project | None:
+        """Create it and open it: at the first report's tutorial, or, when it was started from
+        a folder of exports, import that folder and open «Rever e continuar»."""
+        source = self.new_view.page.source if self.new_view is not None else None
         try:
             project = Project.create(folder, info)
         except ProjectError as exc:
             QMessageBox.warning(self, S.CREATE_FAILED, str(exc))
             return None
-        if not self.store.load().doctor_name:
+        if not self.store.load().doctor_name and info.doctor:
             self.store.update(doctor_name=info.doctor)
-        self.show_project(project)
+        view = self.show_project(project)
         self._drop_new_view()
+        if source is not None:
+            view.import_paths([source], then=("gate",))
         return project
 
     def _drop_new_view(self) -> None:

@@ -107,6 +107,44 @@ NEW_PROJECT_SUBTITLE = (
     "Preencha os dados do projeto: pode alterá-los depois. Depois de criar, o mimufs abre o "
     "passo 02 Extração & Importação."
 )
+NEW_PROJECT_SCRATCH_SUBTITLE = (
+    "Só precisa da unidade e do período: com eles, o tutorial de cada relatório indica os "
+    "filtros a usar no MIM@UF. O médico orientador e o resto preenchem-se depois, em 01 Projeto."
+)
+NEW_PROJECT_FOLDER_SUBTITLE = (
+    "Confirme os dados encontrados nos ficheiros. Ao criar, o mimufs importa a pasta e abre "
+    "«Rever e continuar»."
+)
+# Start of a new project: from scratch, or from a folder of exports (PRD §6.2)
+START_TITLE = "Como quer começar?"
+START_BODY = "Escolha se ainda vai extrair os relatórios ou se já os tem numa pasta."
+START_SCRATCH = "Começar do zero"
+START_SCRATCH_BODY = (
+    "Ainda não extraiu os relatórios. Indique a unidade e o período, e o mimufs guia-o pelo "
+    "MIM@UF, um relatório de cada vez."
+)
+START_FOLDER = "Abrir pasta com extrações"
+START_FOLDER_BODY = (
+    "Já tem os ficheiros exportados numa pasta (pode ter subpastas e .zip/.7z). O mimufs "
+    "descobre a unidade, o médico orientador, o médico e as datas, e importa tudo."
+)
+START_FOLDER_DIALOG = "Escolha a pasta com as extrações"
+DISCOVER_BUSY = "A ler os ficheiros da pasta…"
+DISCOVER_NONE = "Nenhuma exportação do MIM@UF encontrada"
+DISCOVER_NONE_BODY = (
+    "A pasta «{folder}» não tem exportações do MIM@UF que o mimufs reconheça. Preencha os dados "
+    "do projeto à mão."
+)
+DISCOVER_FAILED = "Não foi possível ler a pasta"
+DISCOVER_SUMMARY = "{n} ficheiro(s) do MIM@UF de {reports} relatório(s) em «{folder}»."
+DISCOVER_OTHERS = "Mais {n} ficheiro(s) (PDF de consultas, .zip ou .7z), lidos ao importar."
+DISCOVER_UNREADABLE = "{n} ficheiro(s) que não são exportações reconhecidas: serão recusados."
+DISCOVER_UNUSED = (
+    "{n} exportação(ões) de relatórios que o mimufs ainda não usa: serão recusadas ao importar."
+)
+DISCOVER_IMPORT_NOTE = "Todos são importados quando criar o projeto."
+FOUND_IN_FILES = "Encontrado nos ficheiros."
+NOT_FOUND_IN_FILES = "Não encontrado nos ficheiros: preencha à mão."
 FIELD_UNIT = "Unidade *"
 FIELD_UNIT_HELP = (
     "Exatamente como aparece no MIM@UF (filtro «Unidade Funcional»). Pode juntar mais 2 "

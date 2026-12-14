@@ -15,6 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
+- «Novo projeto» pergunta como quer começar: do zero (só a unidade e o período, e depois o tutorial de cada relatório) ou a partir de uma pasta com as extrações, de onde o mimufs descobre a unidade, o médico orientador, o médico e as datas e importa tudo.
 - Ao importar, o mimufs confirma que o cabeçalho de cada ficheiro está completo: nome do relatório, campos do filtro (os parâmetros pedidos) e das páginas; o cartão «Metadados» diz se estão completos.
 - Botão X nos projetos recentes para os remover da lista, com confirmação e a opção de mover os ficheiros para o Lixo.
 - Importar arquivos .zip e .7z, também protegidos por palavra-passe: o mimufs pede a palavra-passe e não a guarda.
