@@ -31,6 +31,8 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- Os relatórios de um só mês (Inscritos, Problemas, Top problemas, Análises…) aceitam qualquer mês do período, não só o último: já não aparece «não é um dos meses pedidos».
+- «Flag Médico Família: Médico Família» é aceite em todos os relatórios (por exemplo, Medicação por utente), além de «Total».
 - Medicação por utente (P06.01.01.L03) organiza-se por mês (já não por trimestre): bastam 9 dos 12 meses, e um mês ainda indisponível pode ser substituído pelo mesmo mês do ano anterior.
 - Biometria (P10.01.L01) aceita qualquer mês do período quando o último ainda não está disponível.
 - Colesterol total aceita os dois códigos de análise em uso (650410 e 651029), sem aviso de ficheiro repetido.

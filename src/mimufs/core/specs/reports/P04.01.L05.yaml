@@ -17,7 +17,8 @@ slots:
   kind: months
   months: all
 pages_expect:
-  Flag Médico Família: Total
+  # «Médico Família» (patients with a family doctor) is fine too (Diogo, 2026-12-14)
+  Flag Médico Família: [Total, Médico Família, C/ Med Fam]
   Médico Familia: Total
 doctor_pages:
 - Médico de Registo

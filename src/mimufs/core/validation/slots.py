@@ -308,7 +308,11 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     span = set(ctx.span)
     anchored = not isinstance(slots, MonthCoverageSlots) and slots.months != "all"
     # any_month: every month of the project fills the one (anchor) slot.
-    any_month = isinstance(slots, MonthsSlots | ValuesSlots) and slots.any_month
+    # Since 2026-12-14 every single-month snapshot does too (Diogo): data from any month of the
+    # period is accepted, the anchor is only the preferred month.
+    any_month = (isinstance(slots, MonthsSlots | ValuesSlots) and slots.any_month) or (
+        anchored and len(wanted) == 1
+    )
     # a month of the 12 before the period may stand in for the same month of the period
     stand_in = (
         set(previous_year_months(ctx))

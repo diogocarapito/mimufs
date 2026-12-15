@@ -19,7 +19,8 @@ slots:
   months:
   - end
 pages_expect:
-  Flag Médico Família: Total
+  # «Médico Família» (patients with a family doctor) is fine too (Diogo, 2026-12-14)
+  Flag Médico Família: [Total, Médico Família, C/ Med Fam]
   Frequentador Actual: Total
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers

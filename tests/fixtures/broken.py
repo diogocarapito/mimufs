@@ -254,15 +254,14 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         ),
         contains=[f"{y - 1}-07 está fora do período do projeto", "Jul"],
     )
-    b.add(
-        "V04_unexpected_month",
+    b.add(  # any month inside the period fills a snapshot slot (Diogo, 2026-12-14): no issue
+        "V04_month_inside_period",
         "P01.01.L01",
-        [("V04", W), ("S01", W)],
+        [],
         mutate=(
             f"{y}-12",
             lambda r: set_page(set_filter(r, f"{y}-12", f"{y}-06"), "Mês", f"{y}-06"),
         ),
-        contains=["não é um dos meses pedidos", "Dez"],
     )
     b.add(
         "V04_unknown_value",

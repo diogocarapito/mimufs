@@ -225,3 +225,28 @@ def test_biometrics_optional_types(tmp_path: Path) -> None:
     assert "Barthel" not in missing.message
     assert "UMA" not in missing.message
     assert "Peso" in missing.message
+
+
+def test_drugs_flag_medico_familia_is_fine(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """Flag Médico Família = Médico Família (with Médico Familia and Médico = Total) is a
+    correct export, not a V06 warning (Diogo, 2026-12-14)."""
+    project = synthetic_project(tmp_path)
+    src = drugs(synthetic_fixtures, range(9, 10))[0]
+    flagged = set_page(src, tmp_path / "flag.xls", "Flag Médico Família", "Médico Família")
+    (outcome,) = project.import_paths([flagged])
+    assert outcome.status is Status.VALID
+    assert not [i for i in project.issues("P06.01.01.L03") if i.check_id == "V06"]
+
+
+def test_snapshot_any_month_of_the_period(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """A snapshot report (one month) takes any month inside the period, not only the last."""
+    project = synthetic_project(tmp_path)
+    src = synthetic_fixtures[f"valid/P01.01.L03/{mf.YEAR}-12"].path
+    november = rewrite(src, tmp_path / "nov.xls", f"{mf.YEAR}-12", f"{mf.YEAR}-11")
+    (outcome,) = project.import_paths([november])
+    assert outcome.status is Status.VALID
+    assert project.report_state("P01.01.L03").status is Status.VALID

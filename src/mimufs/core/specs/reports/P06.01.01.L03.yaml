@@ -23,7 +23,8 @@ slots:
   previous_year: true
   note: Um ficheiro por mês (Mês = AAAA-MM); ficheiros por trimestre (Trimestre = AAAA-Tn) também são aceites. Bastam 9 dos 12 meses; um mês em falta pode ser substituído pelo mesmo mês do ano anterior.
 pages_expect:
-  Flag Médico Família: Total
+  # «Médico Família» (patients with a family doctor) is fine too (Diogo, 2026-12-14)
+  Flag Médico Família: [Total, Médico Família, C/ Med Fam]
   Médico Familia: Total
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
