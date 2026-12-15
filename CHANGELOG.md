@@ -31,6 +31,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- O passo 05 passa a ser «Cálculos» (LDL por Friedewald, SCORE2, doença renal crónica, IMC); o mapeamento dos tipos de consulta passa para 03 Agregação.
 - Os relatórios de um só mês (Inscritos, Problemas, Top problemas, Análises…) aceitam qualquer mês do período, não só o último: já não aparece «não é um dos meses pedidos».
 - «Flag Médico Família: Médico Família» é aceite em todos os relatórios (por exemplo, Medicação por utente), além de «Total».
 - Medicação por utente (P06.01.01.L03) organiza-se por mês (já não por trimestre): bastam 9 dos 12 meses, e um mês ainda indisponível pode ser substituído pelo mesmo mês do ano anterior.

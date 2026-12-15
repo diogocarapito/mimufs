@@ -82,7 +82,7 @@ The app is a **linear wizard with a persistent step list**. Each step has a stat
 
 ```
 01 Projeto  →  02 Extração & Importação  →  03 Agregação  →  04 Qualidade dos dados
-           →  05 Normalização (tipos de consulta)  →  06 Tabelas & Exportação
+           →  05 Cálculos (LDL, SCORE2, DRC, IMC)  →  06 Tabelas & Exportação
            →  [Phase 2: 07 Visualização]
 ```
 
@@ -234,6 +234,7 @@ The card can be exported as a short text/Markdown summary (useful as methods doc
   - **Patient dataset**: one row per patient **per project year** (*long* layout: a 2-year project has two rows per patient, with an `ano` column; a 1-year project has one), about 700–800 columns (demographics, list status Jan/Dec, nationality, household, ICPC problems, new problems by month, diabetes risk, medication groups, MCDTs, lab results, biometrics, appointment counts by standardised type).
   - **Event tables** (long format): problems, new problems, prescriptions, MCDTs, appointments.
   - **Aggregate tables**: unit indicators (with expected/acceptable ranges), indicators by doctor, top problems, acute problems by doctor, medicines by doctor.
+- **Sub-step "Tipos de consulta"** (moved here from the old phase 05 "Normalização", decided 2026-12-14): the appointment-type mapping of §6.6.1, so the dataset's appointment counts use the user's categories.
 - Shows **join diagnostics**: patients matched by SNS number vs by NOP fallback, patients present in clinical reports but absent from P01.01.L01 (orange), and duplicate IDs (red).
 - **Sub-step "Saídas da lista" (manual review)** (*on hold since 2026-12-11: it needs the January P01.01.L01 extraction, which was dropped; see §12.2*): lists every patient registered in January but not in December (P01.01.L01). The user checks each case in the EHR and sets the reason: *óbito*, *transferência*, *outro* or *por rever*. It shows name, SNS number, family doctor, age and the last clinical activity found in the other reports, to help the search. The decisions are stored in the project and logged in the audit log, and they create `dem_saida_motivo` in the dataset. The sub-step is 🟢 when no case is *por rever*, and 🟠 when the user acknowledges the open cases. The list can be exported (XLSX) for review at the desk.
 - Shows a **dataset summary**: rows, columns by group, % missing per column group.
@@ -254,11 +255,22 @@ For each variable (MVP: **lab results** and **biometrics**):
 - **Original values are kept**: the dataset stores `value_raw`, `value_clean` and `correction_id`. Every change goes into an **audit log** (who, when, rule, from → to), which can be exported.
 - Rule parameters (ranges, thresholds) can be edited per project, and edits are logged.
 
-MVP variables: total cholesterol, HDL, triglycerides, LDL, HbA1c, creatinine, albuminuria, weight, height, systolic BP, diastolic BP, "DM desde" (year). Derived variables (BMI, and optionally eGFR CKD-EPI 2021 and Friedewald LDL) are computed **after** cleaning, from clean values.
+MVP variables: total cholesterol, HDL, triglycerides, LDL, HbA1c, creatinine, albuminuria, weight, height, systolic BP, diastolic BP, "DM desde" (year). Derived variables are computed **after** cleaning, from clean values, in phase 05 Cálculos (§6.6).
 
 Step status: 🟢 when no unresolved flags remain (values accepted, corrected or explicitly kept as-is); 🟠 when unresolved flags remain and the user acknowledges them.
 
-### 6.6 Step 4 — Normalisation (appointment types)
+### 6.6 Step 5 — Cálculos (decided 2026-12-14; replaces "Normalização")
+
+Clinical variables computed per patient from the **clean** values of phase 04, each a sub-step that shows its inputs, how many patients it could be computed for (and why not for the others: a missing input, a value too old), its distribution, and its version and reference. Results become dataset columns (`calc_*`) and are never typed by hand; inputs stay as they were. Diogo's working scripts (`scripts/ldl.py`, `scripts/gfr_cki.py`, `scripts/score2_algorithm.py`, not yet in the repo) are the starting point.
+
+- **LDL (Friedewald)**: `LDL = CT − HDL − TG/5` (mg/dL) when LDL was not measured and TG < 400 mg/dL; a measured LDL is kept and flagged as measured.
+- **SCORE2 / SCORE2-OP** (ESC 2021; SCORE2-OP from age 70; Portugal = moderate-risk region): 10-year cardiovascular risk from age, sex, smoking (ICPC P17 / Carga tabágica em UMA), systolic BP and non-HDL cholesterol; not computed for patients who already have cardiovascular disease, diabetes or CKD (they are high/very high risk by definition), which the sub-step lists.
+- **DRC**: eGFR by CKD-EPI 2021 (no race term) from creatinine, age and sex, and albuminuria, giving the KDIGO G and A categories; CKD when eGFR < 60 or A2/A3 (the confirmation over ≥ 3 months needs dated repeated values, a later version).
+- **IMC**: from clean weight and height (only when both are dated within 12 months of each other, configurable).
+
+Step status: 🟢 when every calculation ran; the counts of patients without a result are information, not errors.
+
+### 6.6.1 Appointment types (sub-step of 03 Agregação since 2026-12-14)
 
 - The app lists all **distinct raw values** of the appointment type field with their frequencies.
 - The user creates **their own target categories** (e.g. "Presencial – Saúde Adulto", "Não presencial", "Domicílio") and assigns raw values to them with multi-select, search, drag & drop, and "suggest by keyword" (e.g. everything containing "DOMIC").
@@ -361,8 +373,8 @@ No analytics, cookies or third-party scripts/fonts on the website either.
 | **M0 — Foundations** | Repo restructure, core/GUI split, report spec format, `.xls` reader and metadata parser, synthetic fixtures, CI builds for 3 OSes, website skeleton plus `version.json` |
 | **M1 — PoC: Extraction & Import** | Landing page + new-project dialog, dictionaries (medication editable), report checklist, instructions, drop zone, auto-detection, validation V01–V13 / S01–S05, info cards (5–6 reports) |
 | **M2 — Aggregation** | All MIM@UF reports in the catalogue, patient dataset, aggregate tables, join diagnostics |
-| **M3 — Quality** | Rule engine, labs and biometrics rules, review UI, audit log |
-| **M4 — Normalisation & Export** | Mapping tool, SClínico PDF importer (+ CSV fallback), tables A/B, exports, data dictionary → **v0.1.0 public release** |
+| **M3 — Quality & Calculations** | Rule engine, labs and biometrics rules, review UI, audit log; phase 05 Cálculos (LDL, SCORE2, DRC, IMC) |
+| **M4 — Appointment types & Export** | Mapping tool (sub-step of 03), SClínico PDF importer (+ CSV fallback), tables A/B, exports, data dictionary → **v0.1.0 public release** |
 | **Phase 2** | Visualization, more variables, more reports |
 
 ## 12. Open questions and TODO

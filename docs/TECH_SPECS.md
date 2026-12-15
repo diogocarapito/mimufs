@@ -111,7 +111,7 @@ mimufs/
 │   │   ├── quality/
 │   │   │   ├── engine.py
 │   │   │   ├── hba1c.py           # multi-interpretation resolver
-│   │   │   └── derived.py         # BMI, eGFR, Friedewald
+│   │   │   └── derived.py         # phase 05 Cálculos: Friedewald LDL, SCORE2/SCORE2-OP, eGFR + KDIGO, BMI
 │   │   ├── mapping.py
 │   │   ├── export.py
 │   │   ├── dictionaries.py        # load bundled + user dictionaries, matching, versions
@@ -502,7 +502,7 @@ Examples: `65` → missing_decimal 6.5 · IFCC 8.1 · eAG 3.9 (dropped: atypical
 | Diastolic BP (mmHg) | 20–200 | (see systolic) |
 | DM desde (year) | 1900–project year | 2 digits → 19xx/20xx (pivot = project year % 100); < birth year → flag |
 
-Derived after cleaning: BMI (from clean weight/height, only when both are dated within 12 months of each other, configurable); optional eGFR (CKD-EPI 2021, no race term) and Friedewald LDL (TG < 400 mg/dL).
+Derived after cleaning, in phase **05 Cálculos** (PRD §6.6, decided 2026-12-14; it replaces the old "Normalização", whose appointment-type mapping is now a sub-step of 03 Agregação): Friedewald LDL (TG < 400 mg/dL, when LDL was not measured), SCORE2/SCORE2-OP (ESC 2021, moderate-risk region), eGFR (CKD-EPI 2021, no race term) with KDIGO G/A categories, and BMI (from clean weight/height, only when both are dated within 12 months of each other, configurable). Columns `calc_*`, each with its formula version in the data dictionary.
 
 ### 9.4 Decisions and audit
 

@@ -204,16 +204,16 @@ PHASES = (
     ("02", "Extração & Importação"),
     ("03", "Agregação"),
     ("04", "Qualidade dos dados"),
-    ("05", "Normalização"),
+    ("05", "Cálculos"),
     ("06", "Tabelas & Exportação"),
 )
 #: the phase with one sub-step per report (its last sub-step is the gate), and the last phase
 IMPORT_PHASE, LAST_PHASE = "02", "06"
 PHASE_SUBSTEPS = {
     "01": ("Dados do projeto",),
-    "03": ("Construir dataset", "Saídas da lista"),
+    "03": ("Construir dataset", "Tipos de consulta", "Saídas da lista"),
     "04": ("Regras de qualidade",),
-    "05": ("Tipos de consulta",),
+    "05": ("LDL (Friedewald)", "SCORE2", "DRC (TFG e albuminúria)", "IMC"),
     "06": ("Tabelas e exportação",),
 }
 GROUP_ORDER = (
