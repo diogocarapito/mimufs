@@ -227,17 +227,27 @@ For each report (multi-file reports merged into one card):
 
 The card can be exported as a short text/Markdown summary (useful as methods documentation).
 
-### 6.4 Step 2 — Aggregation
+### 6.4 Step 03 — Agregação
 
-- One click: **"Construir dataset"**. Runs only when all *required* reports are green or acknowledged orange.
-- Builds:
-  - **Patient dataset**: one row per patient **per project year** (*long* layout: a 2-year project has two rows per patient, with an `ano` column; a 1-year project has one), about 700–800 columns (demographics, list status Jan/Dec, nationality, household, ICPC problems, new problems by month, diabetes risk, medication groups, MCDTs, lab results, biometrics, appointment counts by standardised type).
-  - **Event tables** (long format): problems, new problems, prescriptions, MCDTs, appointments.
-  - **Aggregate tables**: unit indicators (with expected/acceptable ranges), indicators by doctor, top problems, acute problems by doctor, medicines by doctor.
-- **Sub-step "Tipos de consulta"** (moved here from the old phase 05 "Normalização", decided 2026-12-14): the appointment-type mapping of §6.6.1, so the dataset's appointment counts use the user's categories.
-- Shows **join diagnostics**: patients matched by SNS number vs by NOP fallback, patients present in clinical reports but absent from P01.01.L01 (orange), and duplicate IDs (red).
+Two sub-steps (decided 2026-12-18): **"Construir dataset"** and **"Tipos de consulta"**; "Saídas da lista" stays on hold.
+
+- **Sub-step "Construir dataset"**: one click on **"Construir dataset"**. Runs only when all *required* reports are green or acknowledged orange. It shows the build's progress and can be cancelled; when done, it lists the tables built with a preview of each, the **dataset summary** and the **join diagnostics** (below), and offers **"Exportar para Excel…"**. The tables live in the project database (TECH_SPECS §4.2, §8); the build also writes one workbook, `exports/agregacao.xlsx` (one sheet per table), for inspection; the full export options stay in phase 06 (§6.7). It builds (decided 2026-12-18):
+  - **Patient dataset** (`patients`): one row per patient **per project year** (*long* layout: a 2-year project has two rows per patient, with an `ano` column; a 1-year project has one), up to about 800 columns: demographics (`dem_*`; the name stays in the project database and is left out of exports unless the user opts in), family doctor, presence in P01.01.L01, ICPC problems (`icpc_<CODE>` 1/0, **only for codes that at least one patient has in P04.01.L01**, not all 688, and without dates: P04.01.L01 has none), the number of new problems in the period (`novos_n`; their months are in the new-problems event table), diabetes risk, medication (one column per Grupo Farmacoterapêutico N3 holding the distinct medicines prescribed in the period, sorted and joined with "; "), biometrics and lab results (value + date of each slot; when several files give one, the most recent date wins, which also merges the two total-cholesterol codes; stored as exported, phase 04 cleans them), and appointments (count and last date from the SClínico list; counts by standardised type arrive with "Tipos de consulta").
+  - **Event tables** (long format): problems, new problems (with the month), prescriptions, MCDTs, biometrics, appointments.
+  - **Aggregate tables**: unit indicators and indicators by doctor (with the indicator dictionary's expected/acceptable ranges, each value classified esperado / aceitável / fora), top problems (unit and orientador), families and family sizes (P01.01.L06), patients with each new diagnosis (P04.01.L05), episodes by ICPC (P05.R01). Acute problems by doctor and medicines by doctor are deferred (the latter needs P06.01.R02, hidden).
+  - **Data dictionary**: one row per column (table, group, source report, slot, type, description).
+- **Sub-step "Tipos de consulta"** (moved here from the old phase 05 "Normalização", decided 2026-12-14): the appointment-type mapping of §6.6.1, so the dataset's appointment counts use the user's categories. A placeholder until the mapping tool is built (decided 2026-12-18).
+- **Join diagnostics** (shown in "Construir dataset", written to the issues like the import checks):
+
+  | ID | Check | Fail → |
+  |---|---|---|
+  | J01 | Patients keyed by the NOP fallback (no valid SNS number) | 🟠 |
+  | J02 | Patients in clinical reports but absent from P01.01.L01 | 🟠 |
+  | J03 | Duplicate IDs in P01.01.L01 | 🔴 |
+  | J04 | NOP keys that could not be resolved to an SNS number | 🟠 |
+
 - **Sub-step "Saídas da lista" (manual review)** (*on hold since 2026-12-11: it needs the January P01.01.L01 extraction, which was dropped; see §12.2*): lists every patient registered in January but not in December (P01.01.L01). The user checks each case in the EHR and sets the reason: *óbito*, *transferência*, *outro* or *por rever*. It shows name, SNS number, family doctor, age and the last clinical activity found in the other reports, to help the search. The decisions are stored in the project and logged in the audit log, and they create `dem_saida_motivo` in the dataset. The sub-step is 🟢 when no case is *por rever*, and 🟠 when the user acknowledges the open cases. The list can be exported (XLSX) for review at the desk.
-- Shows a **dataset summary**: rows, columns by group, % missing per column group.
+- The **dataset summary** in "Construir dataset": rows, columns by group, % missing per column group.
 
 ### 6.5 Step 3 — Data quality
 
@@ -283,9 +293,9 @@ Step status: 🟢 when every calculation ran; the counts of patients without a r
 
 - **Table A — All USF patients**: the full patient dataset, all columns.
 - **Table B — Patients of the médico orientador** (the main one set in §6.2, plus the others marked "Incluir na análise de lista"): the same columns, filtered to that doctor's list (family doctor in P01.01.L01). Once the SClínico importer exists, a second variant adds "patients *seen* by this doctor" (from appointments). An option exports Table B for **every** doctor of the unit (one sheet/file each), for coordinators.
-- **Aggregate tables** (indicators, top problems, etc.).
+- **Aggregate tables**: the `agg_*` tables built in 03 Agregação (indicators, top problems, families, new diagnoses, episodes; §6.4).
 - Formats: **XLSX** and **CSV** (default), **Parquet** (optional, for analysts). Options: include raw columns as well as clean ones; include the audit log; **pseudonymise** the SNS number (salted hash) or drop names.
-- Data dictionary: a generated sheet/file describing every column (source report, rule, unit).
+- Data dictionary: a generated sheet/file describing every column (source report, rule, unit), from the `data_dictionary` table built in 03 (§6.4).
 - Export summary: files written, sizes, timestamp, app version, rule-set version (for reproducibility).
 
 ### 6.8 Phase 2 — Visualization (out of MVP scope)

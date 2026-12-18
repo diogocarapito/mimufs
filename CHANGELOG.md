@@ -15,6 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
+- Passo 03 Agregação: «Construir dataset» junta todos os relatórios numa tabela de utentes (uma linha por utente, uma coluna 1/0 por ICPC, uma coluna por grupo farmacoterapêutico N3 com os nomes dos medicamentos, biometrias e análises com o valor e a data do registo), tabelas de eventos e tabelas de indicadores, top ICPC, famílias, novos diagnósticos por ICPC e episódios, e exporta tudo para um livro Excel.
 - Biometria (P10.01.L01): Método, «Carga tabágica em UMA» e «Índice de Barthel» podem ser importados como extrações opcionais (não contam como em falta).
 - Os relatórios do MIM@UF com os cabeçalhos de 2026 são aceites: «Flag Médico Família: Médico Família», campos que passaram de coluna para «Páginas» (médico de família, médico prescritor, motivo de isenção), novas colunas (grupos farmacoterapêuticos N2 a N5, método contracetivo), subcódigos ICPC (K86.001) e médicos escritos «NOME M:00000».
 - Ao abrir uma pasta com extrações, o campo «Médico» também é preenchido a partir dos ficheiros (Médico de Registo / Médico Consulta); as Definições só servem quando os ficheiros não indicam nenhum médico.

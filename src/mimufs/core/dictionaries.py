@@ -55,6 +55,12 @@ def normalise(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", text).strip()
 
 
+def slug(text: str, max_len: int = 60) -> str:
+    """ASCII snake_case for column names (TECH_SPECS §8.4): «Modificadores do eixo
+    renina-angiotensina» → ``modificadores_do_eixo_renina_angiotensina``. Never empty."""
+    return normalise(text).replace(" ", "_")[:max_len].strip("_") or "sem_nome"
+
+
 @cache
 def manifest() -> dict[str, dict[str, object]]:
     data = (reference_dir() / "dictionaries" / "dictionaries.json").read_text(encoding="utf-8")

@@ -276,6 +276,33 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Os ficheiros deste relatório não têm as mesmas colunas ({items}).",
         "Exporte todos os ficheiros com a mesma configuração de colunas.",
     ),
+    # J01–J04 — join diagnostics of 03 Agregação (TECH_SPECS §8.5). Counts only, never IDs.
+    "J01.nop_fallback": (
+        "Utentes sem nº de utente SNS válido, identificados pelo NOP: {n} "
+        "({resolved} associados ao nº SNS através de outro relatório).",
+        "Reveja estes utentes em «04 Qualidade dos dados».",
+    ),
+    "J01.no_id": (
+        "Linhas sem nº de utente nem NOP, deixadas fora do dataset: {n}.",
+        "Confirme as exportações destes relatórios; as linhas continuam guardadas nos ficheiros "
+        "importados.",
+    ),
+    "J02.not_in_list": (
+        "Utentes presentes noutros relatórios mas ausentes da lista de inscritos "
+        "(P01.01.L01): {n}.",
+        "É normal para quem saiu da lista durante o período. Se forem muitos, confirme que o "
+        "P01.01.L01 é do último mês do período e da unidade certa.",
+    ),
+    "J03.duplicates": (
+        "Utentes repetidos na lista de inscritos (P01.01.L01): {n}.",
+        "Confirme que não importou listas sobrepostas e exporte de novo o P01.01.L01. "
+        "No dataset fica a primeira linha de cada utente.",
+    ),
+    "J04.unresolved_nop": (
+        "Utentes só com NOP que nenhum relatório associa a um nº SNS: {n}.",
+        "Ficam como linhas próprias no dataset (chave NOP:…); reveja-os em "
+        "«04 Qualidade dos dados».",
+    ),
 }
 
 
