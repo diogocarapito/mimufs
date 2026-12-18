@@ -4,7 +4,8 @@ once), the step in the middle (with its errors and warnings), metadata on the ri
 validation log and the footer below.
 
 In phase 02 every report is one sub-step: how to extract it until it has files, then its files
-and checks. The phase ends with the "Rever e continuar" gate.
+and checks. The phase ends with the "Rever e continuar" gate. Phase 03 Agregação opens once the
+gate passes (``core.aggregate.can_build``): "Construir dataset" and "Tipos de consulta".
 """
 
 from __future__ import annotations
@@ -29,11 +30,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from mimufs.core import aggregate as agg
 from mimufs.core.archives import check_password, encrypted_archives
 from mimufs.core.project import ImportOutcome, Orientador, Project, ProjectError, ReportState
 from mimufs.core.validation.info import build_card
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
+from mimufs.gui.aggregate_page import BuildPage, TypesPage, build_status
 from mimufs.gui.panes import GatePage, LockedPage, ProjectPage, ValidationPane
 from mimufs.gui.password_dialog import ask_password
 from mimufs.gui.report_page import ReportPage
@@ -43,9 +46,11 @@ from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 ROLE = Qt.ItemDataRole.UserRole
-#: ("project",) ("report", code) ("gate",) ("locked", "03", n)
+#: ("project",) ("report", code) ("gate",) ("aggregate", "build"|"types") ("locked", "04", n)
 Key = tuple[str, ...]
 IMPORT = S.IMPORT_PHASE
+AGGREGATE = "03"
+AGGREGATE_STEPS = ("build", "types")  # in the order of S.PHASE_SUBSTEPS["03"]
 #: (archive name, the previous try was wrong) -> the password, or None to skip the archive
 PasswordPrompt = Callable[[str, bool], "str | None"]
 
@@ -93,6 +98,9 @@ class ProjectView(QWidget):
         self.busy = False
         self.after_import: Key | None = None  # the step to open when the import ends
         self.gate_passes = False
+        self.can_build = False  # phase 03 is open
+        self.build_reasons: list[str] = []  # why not, in PT-PT
+        self.build: agg.BuildResult | None = None  # the last dataset built
 
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -185,8 +193,13 @@ class ProjectView(QWidget):
         self.gate_page.acknowledge_requested.connect(self._acknowledge)
         self.gate_page.skip_requested.connect(self._skip)
         self.locked_page = LockedPage()
+        self.build_page = BuildPage(self.project, self.workers, is_busy=lambda: self.busy)
+        self.build_page.busy_changed.connect(self._build_busy)
+        self.build_page.finished.connect(self.refresh)
+        self.types_page = TypesPage()
         self.scrolls: dict[QWidget, FitScrollArea] = {}
-        pages = (self.project_page, self.report_page, self.gate_page, self.locked_page)
+        pages = (self.project_page, self.report_page, self.gate_page, self.locked_page,
+                 self.build_page, self.types_page)  # fmt: skip
         for page in pages:
             area = FitScrollArea(page)
             self.scrolls[page] = area
@@ -198,6 +211,7 @@ class ProjectView(QWidget):
                      self.project_page.periods.changed):  # fmt: skip
             rows.connect(refit)
         self.report_page.layout_changed.connect(self.scrolls[self.report_page].refit_later)
+        self.build_page.layout_changed.connect(self.scrolls[self.build_page].refit_later)
         content = self.stack
 
         self.pane = ValidationPane()
@@ -261,6 +275,9 @@ class ProjectView(QWidget):
                     for code in groups[group]:
                         self._leaf(("report", code), self.project.specs[code].nav_title)
                 self._leaf(("gate",), S.GATE)
+            elif number == AGGREGATE:
+                for step, title in zip(AGGREGATE_STEPS, S.PHASE_SUBSTEPS[number], strict=True):
+                    self._leaf(("aggregate", step), title)
             else:
                 for n, sub in enumerate(S.PHASE_SUBSTEPS.get(number, ())):
                     self._leaf(("locked", number, str(n)), sub)
@@ -289,6 +306,8 @@ class ProjectView(QWidget):
             return "01"
         if key[0] in ("report", "gate"):
             return IMPORT
+        if key[0] == "aggregate":
+            return AGGREGATE
         return key[1]
 
     def _first_report_key(self) -> Key:
@@ -309,6 +328,10 @@ class ProjectView(QWidget):
         self.states = self.project.overview()
         states = list(self.states.values())
         self.gate_passes = all(s.passes for s in states) and any(s.files for s in states)
+        ready, reasons = agg.can_build(self.project)
+        self.can_build, self.build_reasons = ready, list(reasons)
+        self.build = agg.last_build(self.project) if ready else None
+        built = build_status(self.build)
         muted = QBrush(QColor(color("muted")))
         for key, item in self.items.items():
             if key[0] == "report":
@@ -320,6 +343,8 @@ class ProjectView(QWidget):
                 item.setIcon(0, status_icon(Status.VALID if self.gate_passes else Status.PENDING))
             elif key[0] == "project":
                 item.setIcon(0, status_icon(Status.VALID))
+            elif key[0] == "aggregate":
+                self._aggregate_item(item, key[1], built, muted)
             elif key[0] == "locked":
                 item.setIcon(0, locked_icon())
                 item.setForeground(0, muted)
@@ -329,6 +354,9 @@ class ProjectView(QWidget):
                 self.stepbar.set_status(number, Status.VALID)
             elif number == IMPORT:
                 self.stepbar.set_status(number, phase_status(states), done)
+            elif number == AGGREGATE and self.can_build:
+                stale = self.build is not None and self.build.stale
+                self.stepbar.set_status(number, built, S.AGG_STALE_SHORT if stale else "")
             else:
                 self.stepbar.set_status(number, None)
         for header in self.headers:
@@ -348,6 +376,21 @@ class ProjectView(QWidget):
         self.log.refresh_theme()
         self.progress_changed.emit(progress_text(states))
         self.show_step(self.current)
+
+    def _aggregate_item(self, item: QTreeWidgetItem, step: str, built: Status,
+                        muted: QBrush) -> None:  # fmt: skip
+        """Phase 03 in the left bar: 🔒 until the gate passes; then the build's status, and
+        "Tipos de consulta" ⚪ (not built yet, it blocks nothing)."""
+        title = item.text(0)
+        if not self.can_build:
+            item.setIcon(0, locked_icon())
+            item.setForeground(0, muted)
+            item.setToolTip(0, f"{title} · {S.STATUS_LOCKED}")
+            return
+        status = built if step == "build" else Status.PENDING
+        item.setIcon(0, status_icon(status))
+        item.setData(0, Qt.ItemDataRole.ForegroundRole, None)
+        item.setToolTip(0, f"{title} · {S.PHASE_STATE[look(status).state]}")
 
     # --------------------------------------------------------------------- navigation
 
@@ -397,7 +440,8 @@ class ProjectView(QWidget):
         rejected = [o for o in self.last_outcomes if o.file_id is None]
         if key != self.refused_on:
             self.refused_on = None
-        self.pane.setVisible(key[0] != "gate")  # the gate is a table of every report
+        # the gate is a table of every report, phase 03 has wide tables too
+        self.pane.setVisible(key[0] != "gate" and not (key[0] == "aggregate" and self.can_build))
         if key[0] == "project":
             self.project_page.show_info(info, self.project.folder, self.project.family_doctors())
             self._show_page(self.project_page)
@@ -420,11 +464,23 @@ class ProjectView(QWidget):
             self.gate_page.show_overview(list(self.states.values()), rejected)
             self._show_page(self.gate_page)
             crumbs.append(S.GATE)
+        elif key[0] == "aggregate":
+            title = S.PHASE_SUBSTEPS[AGGREGATE][AGGREGATE_STEPS.index(key[1])]
+            if not self.can_build:
+                self.locked_page.show_phase(title, S.PHASE_LOCKED_AGGREGATE, self.build_reasons)
+                self._show_page(self.locked_page)
+                self.pane.show_message(S.PHASE_LOCKED_TITLE, S.PHASE_LOCKED_AGGREGATE)
+            elif key[1] == "build":
+                self.build_page.show_result(self.build)
+                self._show_page(self.build_page)
+            else:
+                self._show_page(self.types_page)
+            crumbs.append(title)
         else:
             title = S.PHASE_SUBSTEPS.get(phase, ("",))[int(key[2])] if len(key) > 2 else phase_name
-            self.locked_page.show_phase(title)
+            self.locked_page.show_phase(title, S.PHASE_LOCKED_SOON)
             self._show_page(self.locked_page)
-            self.pane.show_message(S.PHASE_LOCKED_TITLE, S.PHASE_LOCKED_BODY)
+            self.pane.show_message(S.PHASE_LOCKED_TITLE, S.PHASE_LOCKED_SOON)
             crumbs.append(title)
         self.breadcrumb.setText("  ›  ".join(crumbs))
         self.pane.refit_later()
@@ -507,6 +563,15 @@ class ProjectView(QWidget):
 
     def _set_busy(self, text: str | None) -> None:
         self.drop.set_busy(text)
+
+    def _build_busy(self, busy: bool) -> None:
+        """A build or export runs: no import meanwhile (the drop zone says why)."""
+        self.busy = busy
+        self._set_busy(self.build_page.busy_label.text() if busy else None)
+
+    def stop(self) -> None:
+        """Before the project closes: ask a running build to stop (it keeps the old dataset)."""
+        self.build_page.cancel()
 
     def _imported(self, outcomes: Any, seconds: float) -> None:
         self.busy = False

@@ -264,6 +264,12 @@ QPlainTextEdit#LogText {{
 #Footer {{ border-top: 1px solid {border}; }}
 #FooterText {{ font-family: "{mono}"; font-size: 12px; color: {muted}; }}
 
+QProgressBar {{
+    background: {panel2}; border: 1px solid {border}; border-radius: 4px; height: 10px;
+    text-align: center; color: transparent;
+}}
+QProgressBar::chunk {{ background: {accent}; border-radius: 3px; }}
+
 QTableWidget, QTableView {{
     background: {panel}; alternate-background-color: {panel2}; color: {text};
     border: 1px solid {border}; gridline-color: {line}; selection-background-color: {panel2};

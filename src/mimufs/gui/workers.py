@@ -2,7 +2,8 @@
 
 ``Worker(fn, *args)`` runs ``fn(*args)`` in the global :class:`QThreadPool` and reports back
 through queued signals, so slots always run on the GUI thread. With ``with_progress=True`` the
-function also receives ``progress=callback(percent, message)``.
+function also receives ``progress=callback(percent, message)``; with ``fraction=True`` as well,
+the callback takes a fraction (0..1) instead, and the signal still carries a percentage.
 
 :class:`MainThreadGC`: Python's cyclic garbage collector runs in whichever thread happens to
 allocate, so it could destroy Qt widgets from a worker thread, which crashes (seen on Linux CI).
@@ -65,6 +66,7 @@ class Worker(QRunnable):
         fn: Callable[..., Any],
         *args: Any,
         with_progress: bool = False,
+        fraction: bool = False,
         **kwargs: Any,
     ) -> None:
         super().__init__()
@@ -72,12 +74,15 @@ class Worker(QRunnable):
         self.args = args
         self.kwargs = kwargs
         if with_progress:
-            self.kwargs["progress"] = self._report
+            self.kwargs["progress"] = self._report_fraction if fraction else self._report
         self.signals = WorkerSignals()
         self.setAutoDelete(True)
 
     def _report(self, percent: int, message: str = "") -> None:
         self.signals.progress.emit(int(percent), message)
+
+    def _report_fraction(self, done: float, message: str = "") -> None:
+        self.signals.progress.emit(round(min(max(done, 0.0), 1.0) * 100), message)
 
     def run(self) -> None:
         try:

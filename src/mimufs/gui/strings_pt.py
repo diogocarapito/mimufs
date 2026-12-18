@@ -211,7 +211,8 @@ PHASES = (
 IMPORT_PHASE, LAST_PHASE = "02", "06"
 PHASE_SUBSTEPS = {
     "01": ("Dados do projeto",),
-    "03": ("Construir dataset", "Tipos de consulta", "Saídas da lista"),
+    # "Saídas da lista" is on hold (PRD §6.4): it needs the January P01.01.L01 extraction
+    "03": ("Construir dataset", "Tipos de consulta"),
     "04": ("Regras de qualidade",),
     "05": ("LDL (Friedewald)", "SCORE2", "DRC (TFG e albuminúria)", "IMC"),
     "06": ("Tabelas e exportação",),
@@ -225,10 +226,105 @@ PREVIOUS = "‹ Anterior"
 NEXT = "Seguinte ›"
 SUBSTEP_OF = "Sub-passo {n} de {total}"
 PHASE_LOCKED_TITLE = "Este passo ainda não está disponível"
-PHASE_LOCKED_BODY = (
-    "Termine «Rever e continuar» no passo 02. A agregação dos dados chega numa próxima "
-    "versão do mimufs."
+# phase 03 before the gate passes; phases 04–06 are not built yet
+PHASE_LOCKED_AGGREGATE = (
+    "Termine «Rever e continuar» no passo 02: o dataset só pode ser construído quando todos os "
+    "relatórios obrigatórios estiverem válidos, ou com os avisos confirmados."
 )
+PHASE_LOCKED_SOON = "Este passo chega numa próxima versão do mimufs."
+PHASE_LOCKED_REASONS = "O QUE FALTA"
+
+# Phase 03 Agregação (PRD §6.4)
+AGG_TITLE = "Construir dataset"
+AGG_BODY = (
+    "Junta os relatórios importados num único dataset, guardado no ficheiro do projeto. "
+    "Os ficheiros originais não são alterados."
+)
+AGG_WHAT = "O QUE VAI SER CONSTRUÍDO"
+AGG_WHAT_ITEMS = (
+    (
+        "Utentes",
+        "Uma linha por utente, com os dados demográficos; uma coluna 1/0 por cada código ICPC "
+        "presente; uma coluna por Grupo Farmacoterapêutico N3 com os nomes dos medicamentos; "
+        "biometrias e MCDT com o valor e a data do registo.",
+    ),
+    (
+        "Tabelas de eventos",
+        "Problemas, novos problemas, prescrições, MCDT e consultas, um registo por linha.",
+    ),
+    (
+        "Tabelas agregadas",
+        "Indicadores, Top ICPC, Famílias, Novos diagnósticos por ICPC e Episódios.",
+    ),
+)
+AGG_WHAT_NOTE = (
+    "Também verifica a junção dos relatórios: utentes identificados pelo número de utente ou "
+    "pelo NOP, utentes que faltam na lista de inscritos e números repetidos."
+)
+AGG_BUILD = "Construir dataset"
+AGG_REBUILD = "Reconstruir"
+AGG_CANCEL = "Cancelar"
+AGG_BUSY = "A construir o dataset…"
+AGG_CANCELLING = "A cancelar…"
+AGG_CANCELLED = "Construção cancelada. O dataset anterior, se existia, fica como estava."
+AGG_FAILED = "Não foi possível construir o dataset"
+AGG_FAILED_BODY = "Ocorreu um erro ({error}). O dataset anterior, se existia, fica como estava."
+AGG_BUILT_AT = "Construído em {date} às {time}"
+AGG_STALE = (
+    "Os ficheiros importados mudaram desde a construção: reconstrua o dataset para os incluir."
+)
+AGG_STALE_SHORT = "desatualizado"
+AGG_TABLES = "TABELAS CONSTRUÍDAS · {n}"
+AGG_TABLES_HINT = "Selecione uma tabela para ver as primeiras linhas."
+AGG_COL_TABLE = "Tabela"
+AGG_COL_KIND = "Tipo"
+AGG_COL_ROWS = "Linhas"
+AGG_COL_COLS = "Colunas"
+AGG_KINDS = {
+    "patients": "Utentes",
+    "event": "Eventos",
+    "aggregate": "Agregada",
+    "dictionary": "Dicionário",
+}
+AGG_PREVIEW = "PRÉ-VISUALIZAÇÃO · {title}"
+AGG_SUMMARY = "RESUMO DO DATASET"
+AGG_SUMMARY_PATIENTS = "Utentes: {rows} linhas · {cols} colunas"
+AGG_COL_GROUP = "Grupo de colunas"
+AGG_COL_MISSING = "% em falta"
+AGG_GROUPS = {
+    "dem": "Demografia",
+    "mf": "Médico de família",
+    "icpc": "Problemas (ICPC)",
+    "icpcnovo": "Novos problemas (ICPC)",
+    "lab": "Análises",
+    "bio": "Biometrias",
+    "med": "Medicação",
+    "mcdt": "MCDT",
+    "cons": "Consultas",
+    "risco": "Risco",
+    "calc": "Cálculos",
+}
+AGG_DIAGNOSTICS = "DIAGNÓSTICO DA JUNÇÃO"
+AGG_DIAGNOSTICS_OK = "Sem problemas na junção dos relatórios."
+AGG_EXPORT = "Exportar para Excel…"
+AGG_EXPORT_NAMES = "Incluir nomes dos utentes"
+AGG_EXPORT_NAMES_HELP = (
+    "Desligado, o ficheiro leva o número de utente mas não os nomes. Ligue só se precisar "
+    "deles, e guarde o ficheiro num disco cifrado."
+)
+AGG_EXPORT_BUSY = "A exportar para Excel…"
+AGG_EXPORTED = "Exportado para {path}"
+AGG_EXPORT_FAILED = "Não foi possível exportar"
+AGG_EXPORT_FAILED_BODY = "Ocorreu um erro ({error}). Nenhum ficheiro foi alterado."
+AGG_SHOW_IN_FOLDER = "Mostrar na pasta"
+AGG_TYPES_TITLE = "Tipos de consulta"
+AGG_TYPES_BODY = (
+    "Aqui vai poder agrupar os tipos de consulta do SClínico nas suas próprias categorias "
+    "(por exemplo «Presencial», «Não presencial», «Domicílio»), para contar as consultas de "
+    "cada utente por categoria."
+)
+AGG_TYPES_SOON = "Disponível numa próxima versão do mimufs. Não impede os passos seguintes."
+AGG_PREVIEW_FAILED = "Não foi possível ler esta tabela ({error})."
 
 # Phase 01 page
 PROJECT_PAGE_TITLE = "Dados do projeto"

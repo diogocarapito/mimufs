@@ -83,6 +83,36 @@ class FrameModel(QAbstractTableModel):
         return str(section + 1)
 
 
+def frame_table(model: FrameModel) -> QTableView:
+    """A read-only table over ``model``, styled like the imported files' tables."""
+    view = QTableView()
+    view.setObjectName("RawTable")
+    view.setModel(model)
+    view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
+    view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
+    view.setWordWrap(False)
+    view.setAlternatingRowColors(True)
+    view.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
+    columns = view.horizontalHeader()
+    columns.setResizeContentsPrecision(200)  # widths from the first 200 rows only
+    columns.setStretchLastSection(False)
+    return view
+
+
+def fit_table(view: QTableView, shown_rows: int) -> None:
+    """Column widths from the contents (capped) and a fixed height of up to ``VISIBLE_ROWS``
+    rows: the page scrolls, the table scrolls inside itself."""
+    view.resizeColumnsToContents()
+    header = view.horizontalHeader()
+    for col in range(header.count()):
+        header.resizeSection(col, min(header.sectionSize(col), MAX_COLUMN_WIDTH))
+    visible = max(1, min(shown_rows, VISIBLE_ROWS))
+    scrollbar = view.horizontalScrollBar().sizeHint().height()
+    view.setFixedHeight(header.sizeHint().height() + visible * ROW_HEIGHT + scrollbar + 4)
+
+
 class FileView(QWidget):
     """One imported file, opened in place under its row on the report page: the report's
     metadata block (title, filter, Páginas) as in the export, then the data table (the first
@@ -119,19 +149,7 @@ class FileView(QWidget):
         self.titles, self.frame = loader(file_id)
         self.model = FrameModel()
         self.model.set_frame(self.titles, self.frame.head(PREVIEW_ROWS))
-        self.view = QTableView()
-        self.view.setObjectName("RawTable")
-        self.view.setModel(self.model)
-        self.view.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.view.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectItems)
-        self.view.setHorizontalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.view.setVerticalScrollMode(QAbstractItemView.ScrollMode.ScrollPerPixel)
-        self.view.setWordWrap(False)
-        self.view.setAlternatingRowColors(True)
-        self.view.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
-        columns = self.view.horizontalHeader()
-        columns.setResizeContentsPrecision(200)  # widths from the first 200 rows only
-        columns.setStretchLastSection(False)
+        self.view = frame_table(self.model)
         lay.addWidget(self.view)
         self.all_rows = QPushButton()
         self.all_rows.setProperty("variant", "link")
@@ -155,16 +173,34 @@ class FileView(QWidget):
         self.size_label.setText(text)
         self.all_rows.setText(S.SHOW_ALL_ROWS.format(n=number(total)))
         self.all_rows.setVisible(frame.height < total)
-        self.view.resizeColumnsToContents()
-        header = self.view.horizontalHeader()
-        for col in range(self.model.columnCount()):
-            header.resizeSection(col, min(header.sectionSize(col), MAX_COLUMN_WIDTH))
-        # a fixed height: the page scrolls, the table scrolls inside itself
-        visible = max(1, min(frame.height, VISIBLE_ROWS))
-        scrollbar = self.view.horizontalScrollBar().sizeHint().height()
-        self.view.setFixedHeight(
-            self.view.horizontalHeader().sizeHint().height() + visible * ROW_HEIGHT + scrollbar + 4
-        )
+        fit_table(self.view, frame.height)
 
     def show_all(self) -> None:
         self._show(self.frame)
+
+
+class FramePreview(QWidget):
+    """The first rows of a built table (phase 03): its size line and the table."""
+
+    def __init__(self, title: str, frame: pl.DataFrame, n_rows: int, n_cols: int,
+                 parent: QWidget | None = None) -> None:  # fmt: skip
+        super().__init__(parent)
+        self.setObjectName("FramePreview")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 2, 0, 8)
+        lay.setSpacing(6)
+        head = QHBoxLayout()
+        head.addWidget(label(title, "section"))
+        head.addStretch(1)
+        if frame.height < n_rows:
+            size = S.TABLE_PREVIEW.format(shown=frame.height, rows=number(n_rows), cols=n_cols)
+        else:
+            size = S.TABLE_SIZE.format(rows=number(n_rows), cols=n_cols)
+        self.size_label = label(size, "mono-muted")
+        head.addWidget(self.size_label)
+        lay.addLayout(head)
+        self.model = FrameModel()
+        self.model.set_frame(frame.columns, frame)
+        self.view = frame_table(self.model)
+        lay.addWidget(self.view)
+        fit_table(self.view, frame.height)

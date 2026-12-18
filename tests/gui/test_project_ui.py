@@ -161,7 +161,9 @@ def test_gate_unlocks_after_a_complete_import(
     assert view.gate_passes
     assert view.next.isEnabled()
     view.next.click()
-    assert view.current == ("locked", "03", "0")
+    assert view.current == ("aggregate", "build")
+    assert view.can_build  # phase 03 opens: "Construir dataset"
+    assert view.stepbar.items["03"].state == "pend"
     total = len(view.project.report_codes())
     assert view.progress == S.RECENT_PROGRESS.format(done=total, total=total)
 

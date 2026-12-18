@@ -257,6 +257,8 @@ class ProjectPage(QWidget):
 
 
 class LockedPage(QWidget):
+    """A sub-step that can't be used yet: why, and (phase 03) what is still missing."""
+
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         lay = QVBoxLayout(self)
@@ -269,9 +271,21 @@ class LockedPage(QWidget):
         head.addWidget(self.title, 1)
         lay.addLayout(head)
         lay.addWidget(label(S.PHASE_LOCKED_TITLE, "h3"))
-        lay.addWidget(label(S.PHASE_LOCKED_BODY, "muted", wrap=True))
+        self.body = label("", "muted", wrap=True)
+        lay.addWidget(self.body)
+        self.reasons = QVBoxLayout()
+        self.reasons.setSpacing(6)
+        lay.addLayout(self.reasons)
         lay.addStretch(1)
 
-    def show_phase(self, title: str) -> None:
+    def show_phase(self, title: str, body: str = S.PHASE_LOCKED_SOON,
+                   reasons: Sequence[str] = ()) -> None:  # fmt: skip
         self.title.setText(title)
         self.icon.setPixmap(pixmap("lock", color("muted"), 22))
+        self.body.setText(body)
+        clear(self.reasons)
+        if reasons:
+            self.reasons.addSpacing(6)
+            self.reasons.addWidget(label(S.PHASE_LOCKED_REASONS, "section"))
+            for reason in reasons:
+                self.reasons.addWidget(StatusLine(Status.PENDING, reason))

@@ -280,6 +280,7 @@ class MainWindow(QMainWindow):
 
     def show_project(self, project: Project) -> ProjectView:
         if self.view is not None:
+            self.view.stop()
             self.pages.removeWidget(self.view)
             self.view.deleteLater()
         if self.project is not None and self.project is not project:
@@ -323,6 +324,7 @@ class MainWindow(QMainWindow):
 
     def close_project(self) -> None:
         if self.view is not None:
+            self.view.stop()  # a running build stops at its next check
             self.pages.removeWidget(self.view)
             self.view.deleteLater()
             self.view = None
