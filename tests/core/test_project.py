@@ -256,6 +256,23 @@ def test_folders_are_imported_recursively(
     assert project.report_state("P04.01.L05").status is Status.VALID
 
 
+def test_an_import_can_stop_between_files(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """«Cancelar» stops before the next file: the files already stored stay and are checked."""
+    project = new_project(tmp_path)
+    folder = synthetic_fixtures["valid/P04.01.L05/2024-01"].path.parent
+    seen: list[int] = []
+    outcomes = project.import_paths(
+        [folder], progress=lambda pct, _name: seen.append(pct), cancel=lambda: len(seen) >= 3
+    )
+    assert len(outcomes) == 3
+    assert len(project.files("P04.01.L05")) == 3
+    state = project.report_state("P04.01.L05")
+    assert state.filled == 3  # validated like a full import (the missing months are listed)
+    assert state.missing
+
+
 # ------------------------------------------------------------- broken scenarios via storage
 
 

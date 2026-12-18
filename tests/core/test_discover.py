@@ -8,8 +8,9 @@ from datetime import date
 from pathlib import Path
 
 import openpyxl
+import pytest
 
-from mimufs.core.discover import discover
+from mimufs.core.discover import DiscoveryCancelled, discover
 from mimufs.core.period import Period
 from mimufs.core.specs import active_specs
 from tests.fixtures import make_fixtures as mf
@@ -108,3 +109,26 @@ def test_other_files_are_counted_not_read(
     assert found.units == ()
     assert found.periods == ()
     assert found.orientador == ""
+
+
+def test_reading_a_folder_reports_progress_and_can_stop(
+    synthetic_fixtures: dict[str, mf.Fixture],
+) -> None:
+    """The new-project screen shows a bar while the folder is read, with «Cancelar»."""
+    seen: list[tuple[float, str]] = []
+    discover([valid_dir(synthetic_fixtures)], progress=lambda f, name: seen.append((f, name)))
+    fractions = [f for f, _ in seen]
+    assert fractions[0] == 0.0
+    assert fractions == sorted(fractions)
+    assert all(0.0 <= f < 1.0 for f in fractions)
+    assert all(name for _, name in seen)  # the file being read, by name
+
+    calls = 0
+
+    def stop_after_two() -> bool:
+        nonlocal calls
+        calls += 1
+        return calls > 2
+
+    with pytest.raises(DiscoveryCancelled):
+        discover([valid_dir(synthetic_fixtures)], cancel=stop_after_two)

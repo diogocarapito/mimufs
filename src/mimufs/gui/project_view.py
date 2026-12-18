@@ -10,6 +10,7 @@ gate passes (``core.aggregate.can_build``): "Construir dataset" and "Tipos de co
 
 from __future__ import annotations
 
+import threading
 import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -42,7 +43,7 @@ from mimufs.gui.password_dialog import ask_password
 from mimufs.gui.report_page import ReportPage
 from mimufs.gui.status import color, locked_icon, look, status_icon
 from mimufs.gui.stepper import StepBar
-from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, label
+from mimufs.gui.widgets import DropZone, FitScrollArea, LogPanel, ProgressCard, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 ROLE = Qt.ItemDataRole.UserRole
@@ -96,6 +97,7 @@ class ProjectView(QWidget):
         # it refused without a report (moving on hides them; the gate keeps the list)
         self.refused_on: Key | None = None
         self.busy = False
+        self.import_cancel = threading.Event()
         self.after_import: Key | None = None  # the step to open when the import ends
         self.gate_passes = False
         self.can_build = False  # phase 03 is open
@@ -179,6 +181,16 @@ class ProjectView(QWidget):
         self.breadcrumb = label("", name="Breadcrumb")
         top_layout.addWidget(self.breadcrumb, 1)
         lay.addWidget(top)
+        # an import in progress: the same card as the dataset build (03)
+        self.import_card = ProgressCard(S.IMPORT_BUSY)
+        self.import_card.cancelled.connect(self.cancel_import)
+        holder = QWidget()
+        hold = QVBoxLayout(holder)
+        hold.setContentsMargins(20, 12, 20, 0)
+        hold.addWidget(self.import_card)
+        holder.setVisible(False)
+        self.import_holder = holder
+        lay.addWidget(holder)
 
         self.stack = QStackedWidget()
         self.project_page = ProjectPage()
@@ -527,13 +539,14 @@ class ProjectView(QWidget):
         self.after_import = then
         passwords = self._passwords(paths)
         self.busy = True
+        self.import_cancel = threading.Event()
         self._set_busy(S.DROP_BUSY.format(name=paths[0].name))
+        self.import_card.start(S.IMPORT_BUSY, cancellable=True)
+        self.import_holder.setVisible(True)
         started = time.perf_counter()
         worker = Worker(self.project.import_paths, paths, code or None, with_progress=True,
-                        passwords=passwords)  # fmt: skip
-        worker.signals.progress.connect(
-            lambda _pct, name: self._set_busy(S.DROP_BUSY.format(name=name)) if name else None
-        )
+                        passwords=passwords, cancel=self.import_cancel.is_set)  # fmt: skip
+        worker.signals.progress.connect(self._import_progress)
         self.workers.start(
             worker,
             on_finished=lambda outcomes: self._imported(outcomes, time.perf_counter() - started),
@@ -561,6 +574,25 @@ class ProjectView(QWidget):
                 found[archive] = known
         return found
 
+    def _import_progress(self, pct: int, name: str) -> None:
+        text = S.DROP_BUSY.format(name=name) if name else ""
+        if text and not self.import_cancel.is_set():
+            self._set_busy(text)
+        self.import_card.set_progress(pct, text)
+
+    def cancel_import(self) -> None:
+        """Stop before the next file: the files already imported stay (and are validated)."""
+        if not self.busy or self.import_cancel.is_set():
+            return
+        self.import_cancel.set()
+        self.import_card.set_cancelling(S.IMPORT_CANCELLING)
+
+    def _end_import(self) -> None:
+        self.busy = False
+        self._set_busy(None)
+        self.import_card.stop()
+        self.import_holder.setVisible(False)
+
     def _set_busy(self, text: str | None) -> None:
         self.drop.set_busy(text)
 
@@ -570,13 +602,21 @@ class ProjectView(QWidget):
         self._set_busy(self.build_page.busy_label.text() if busy else None)
 
     def stop(self) -> None:
-        """Before the project closes: ask a running build to stop (it keeps the old dataset)."""
+        """Before the project closes: ask a running build or import to stop (the build keeps the
+        old dataset; the files imported so far stay)."""
         self.build_page.cancel()
+        self.cancel_import()
 
     def _imported(self, outcomes: Any, seconds: float) -> None:
-        self.busy = False
-        self._set_busy(None)
+        cancelled = self.import_cancel.is_set()
+        self._end_import()
         self.last_outcomes = list(outcomes)
+        if cancelled:
+            box = QMessageBox(QMessageBox.Icon.Information, S.IMPORT_DIALOG,
+                              S.IMPORT_CANCELLED.format(n=len(self.last_outcomes)),
+                              parent=self)  # fmt: skip
+            box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+            box.open()
         then, self.after_import = self.after_import, None
         if then is not None:
             self.select(then)
@@ -588,9 +628,8 @@ class ProjectView(QWidget):
         self.refresh()
 
     def _import_failed(self, exc: BaseException) -> None:
-        self.busy = False
         self.after_import = None
-        self._set_busy(None)
+        self._end_import()
         QMessageBox.warning(self, S.IMPORT_DIALOG, f"{type(exc).__name__}")
         self.refresh()
 

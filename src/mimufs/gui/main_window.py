@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable
 from contextlib import suppress
 from datetime import datetime
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
 
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
-from mimufs.core.discover import Discovery, discover
+from mimufs.core.discover import Discovery, DiscoveryCancelled, discover
 from mimufs.core.project import Project, ProjectError, ProjectInfo
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
@@ -185,22 +186,28 @@ class MainWindow(QMainWindow):
         return Path(chosen) if chosen else None
 
     def new_from_folder(self) -> None:
-        """Read the chosen folder in a worker, then open the form filled with what it says."""
+        """Open the new-project screen at once, reading the chosen folder in a worker (progress
+        and «Cancelar», as in 03), then fill the form with what the folder says."""
         source = self.ask_source_folder()
         if source is None or self.discovering:
             return
         self.discovering = True
-        self.title_bar.project_name.setText(S.DISCOVER_BUSY)
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        cancel = threading.Event()
+        view = self.open_new_view("full", loading=source)
+        view.cancelled.connect(cancel.set)
+        worker = Worker(discover, [source], with_progress=True, fraction=True,
+                        cancel=cancel.is_set)  # fmt: skip
+        worker.signals.progress.connect(view.set_progress)
         self.workers.start(
-            Worker(discover, [source]),
-            on_finished=lambda found: self._discovered(source, found),
-            on_failed=self._discover_failed,
+            worker,
+            on_finished=lambda found: self._discovered(source, found, view),
+            on_failed=lambda exc: self._discover_failed(exc, view),
         )
 
-    def _discovered(self, source: Path, found: Discovery) -> None:
+    def _discovered(self, source: Path, found: Discovery, view: NewProjectView) -> None:
         self.discovering = False
-        QApplication.restoreOverrideCursor()
+        if self.new_view is not view:  # cancelled meanwhile: the landing page is showing
+            return
         if found.files == 0:  # nothing to import: the plain form
             box = QMessageBox(QMessageBox.Icon.Information, S.DISCOVER_NONE,
                               S.DISCOVER_NONE_BODY.format(folder=display_path(source)),
@@ -211,18 +218,21 @@ class MainWindow(QMainWindow):
             return
         self.open_new_view("folder", found, source)
 
-    def _discover_failed(self, exc: BaseException) -> None:
+    def _discover_failed(self, exc: BaseException, view: NewProjectView) -> None:
         self.discovering = False
-        QApplication.restoreOverrideCursor()
-        self.title_bar.project_name.setText(S.NO_PROJECT)
+        if isinstance(exc, DiscoveryCancelled) or self.new_view is not view:
+            return
+        self.go_home()
         QMessageBox.warning(self, S.DISCOVER_FAILED, type(exc).__name__)
 
     def open_new_view(self, mode: Mode = "full", discovery: Discovery | None = None,
-                      source: Path | None = None) -> NewProjectView:  # fmt: skip
-        """The project screen at 01 Projeto with the new-project form (nothing written yet)."""
+                      source: Path | None = None,
+                      loading: Path | None = None) -> NewProjectView:  # fmt: skip
+        """The project screen at 01 Projeto with the new-project form (nothing written yet);
+        ``loading``: the folder is still being read, so the screen shows its progress."""
         self._drop_new_view()
         view = NewProjectView(self.store.load().doctor_name, mode=mode, discovery=discovery,
-                              source=source)  # fmt: skip
+                              source=source, loading=loading)  # fmt: skip
         view.page.created.connect(self._create_project)
         view.cancelled.connect(self.go_home)
         self.new_view = view

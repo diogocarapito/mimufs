@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QLayout,
     QPlainTextEdit,
+    QProgressBar,
     QPushButton,
     QScrollArea,
     QSizePolicy,
@@ -85,6 +86,56 @@ class StatusLine(QWidget):
         ic.setContentsMargins(0, 3, 0, 0)  # level with the first line of text
         layout.addWidget(ic, 0, Qt.AlignmentFlag.AlignTop)
         layout.addWidget(label(text, wrap=True), 1)
+
+
+class ProgressCard(QFrame):
+    """A job in progress: what it is doing, a bar with its percentage and, when the job can stop,
+    «Cancelar». One look for every long job: reading a folder for a new project, importing, and
+    building or exporting the dataset. Hidden until :meth:`start`."""
+
+    cancelled = Signal()
+
+    def __init__(self, text: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("StepsCard")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(16, 14, 16, 14)
+        lay.setSpacing(8)
+        self.label = label(text, "body", wrap=True)
+        lay.addWidget(self.label)
+        row = QHBoxLayout()
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 100)
+        self.bar.setTextVisible(False)
+        row.addWidget(self.bar, 1)
+        self.percent = label("", "mono-muted")
+        row.addWidget(self.percent)
+        self.cancel_button = QPushButton(S.CANCEL)
+        self.cancel_button.clicked.connect(self.cancelled)
+        row.addWidget(self.cancel_button)
+        lay.addLayout(row)
+        self.setVisible(False)
+
+    def start(self, text: str, *, cancellable: bool = False) -> None:
+        self.label.setText(text)
+        self.bar.setValue(0)
+        self.percent.setText("")
+        self.cancel_button.setVisible(cancellable)
+        self.cancel_button.setEnabled(True)
+        self.setVisible(True)
+
+    def set_progress(self, pct: int, message: str = "") -> None:
+        self.bar.setValue(pct)
+        self.percent.setText(f"{pct} %")
+        if message and self.cancel_button.isEnabled():  # «A cancelar…» stays once asked
+            self.label.setText(message)
+
+    def set_cancelling(self, text: str) -> None:
+        self.cancel_button.setEnabled(False)
+        self.label.setText(text)
+
+    def stop(self) -> None:
+        self.setVisible(False)
 
 
 class DropZone(QFrame):

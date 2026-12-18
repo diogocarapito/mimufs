@@ -130,6 +130,13 @@ START_FOLDER_BODY = (
 )
 START_FOLDER_DIALOG = "Escolha a pasta com as extrações"
 DISCOVER_BUSY = "A ler os ficheiros da pasta…"
+DISCOVER_TITLE = "A ler a pasta com as extrações"
+DISCOVER_BODY = (
+    "O mimufs lê o cabeçalho de cada ficheiro de «{folder}» para preencher o formulário. "
+    "Nada é importado nem gravado até carregar em «Criar projeto»."
+)
+DISCOVER_FILE = "A ler {name}…"
+DISCOVER_CANCELLING = "A cancelar…"
 DISCOVER_NONE = "Nenhuma exportação do MIM@UF encontrada"
 DISCOVER_NONE_BODY = (
     "A pasta «{folder}» não tem exportações do MIM@UF que o mimufs reconheça. Preencha os dados "
@@ -263,7 +270,6 @@ AGG_WHAT_NOTE = (
 )
 AGG_BUILD = "Construir dataset"
 AGG_REBUILD = "Reconstruir"
-AGG_CANCEL = "Cancelar"
 AGG_BUSY = "A construir o dataset…"
 AGG_CANCELLING = "A cancelar…"
 AGG_CANCELLED = "Construção cancelada. O dataset anterior, se existia, fica como estava."
@@ -348,6 +354,12 @@ ICPC_BATCH = "Lote {n} · {first} → {last} · {count} códigos"
 COPY_CODES = "Copiar códigos"
 COPIED = "Copiado ✓"
 DROP_BUSY = "A importar {name}…"
+IMPORT_BUSY = "A importar os ficheiros…"
+IMPORT_CANCELLING = "A cancelar… o ficheiro em curso termina primeiro."
+IMPORT_CANCELLED = (
+    "Importação cancelada: os {n} ficheiro(s) já importados ficam no projeto. Importe só os "
+    "restantes em «Importar tudo» (os que já lá estão contariam em duplicado)."
+)
 IMPORT_BUTTON = "Importar…"
 IMPORT_DIALOG = "Importar ficheiros"
 IMPORT_FILTER = (

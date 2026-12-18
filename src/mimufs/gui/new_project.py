@@ -50,7 +50,7 @@ from mimufs.gui.member_list import MemberList
 from mimufs.gui.periods_editor import PeriodsEditor
 from mimufs.gui.status import color, status_icon
 from mimufs.gui.stepper import StepBar
-from mimufs.gui.widgets import FitScrollArea, card, label, restyle
+from mimufs.gui.widgets import FitScrollArea, ProgressCard, card, label, restyle
 
 #: "full": every field, typed by hand; "scratch": unit and period only (the tutorial follows);
 #: "folder": every field, filled from a folder of exports that is imported on create
@@ -316,9 +316,13 @@ class NewProjectView(QWidget):
     cancelled = Signal()
 
     def __init__(self, doctor: str = "", parent: QWidget | None = None, *, mode: Mode = "full",
-                 discovery: Discovery | None = None,
-                 source: Path | None = None) -> None:  # fmt: skip
+                 discovery: Discovery | None = None, source: Path | None = None,
+                 loading: Path | None = None) -> None:  # fmt: skip
+        """``loading``: a folder still being read («Abrir pasta com extrações»): the screen shows
+        the reading in progress, and the filled form replaces it when the reading ends."""
         super().__init__(parent)
+        self.loading = loading
+        self.loading_card: ProgressCard | None = None
         self.page = NewProjectPage(doctor, mode=mode, discovery=discovery, source=source)
         root = QVBoxLayout(self)
         root.setContentsMargins(0, 0, 0, 0)
@@ -382,6 +386,9 @@ class NewProjectView(QWidget):
         self.page_scroll = FitScrollArea(self.page)
         self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         lay.addWidget(self.page_scroll, 1)
+        if self.loading is not None:
+            self.page_scroll.setVisible(False)
+            lay.addWidget(self._loading_page(self.loading), 1)
         footer = QFrame()
         footer.setObjectName("Footer")
         foot = QHBoxLayout(footer)
@@ -395,9 +402,37 @@ class NewProjectView(QWidget):
         self.create_button.setProperty("variant", "primary")
         self.create_button.setDefault(True)
         self.create_button.clicked.connect(self.page.submit)
+        self.create_button.setEnabled(self.loading is None)
         foot.addWidget(self.create_button)
         lay.addWidget(footer)
         return main
+
+    def _loading_page(self, folder: Path) -> QWidget:
+        """The folder being read: the same progress card as the dataset build, with «Cancelar»
+        (back to the landing page, nothing written)."""
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        lay.setContentsMargins(24, 20, 24, 24)
+        lay.setSpacing(10)
+        lay.addWidget(label(S.DISCOVER_TITLE, "title"))
+        lay.addWidget(
+            label(S.DISCOVER_BODY.format(folder=display_path(folder)), "muted", wrap=True)
+        )
+        self.loading_card = ProgressCard()
+        self.loading_card.cancelled.connect(self.cancel_loading)
+        self.loading_card.start(S.DISCOVER_BUSY, cancellable=True)
+        lay.addWidget(self.loading_card)
+        lay.addStretch(1)
+        return box
+
+    def set_progress(self, pct: int, name: str) -> None:
+        if self.loading_card is not None:
+            self.loading_card.set_progress(pct, S.DISCOVER_FILE.format(name=name) if name else "")
+
+    def cancel_loading(self) -> None:
+        if self.loading_card is not None:
+            self.loading_card.set_cancelling(S.DISCOVER_CANCELLING)
+        self.cancelled.emit()
 
 
 class StartOption(QFrame):

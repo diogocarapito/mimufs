@@ -21,7 +21,6 @@ from PySide6.QtWidgets import (
     QFrame,
     QGridLayout,
     QHBoxLayout,
-    QProgressBar,
     QPushButton,
     QTableWidget,
     QTableWidgetItem,
@@ -37,7 +36,7 @@ from mimufs.gui import strings_pt as S
 from mimufs.gui.report_page import IssueCard, card
 from mimufs.gui.status import look
 from mimufs.gui.table_view import PREVIEW_ROWS, ROW_HEIGHT, FramePreview
-from mimufs.gui.widgets import StatusLine, clear, label
+from mimufs.gui.widgets import ProgressCard, StatusLine, clear, label
 from mimufs.gui.workers import Worker, WorkerPool
 
 #: opens a folder in the system's file manager (a local action, no network)
@@ -103,26 +102,14 @@ class BuildPage(QWidget):
         root.addWidget(label(S.AGG_TITLE, "title"))
         root.addWidget(label(S.AGG_BODY, "muted", wrap=True))
 
-        self.busy_box = QFrame()
-        self.busy_box.setObjectName("StepsCard")
-        busy = QVBoxLayout(self.busy_box)
-        busy.setContentsMargins(16, 14, 16, 14)
-        busy.setSpacing(8)
-        self.busy_label = label(S.AGG_BUSY, "body", wrap=True)
-        busy.addWidget(self.busy_label)
-        row = QHBoxLayout()
-        self.progress = QProgressBar()
-        self.progress.setRange(0, 100)
-        self.progress.setTextVisible(False)
-        row.addWidget(self.progress, 1)
-        self.percent = label("", "mono-muted")
-        row.addWidget(self.percent)
-        self.cancel_button = QPushButton(S.AGG_CANCEL)
-        self.cancel_button.clicked.connect(self.cancel)
-        row.addWidget(self.cancel_button)
-        busy.addLayout(row)
+        self.busy_box = ProgressCard(S.AGG_BUSY)
+        self.busy_box.cancelled.connect(self.cancel)
+        # the card's parts, by the names the page (and its tests) use
+        self.busy_label = self.busy_box.label
+        self.progress = self.busy_box.bar
+        self.percent = self.busy_box.percent
+        self.cancel_button = self.busy_box.cancel_button
         root.addWidget(self.busy_box)
-        self.busy_box.setVisible(False)
 
         self.content = QVBoxLayout()
         self.content.setSpacing(10)
@@ -341,8 +328,7 @@ class BuildPage(QWidget):
         if self.running != "build":
             return
         self.cancel_event.set()
-        self.cancel_button.setEnabled(False)
-        self.busy_label.setText(S.AGG_CANCELLING)
+        self.busy_box.set_cancelling(S.AGG_CANCELLING)
 
     def _built(self, _result: object) -> None:
         self._stop()
@@ -391,29 +377,21 @@ class BuildPage(QWidget):
 
     def _start(self, job: str, text: str) -> None:
         self.running = job
-        self.busy_label.setText(text)
-        self.progress.setValue(0)
-        self.percent.setText("")
-        self.cancel_button.setVisible(job == "build")
-        self.cancel_button.setEnabled(True)
-        self.busy_box.setVisible(True)
+        self.busy_box.start(text, cancellable=job == "build")
         self._enable()
         self.busy_changed.emit(True)
         self.layout_changed.emit()
 
     def _stop(self) -> None:
         self.running = None
-        self.busy_box.setVisible(False)
+        self.busy_box.stop()
         self._enable()
         self.busy_changed.emit(False)
 
     def _progress(self, pct: int, message: str) -> None:
         if self.running is None:
             return
-        self.progress.setValue(pct)
-        self.percent.setText(f"{pct} %")
-        if message and not self.cancel_event.is_set():
-            self.busy_label.setText(message)
+        self.busy_box.set_progress(pct, "" if self.cancel_event.is_set() else message)
 
     def _enable(self) -> None:
         idle = self.running is None

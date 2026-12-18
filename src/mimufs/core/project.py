@@ -605,15 +605,20 @@ class Project:
         expected_code: str | None = None,
         progress: Callable[[int, str], None] | None = None,
         passwords: Mapping[Path, str] | None = None,
+        cancel: Callable[[], bool] | None = None,
     ) -> list[ImportOutcome]:
         """Import files, folders (recursively) and .zip/.7z archives. ``expected_code``: the
         report page they were dropped on (a file of another report is then refused with V02).
-        ``passwords``: per encrypted archive; archives inside it try the same password."""
+        ``passwords``: per encrypted archive; archives inside it try the same password.
+        ``cancel`` is checked before each file: the files already stored stay, and their
+        reports are re-validated as after a full import."""
         outcomes: list[ImportOutcome] = []
         touched: set[str] = set()
         with self._unpacked(paths, passwords or {}) as (files, refused):
             outcomes += refused
             for n, (path, name) in enumerate(files, start=1):
+                if cancel is not None and cancel():
+                    break
                 if progress:
                     progress(int(100 * (n - 1) / max(len(files), 1)), name)
                 outcome = self._import_one(path, expected_code, name)

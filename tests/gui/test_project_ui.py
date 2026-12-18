@@ -7,6 +7,7 @@ thread included); the left bar's status, slot tiles and issue cards must match.
 from __future__ import annotations
 
 import itertools
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -920,7 +921,7 @@ def test_new_project_from_a_folder_fills_the_form_and_imports_it(
     window.ask_source_folder = lambda: exports
     dialog = start_dialog(window)
     dialog.folder_button.clicked.emit()
-    qtbot.waitUntil(lambda: window.new_view is not None, timeout=60_000)
+    qtbot.waitUntil(lambda: window.new_view is not None and not window.discovering, timeout=60_000)
     new = window.new_view
     assert new is not None
     assert new.page.mode == "folder"
@@ -952,7 +953,7 @@ def test_a_folder_without_exports_opens_the_plain_form(
     empty.mkdir()
     window.ask_source_folder = lambda: empty
     window.new_from_folder()
-    qtbot.waitUntil(lambda: window.new_view is not None, timeout=10_000)
+    qtbot.waitUntil(lambda: window.new_view is not None and not window.discovering, timeout=10_000)
     new = window.new_view
     assert new is not None
     assert new.page.mode == "full"
@@ -973,7 +974,101 @@ def test_folder_doctor_falls_back_to_settings(
     (only / src.name).write_bytes(src.read_bytes())  # Médico Familia: Total, no work pages
     window.ask_source_folder = lambda: only
     window.new_from_folder()
-    qtbot.waitUntil(lambda: window.new_view is not None, timeout=30_000)
+    qtbot.waitUntil(lambda: window.new_view is not None and not window.discovering, timeout=30_000)
     page = window.new_view.page  # type: ignore[union-attr]
     assert page.doctor.text() == "Interno Teste"
     assert page.found_notes["doctor"].text() == S.FROM_SETTINGS
+
+
+# ------------------------------------------------------- progress while files are read
+
+
+def test_reading_a_folder_shows_its_progress_then_the_form(
+    qtbot: QtBot, window: MainWindow, synthetic_fixtures: dict[str, mf.Fixture],
+) -> None:  # fmt: skip
+    """«Abrir pasta com extrações» opens the screen at once with the progress card used in 03."""
+    exports = synthetic_fixtures["valid/P01.01.L01/2024-12"].path.parents[1]
+    window.ask_source_folder = lambda: exports
+    window.new_from_folder()
+    loading = window.new_view
+    assert loading is not None
+    assert loading.loading_card is not None
+    assert loading.loading_card.isVisible()
+    assert loading.loading_card.cancel_button.isVisible()
+    assert not loading.create_button.isEnabled()  # nothing to create until the form is filled
+    qtbot.waitUntil(lambda: not window.discovering, timeout=60_000)
+    new = window.new_view
+    assert new is not None
+    assert new is not loading
+    assert new.loading_card is None
+    assert new.page.mode == "folder"
+    assert new.create_button.isEnabled()
+
+
+def test_reading_a_folder_can_be_cancelled(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import time
+
+    import mimufs.gui.main_window as mw
+    from mimufs.core.discover import DiscoveryCancelled
+
+    def slow(paths: object, progress: Callable[[float, str], None],
+             cancel: Callable[[], bool]) -> object:  # fmt: skip
+        progress(0.5, "P01.01.L01.xlsx")
+        while not cancel():
+            time.sleep(0.01)
+        raise DiscoveryCancelled
+
+    monkeypatch.setattr(mw, "discover", slow)
+    window.ask_source_folder = lambda: tmp_path
+    window.new_from_folder()
+    loading = window.new_view
+    assert loading is not None
+    assert loading.loading_card is not None
+    card = loading.loading_card
+    qtbot.waitUntil(lambda: card.bar.value() == 50, timeout=5000)
+    assert card.label.text() == S.DISCOVER_FILE.format(name="P01.01.L01.xlsx")
+    assert card.percent.text() == "50 %"
+    card.cancel_button.click()
+    assert window.new_view is None  # back on the landing page, nothing written
+    assert window.pages.currentWidget() is window.home
+    qtbot.waitUntil(lambda: not window.discovering, timeout=5000)
+    assert window.new_view is None
+    assert not list(tmp_path.glob("*.mimufs"))
+
+
+def test_an_import_shows_its_progress_and_can_stop(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path,
+    synthetic_fixtures: dict[str, mf.Fixture], monkeypatch: pytest.MonkeyPatch,
+) -> None:  # fmt: skip
+    view = open_project(window, tmp_path / "p")
+    real = view.project.import_paths
+
+    def held(
+        paths: list[Path],
+        code: str | None,
+        progress: Callable[[int, str], None],
+        passwords: object = None,
+        cancel: Callable[[], bool] | None = None,
+    ) -> object:
+        def report(pct: int, name: str) -> None:
+            progress(pct, name)
+            view.import_cancel.wait(5)  # the first file waits for «Cancelar»
+
+        return real(paths, code, progress=report, passwords=passwords, cancel=cancel)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(view.project, "import_paths", held)
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "open", lambda box: shown.append(box.text()))
+    folder = synthetic_fixtures["valid/P04.01.L05/2024-01"].path.parent
+    view.import_paths([folder])
+    assert view.import_card.isVisible()
+    assert view.import_card.cancel_button.isVisible()
+    qtbot.waitUntil(lambda: view.import_card.percent.text() == "0 %", timeout=5000)
+    assert view.import_card.label.text().startswith("A importar ")  # the file, by name
+    view.import_card.cancel_button.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=30_000)
+    assert not view.import_card.isVisible()
+    assert len(view.project.files("P04.01.L05")) == 1  # the file under way, then stop
+    assert shown == [S.IMPORT_CANCELLED.format(n=1)]

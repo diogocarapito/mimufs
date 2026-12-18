@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -141,10 +141,19 @@ def _units(counts: Counter[str]) -> tuple[str, ...]:
     return tuple(name for name, n in ranked if 2 * n >= top)[:MAX_UNITS]
 
 
+class DiscoveryCancelled(Exception):
+    """The user stopped reading the folder (nothing was written)."""
+
+
 def discover(
-    paths: Iterable[Path], specs: Mapping[str, MimufReportSpec] | None = None
+    paths: Iterable[Path],
+    specs: Mapping[str, MimufReportSpec] | None = None,
+    progress: Callable[[float, str], None] | None = None,
+    cancel: Callable[[], bool] | None = None,
 ) -> Discovery:
-    """Scan files and folders (recursively) and guess the project's fields."""
+    """Scan files and folders (recursively) and guess the project's fields. ``progress``
+    receives the fraction done and the name of the file being read; ``cancel`` is checked
+    before each file (:class:`DiscoveryCancelled`)."""
     units: Counter[str] = Counter()
     doctors: Counter[str] = Counter()
     list_owners: Counter[str] = Counter()  # specific doctors in the Médico Familia page
@@ -155,7 +164,12 @@ def discover(
     reports: set[str] = set()
     recognised = unused = appointments = archives = unreadable = 0
     used = active_specs()
-    for path in sorted(expand_paths(paths)):
+    every = sorted(expand_paths(paths))
+    for n, path in enumerate(every):
+        if cancel is not None and cancel():
+            raise DiscoveryCancelled
+        if progress is not None:
+            progress(n / len(every), path.name)
         if archive_kind(path) is not None:
             archives += 1
             continue
