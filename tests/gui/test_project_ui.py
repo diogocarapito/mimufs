@@ -217,6 +217,7 @@ def test_pick_the_doctor_name_from_the_list(
     first = view.report_page.doctor_buttons[0]
     assert first.text() == S.USE_DOCTOR.format(name="MEDICO SINTETICO UM: M 00001")
     first.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
     assert view.project.info.orientadores == (
         Orientador("MEDICO SINTETICO UM: M 00001"),
         Orientador("Outro", False),
@@ -490,8 +491,18 @@ def test_edit_project_info_revalidates(
     view.select(("project",))
     view.project_page.units.main.setText("USF Outra")
     view.project_page.save.click()
+    assert view.busy  # the checks of phase 02 re-run in a worker
+    assert not view.project_page.save.isEnabled()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
     assert view.states["P01.01.L03"].status is Status.ERROR
     assert view.title.text().startswith("USF Outra")
+    assert view.project_page.saved.text() == S.SAVED_RECHECKED.format(n=1, s="")
+    assert view.project_page.save.isEnabled()
+    assert not view.import_holder.isVisible()
+    view.project_page.description.setText("Só a descrição")
+    view.project_page.save.click()  # nothing the checks use: no re-run
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
+    assert view.project_page.saved.text() == S.SAVED
 
 
 def test_project_page_edits_units_and_orientadores(
@@ -513,6 +524,7 @@ def test_project_page_edits_units_and_orientadores(
     assert page.orientadores.rows[1].check is not None
     page.orientadores.rows[1].check.setChecked(False)
     page.save.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
     info = view.project.info
     assert info.units == (mf.UNIT, OTHER_UNIT)
     assert info.orientadores == (Orientador(mf.PROJECT_DOCTOR), Orientador(mf.DOCTORS[1], False))

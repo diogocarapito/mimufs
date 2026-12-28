@@ -21,7 +21,9 @@ slots:
   # at least 9 months; a month of the year before stands in for a missing one (Diogo)
   min_months: 9
   previous_year: true
-  note: Um ficheiro por mês (Mês = AAAA-MM); ficheiros por trimestre (Trimestre = AAAA-Tn) também são aceites. Bastam 9 dos 12 meses; um mês em falta pode ser substituído pelo mesmo mês do ano anterior.
+  # the files may start and end up to 3 months after the period: warned, not refused (Diogo, 2026-12-28)
+  late_months: 3
+  note: Um ficheiro por mês (Mês = AAAA-MM); ficheiros por trimestre (Trimestre = AAAA-Tn) também são aceites. Bastam 9 dos 12 meses; um mês em falta pode ser substituído pelo mesmo mês do ano anterior. Até 3 meses depois do fim do período também são aceites, com aviso.
 pages_expect:
   # «Médico Família» (patients with a family doctor) is fine too (Diogo, 2026-12-14)
   Flag Médico Família: [Total, Médico Família, C/ Med Fam]

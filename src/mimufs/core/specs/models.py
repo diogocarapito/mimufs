@@ -151,6 +151,10 @@ class MonthCoverageSlots(_SlotsBase):
     #: A month of the 12 before the period stands in for the same month of the period
     #: (e.g. Nov 2025 for a Nov 2026 not yet available)
     previous_year: bool = False
+    #: Months up to this many after the period's end are accepted with a warning (V04, it can
+    #: be acknowledged) and stand in for the same month a year earlier: the files may start
+    #: and end a few months after the period (P06.01.01.L03: 3; Diogo, 2026-12-28)
+    late_months: int = Field(0, ge=0, le=11)
 
     _check_months = field_validator("months")(_check_month_spec)
 

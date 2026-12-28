@@ -655,19 +655,52 @@ class ProjectView(QWidget):
     def _choose_doctor(self, name: str) -> None:
         """S05: use the main orientador's name exactly as MIM@UF writes it."""
         others = self.project.info.orientadores[1:]
-        self.project.update_info(orientadores=(Orientador(name), *others))
-        self.refresh()
+        self._update_info({"orientadores": (Orientador(name), *others)})
 
     def _save_info(self, changes: dict[str, Any]) -> None:
         if changes.get("periods") is None:  # the periods editor already shows what is wrong
             return
-        try:
-            self.project.update_info(**changes)
-        except ProjectError as exc:
-            QMessageBox.warning(self, S.PROJECT_PAGE_TITLE, str(exc))
+        self._update_info(changes, from_page=True)
+
+    def _update_info(self, changes: dict[str, Any], *, from_page: bool = False) -> None:
+        """Save phase 01's fields in a worker. A changed unit, orientador or period re-runs
+        every check of phase 02, with the import's progress card."""
+        if self.busy:
+            QMessageBox.information(self, S.PROJECT_PAGE_TITLE, S.SAVE_WHILE_BUSY)
             return
+        self.busy = True
+        self.project_page.save.setEnabled(False)
+        self.project_page.saved.setText("")
+        worker = Worker(self.project.update_info, with_progress=True, **changes)
+        worker.signals.progress.connect(self._recheck_progress)
+        self.workers.start(
+            worker,
+            on_finished=lambda codes: self._info_saved(codes, from_page),
+            on_failed=self._info_failed,
+        )
+
+    def _recheck_progress(self, pct: int, name: str) -> None:
+        if not self.import_card.isVisible():  # only once checks re-run: a plain save is quick
+            self._set_busy(S.RECHECK_BUSY)
+            self.import_card.start(S.RECHECK_BUSY)
+            self.import_holder.setVisible(True)
+        self.import_card.set_progress(pct, S.RECHECK_REPORT.format(name=name) if name else "")
+
+    def _info_saved(self, codes: Any, from_page: bool) -> None:
+        self._end_import()
+        self.project_page.save.setEnabled(True)
         self.refresh()
-        self.project_page.saved.setText(S.SAVED)
+        if from_page:
+            n = len(codes)
+            text = S.SAVED_RECHECKED.format(n=n, s="" if n == 1 else "s") if n else S.SAVED
+            self.project_page.saved.setText(text)
+
+    def _info_failed(self, exc: BaseException) -> None:
+        self._end_import()
+        self.project_page.save.setEnabled(True)
+        text = str(exc) if isinstance(exc, ProjectError) else type(exc).__name__
+        QMessageBox.warning(self, S.PROJECT_PAGE_TITLE, text)
+        self.refresh()
 
     @property
     def progress(self) -> str:

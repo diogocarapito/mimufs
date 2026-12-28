@@ -5,7 +5,8 @@
 * P05.R01 (Episódios): the year is one file with Ano = 2026, or Mês files that together cover
   January to December; missing months are listed (S01).
 * P06.01.01.L03 (Medicação): by month; 9 of 12 months are enough, and a month of the year
-  before stands in for a missing one.
+  before stands in for a missing one. The files may end up to 3 months after the period: those
+  months stand in for the same month a year earlier, with a warning (Diogo, 2026-12-28).
 * P10.01.L01 (Biometria): any month of the period fills the slots (December preferred).
 * P07.03.01.L01 (Análises): two lab codes of total cholesterol both fill its slot.
 """
@@ -13,9 +14,12 @@
 from __future__ import annotations
 
 import io
+from calendar import monthrange
+from datetime import date
 from pathlib import Path
 
 import openpyxl
+import pytest
 
 from mimufs.core.period import Period
 from mimufs.core.project import Orientador, Project, ProjectInfo
@@ -180,6 +184,89 @@ def test_drugs_previous_year_month_stands_in(
     tiles = {s.slot.label: s.status for s in state.slots}
     assert tiles["Out"] is Status.VALID  # Out 2023 fills Out 2024
     assert tiles["Nov"] is Status.PENDING
+
+
+def shifted_project(tmp_path: Path, months_earlier: int) -> Project:
+    """A 12-month period that starts ``months_earlier`` months before January."""
+    y = mf.YEAR
+    start = date(y - 1, 13 - months_earlier, 1)
+    end = date(y, 12 - months_earlier, monthrange(y, 12 - months_earlier)[1])
+    info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=mf.ORIENTADORES,
+                       periods=(Period(start, end),))  # fmt: skip
+    return Project.create(tmp_path / "p", info)
+
+
+@pytest.mark.parametrize("earlier", [1, 2, 3])
+def test_drugs_may_end_up_to_three_months_after_the_period(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture], earlier: int
+) -> None:
+    project = shifted_project(tmp_path, earlier)
+    outcomes = project.import_paths(drugs(synthetic_fixtures, range(1, 13)))  # Jan–Dez
+    late = [o for o in outcomes if o.status is not Status.VALID]
+    assert len(late) == earlier
+    assert {o.status for o in late} == {Status.WARNING}  # not refused: an error would block
+    state = project.report_state("P06.01.01.L03")
+    assert state.status is Status.WARNING
+    assert {i.rule for i in state.issues} == {"V04.after_period"}
+    issue = next(i for i in state.issues if f"{mf.YEAR}-12" in i.message)
+    assert issue.message == (
+        f"O mês {mf.YEAR}-12 fica depois do fim do período do projeto "
+        f"({project.ctx.period_text}); conta como Dez {mf.YEAR - 1}."
+    )
+    assert issue.fix_hint is not None
+    assert issue.fix_hint.startswith(
+        "Os medicamentos podem estar desfasados até 3 meses do período: pode continuar."
+    )
+    assert all(s.status is not Status.PENDING for s in state.slots)  # Dez 2023 ← Dez 2024
+    assert not state.passes  # a warning: «Continuar mesmo assim»…
+    project.acknowledge("P06.01.01.L03")
+    assert project.report_state("P06.01.01.L03").passes  # …and phase 02 can be left
+
+
+def test_drugs_four_months_after_the_period_are_refused(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    project = shifted_project(tmp_path, 4)
+    project.import_paths(drugs(synthetic_fixtures, range(1, 13)))
+    issues = project.report_state("P06.01.01.L03").issues
+    assert {(i.rule, i.severity) for i in issues} == {
+        ("V04.after_period", Status.WARNING),  # Set–Nov
+        ("V04.outside_year", Status.ERROR),  # Dez: 4 months after the end
+    }
+
+
+def test_drugs_after_a_short_period_count_for_nothing(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """Jan–Jun: Jul is a month after the end, but Jul of the year before is not in the period."""
+    info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=mf.ORIENTADORES,
+                       periods=(Period(date(mf.YEAR, 1, 1), date(mf.YEAR, 6, 30)),))  # fmt: skip
+    project = Project.create(tmp_path / "p", info)
+    (outcome,) = project.import_paths(drugs(synthetic_fixtures, range(7, 8)))
+    assert outcome.status is Status.WARNING
+    (issue, *_) = project.report_state("P06.01.01.L03").issues
+    assert issue.rule == "V04.after_period_unused"
+    assert "não substitui nenhum mês do período" in issue.message
+
+
+def test_moving_the_period_earlier_rechecks_the_drugs(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """01 Projeto: a new period re-runs the checks of 02; an unchanged one doesn't."""
+    project = synthetic_project(tmp_path)
+    project.import_paths(drugs(synthetic_fixtures, range(1, 13)))
+    assert project.report_state("P06.01.01.L03").status is Status.VALID
+    same = project.update_info(periods=[Period.year(mf.YEAR)], description="outra")
+    assert same == []  # the period did not change
+    y = mf.YEAR
+    seen: list[tuple[int, str]] = []
+    rechecked = project.update_info(
+        periods=[Period(date(y - 1, 11, 1), date(y, 10, 31))],
+        progress=lambda pct, name: seen.append((pct, name)),
+    )
+    assert rechecked == ["P06.01.01.L03"]
+    assert seen == [(0, "Medicamentos › Utente"), (100, "")]
+    assert {i.rule for i in project.issues("P06.01.01.L03")} == {"V04.after_period"}
 
 
 def test_biometrics_any_month_of_the_period(tmp_path: Path) -> None:

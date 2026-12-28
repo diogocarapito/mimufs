@@ -335,11 +335,18 @@ AGG_PREVIEW_FAILED = "Não foi possível ler esta tabela ({error})."
 # Phase 01 page
 PROJECT_PAGE_TITLE = "Dados do projeto"
 PROJECT_PAGE_BODY = (
-    "Alterar as unidades, o médico orientador ou o período volta a validar todos os ficheiros "
-    "importados."
+    "Alterar as unidades, o médico orientador ou o período repete as verificações de «02 "
+    "Extração e importação» em todos os ficheiros importados."
 )
 SAVE = "Guardar"
 SAVED = "Guardado."
+SAVED_RECHECKED = (
+    "Guardado. Verificações de «02 Extração e importação» repetidas em {n} relatório{s}: "
+    "confirme-as antes de continuar."
+)
+RECHECK_BUSY = "A repetir as verificações de «02 Extração e importação»…"
+RECHECK_REPORT = "A verificar {name}…"
+SAVE_WHILE_BUSY = "Espere que a importação ou a construção do dataset termine e guarde de novo."
 PROJECT_FOLDER = "Pasta: {path}"
 
 # Report page

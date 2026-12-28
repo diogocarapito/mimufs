@@ -114,6 +114,18 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "O período {period} está fora do período do projeto ({project}).",
         "Volte a exportar com {what} = {suggestion}.",
     ),
+    "V04.after_period": (
+        "O mês {period} fica depois do fim do período do projeto ({project}); conta como "
+        "{stands_for}.",
+        "Os medicamentos podem estar desfasados até {n} meses do período: pode continuar. "
+        "Se preferir, exporte {stands_for} e remova este mês.",
+    ),
+    "V04.after_period_unused": (
+        "O mês {period} fica depois do fim do período do projeto ({project}) e não substitui "
+        "nenhum mês do período.",
+        "Os medicamentos podem estar desfasados até {n} meses do período: pode continuar. "
+        "Esse mês não conta para os 12 meses.",
+    ),
     "V04.unexpected_month": (
         "O mês {period} não é um dos meses pedidos para este relatório ({expected}).",
         "Volte a exportar com Mês = {suggestion}.",

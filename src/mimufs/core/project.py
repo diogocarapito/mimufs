@@ -563,9 +563,11 @@ class Project:
         periods: Sequence[Period] | None = None,
         orientadores: Sequence[Orientador] | None = None,
         extra_units: Sequence[Unidade] | None = None,
-    ) -> None:
-        """Edit the project fields (phase 01). Unit, doctor, orientador or period changes
-        re-validate every report."""
+        progress: Callable[[int, str], None] | None = None,
+    ) -> list[str]:
+        """Edit the project fields (phase 01). A changed unit, doctor, orientador or period
+        re-runs every check of phase 02 (slots, V04…): the codes of the reports re-validated,
+        in order (``progress`` gets each one's title)."""
         changes = {k: v.strip() for k, v in
                    {"unit": unit, "doctor": doctor, "description": description}.items()
                    if v is not None}  # fmt: skip
@@ -582,11 +584,14 @@ class Project:
             main = changes.get("unit", self.info.unit)
             changes["extra_units"] = units_json(normalise_units(main, extra_units))
         with self.connect() as con:
+            stored = dict(con.execute("SELECT key, value FROM meta").fetchall())
+            changes = {k: v for k, v in changes.items() if stored.get(k) != v}
             for key, value in changes.items():
                 con.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", [key, value])
-        if {"unit", "doctor", "periods", "orientadores", "extra_units"} & set(changes):
-            for code in self.imported_codes():
-                self.revalidate(code)
+        if not {"unit", "doctor", "periods", "orientadores", "extra_units"} & set(changes):
+            return []
+        log.info("project fields changed: re-validating phase 02")
+        return self.revalidate_all(progress)
 
     # ------------------------------------------------------------------------ specs
 
@@ -1024,9 +1029,17 @@ class Project:
             con.execute("COMMIT")
         return issues
 
-    def revalidate_all(self) -> None:
-        for code in self.imported_codes():
+    def revalidate_all(self, progress: Callable[[int, str], None] | None = None) -> list[str]:
+        """Re-run every check of every imported report; their codes, in order."""
+        codes = self.imported_codes()
+        for n, code in enumerate(codes):
+            if progress:
+                spec = self._specs.get(code)
+                progress(int(100 * n / len(codes)), spec.nav_title if spec else code)
             self.revalidate(code)
+        if progress:
+            progress(100, "")
+        return codes
 
     def imported_codes(self) -> list[str]:
         with self.connect() as con:
