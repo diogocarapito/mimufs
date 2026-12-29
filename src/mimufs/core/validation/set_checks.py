@@ -24,6 +24,8 @@ from mimufs.core.validation.slots import (
     expected_slots,
     icpc_batches,
     is_coverage,
+    months_before,
+    optional_months,
     shifted,
     unqualify,
 )
@@ -116,14 +118,16 @@ def check_completeness(
         counts = Counter(m for f in files for m in set(f.placement.months))
         covered = {m for f in files for m in covered_months(spec, f.placement.months, project)}
         issues = []
-        missing = [m for m in expected if m not in covered]
-        minimum = getattr(spec.slots, "min_months", None) or len(expected)
-        if missing and len(expected) - len(missing) < min(minimum, len(expected)):
+        # the period's last months may be optional (01 Projeto › Definições avançadas)
+        spare = set(optional_months(spec, project))
+        missing = [m for m in expected if m not in covered and m not in spare]
+        if missing:
             items = M.listing(M.month_label(m) for m in missing)
-            if getattr(spec.slots, "previous_year", False):
-                previous = M.listing(M.month_label(shifted(m, -1)) for m in missing)
+            accepted = set(months_before(project, project.coverage_rule(spec).before))
+            stand_ins = [shifted(m, -1) for m in missing if shifted(m, -1) in accepted]
+            if stand_ins:
+                previous = M.listing(M.month_label(m) for m in stand_ins)
                 issues.append(_issue("S01.missing_months_previous", Status.WARNING, items=items,
-                                     minimum=minimum, total=len(expected),
                                      previous=previous))  # fmt: skip
             else:
                 issues.append(_issue("S01.missing_months", Status.WARNING, items=items))

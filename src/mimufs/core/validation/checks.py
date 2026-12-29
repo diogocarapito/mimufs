@@ -118,6 +118,11 @@ def check_unit(ctx: FileCtx) -> list[Issue]:
     return issues
 
 
+def tolerated(spec: MimufReportSpec, key: str) -> bool:
+    """A Páginas key whose chosen value only warns, never blocks (``pages_tolerated``)."""
+    return any(same_key(key, t) for t in spec.pages_tolerated)
+
+
 def check_filter_vs_pages(ctx: FileCtx) -> list[Issue]:
     """V05: filter and Páginas agree. ``Total`` in Páginas is never a conflict."""
     issues: list[Issue] = []
@@ -159,12 +164,13 @@ def check_required_values(ctx: FileCtx) -> list[Issue]:
             issues.append(_issue(ctx, "V06.missing", Status.WARNING, "", key=key, expected=shown))
             continue
         wanted = {norm_text(a) for a in allowed}
+        rule = "V06.value_tolerated" if tolerated(spec, key) else "V06.value"
         for value in found:
             if norm_text(value) not in wanted:
                 issues.append(
                     _issue(
                         ctx,
-                        "V06.value",
+                        rule,
                         Status.WARNING,
                         where,
                         key=key,
@@ -248,8 +254,10 @@ def metadata_gaps(raw: RawSheet, spec: MimufReportSpec) -> dict[str, list[str]]:
             gaps["pages_section"] = ["Páginas"]
         else:
             gaps["pages_missing"] = missing(list(raw.pages), expect.pages)
-            gaps["pages_extra"] = [f"{k}: {v}" for k, v in raw.pages.items()
-                                   if unasked(k, expect.pages) and not is_total(v)]  # fmt: skip
+            chosen = [(k, v) for k, v in raw.pages.items()
+                      if unasked(k, expect.pages) and not is_total(v)]  # fmt: skip
+            gaps["pages_extra"] = [f"{k}: {v}" for k, v in chosen if not tolerated(spec, k)]
+            gaps["pages_tolerated"] = [f"{k}: {v}" for k, v in chosen if tolerated(spec, k)]
     return {part: items for part, items in gaps.items() if items}
 
 
@@ -268,9 +276,10 @@ def check_metadata(ctx: FileCtx) -> list[Issue]:
                              expected=spec.title, code=spec.code))  # fmt: skip
     gaps = metadata_gaps(raw, spec)
     where = {"filter_missing": "Filtro", "filter_extra": "Filtro", "pages_section": "Páginas",
-             "pages_missing": "Páginas", "pages_extra": "Páginas"}  # fmt: skip
+             "pages_missing": "Páginas", "pages_extra": "Páginas",
+             "pages_tolerated": "Páginas"}  # fmt: skip
     for part, items in gaps.items():
-        name = "items" if part == "pages_extra" else "keys"
+        name = "items" if part in ("pages_extra", "pages_tolerated") else "keys"
         values = {name: M.listing(items)}
         issues.append(_issue(ctx, f"V13.{part}", Status.WARNING, where[part], **values))
     return issues

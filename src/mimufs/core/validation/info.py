@@ -21,7 +21,7 @@ from mimufs.core.specs.models import (
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.checks import id_counts
 from mimufs.core.validation.result import Status
-from mimufs.core.validation.slots import covered_months, shifted
+from mimufs.core.validation.slots import covered_months, months_before, optional_months, shifted
 
 STATUS_PT = {
     Status.PENDING: "Por importar",
@@ -94,14 +94,20 @@ def build_card(project: Project, state: ReportState) -> InfoCard:
     expected = sorted({m for s in state.slots for m in s.slot.months})
     rows.append(("Período", _period(months, expected)))
     slots = spec.slots
-    if isinstance(slots, MonthCoverageSlots) and slots.min_months:
+    if isinstance(slots, MonthCoverageSlots) and slots.adjustable:
         ctx = project.ctx
         covered = {m for f in state.files for m in covered_months(spec, f.months, ctx)}
-        gaps = [m for m in expected if m not in covered]
-        text = f"{len(expected) - len(gaps)} de {len(expected)} (mínimo {slots.min_months})"
-        if gaps and slots.previous_year:
-            stand_ins = M.listing(M.month_label(shifted(m, -1)) for m in gaps)
-            text += f"; pode completar com {stand_ins}"
+        spare = set(optional_months(spec, ctx))
+        required = [m for m in expected if m not in spare]
+        gaps = [m for m in required if m not in covered]
+        text = f"{len(required) - len(gaps)} de {len(required)}"
+        if spare:
+            extra = sum(m in covered for m in spare)
+            text += f" (+ {extra} de {len(spare)} opcionais)"
+        accepted = set(months_before(ctx, ctx.coverage_rule(spec).before))
+        stand_ins = [shifted(m, -1) for m in gaps if shifted(m, -1) in accepted]
+        if stand_ins:
+            text += f"; pode completar com {M.listing(M.month_label(m) for m in stand_ins)}"
         rows.append(("Meses", text))
 
     filters: dict[str, str] = {}

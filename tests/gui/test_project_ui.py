@@ -26,6 +26,7 @@ from pytestqt.qtbot import QtBot
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.core.period import Period
 from mimufs.core.project import Orientador, Project, ProjectInfo, Unidade
+from mimufs.core.specs.models import CoverageRule
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
@@ -503,6 +504,50 @@ def test_edit_project_info_revalidates(
     view.project_page.save.click()  # nothing the checks use: no re-run
     qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
     assert view.project_page.saved.text() == S.SAVED
+
+
+def test_advanced_settings_change_the_drugs_tolerance(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """01 Projeto › Definições avançadas: months after the end accepted, with a warning."""
+    period = Period(date(mf.YEAR - 1, 11, 1), date(mf.YEAR, 10, 31))
+    info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=mf.ORIENTADORES,
+                       periods=(period,))  # fmt: skip
+    view = window.show_project(Project.create(tmp_path / "p", info))
+    paths = [
+        synthetic_fixtures[f"valid/P06.01.01.L03/{mf.YEAR}-{m:02d}"].path for m in range(1, 13)
+    ]
+    import_and_wait(qtbot, view, paths)
+    assert view.states["P06.01.01.L03"].status is Status.ERROR  # Nov, Dez: after the end
+    view.select(("project",))
+    editor = view.project_page.coverage
+    assert not editor.body.isVisibleTo(editor)  # folded by default
+    editor.toggle.click()
+    assert editor.toggle.text() == S.ADVANCED_HIDE
+    boxes = editor.boxes["P06.01.01.L03"]
+    assert {f: b.value() for f, b in boxes.items()} == {
+        "before": 12,
+        "optional_last": 3,
+        "after": 0,
+    }
+    boxes["after"].setValue(3)
+    view.project_page.save.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
+    assert view.project.info.coverage == (
+        ("P06.01.01.L03", CoverageRule(before=12, optional_last=3, after=3)),
+    )
+    state = view.states["P06.01.01.L03"]
+    assert state.status is Status.WARNING
+    assert {i.rule for i in state.issues} == {"V04.after_period"}
+    assert view.project_page.saved.text() == S.SAVED_RECHECKED.format(n=1, s="")
+    assert editor.opened  # still open once saved (the page is rebuilt)
+    boxes = editor.boxes["P06.01.01.L03"]
+    assert boxes["after"].value() == 3
+    editor.reset_buttons["P06.01.01.L03"].click()
+    assert boxes["after"].value() == 0
+    view.project_page.save.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
+    assert view.project.info.coverage == ()
 
 
 def test_project_page_edits_units_and_orientadores(

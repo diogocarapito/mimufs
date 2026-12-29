@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from mimufs.core.period import Period
+from mimufs.core.project import Project, ProjectInfo
 from mimufs.core.readers.excel import ROW_CEILING, FileFormat, UnreadableFileError
 from mimufs.core.readers.mimuf_header import HeaderParseError, RawSheet, read_mimuf_file
 from mimufs.core.specs import mimuf_specs
@@ -341,3 +342,31 @@ def test_metadata_completeness_on_the_real_damaged_title(
     assert "1.01.L03." in issues[0].message
     assert issues[0].fix_hint is not None
     assert "P01.01.L03. Inscritos > Dados dos Utentes" in issues[0].fix_hint
+
+
+@pytest.mark.parametrize(
+    ("name", "code", "rule"),
+    [
+        ("V13_nurse_page", "P07.03.01.L01", "V13.pages_tolerated"),
+        ("V06_nurse_value", "P01.01.L03", "V06.value_tolerated"),
+    ],
+)
+def test_one_nurse_page_warns_but_never_blocks(
+    tmp_path: Path, broken_scenarios: dict[str, Scenario], name: str, code: str, rule: str
+) -> None:
+    """Enfermeiro de Família: ENF (not Total): 🟠, but phase 02 can be left without
+    «Continuar mesmo assim» (Diogo, 2026-12-29)."""
+    info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=mf.ORIENTADORES,
+                       periods=(Period.year(mf.YEAR),))  # fmt: skip
+    project = Project.create(tmp_path / "p", info)
+    project.import_paths(list(broken_scenarios[name].files))
+    state = project.report_state(code)
+    assert state.status is Status.WARNING
+    (issue,) = state.issues
+    assert issue.rule == rule
+    assert issue.notice
+    assert not issue.blocks
+    assert "Os dados podem estar restringidos." in issue.message
+    assert (issue.fix_hint or "").startswith("Pode continuar.")
+    assert not state.needs_ack
+    assert state.passes

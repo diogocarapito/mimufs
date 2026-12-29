@@ -220,7 +220,8 @@ class ProjectView(QWidget):
         refit = self.scrolls[self.project_page].refit_later
         for rows in (self.project_page.units.rows_changed,
                      self.project_page.orientadores.rows_changed,
-                     self.project_page.periods.changed):  # fmt: skip
+                     self.project_page.periods.changed,
+                     self.project_page.coverage.changed):  # fmt: skip
             rows.connect(refit)
         self.report_page.layout_changed.connect(self.scrolls[self.report_page].refit_later)
         self.build_page.layout_changed.connect(self.scrolls[self.build_page].refit_later)
@@ -455,7 +456,9 @@ class ProjectView(QWidget):
         # the gate is a table of every report, phase 03 has wide tables too
         self.pane.setVisible(key[0] != "gate" and not (key[0] == "aggregate" and self.can_build))
         if key[0] == "project":
-            self.project_page.show_info(info, self.project.folder, self.project.family_doctors())
+            coverage = (self.project.adjustable_reports(), self.project.coverage_rules())
+            self.project_page.show_info(info, self.project.folder, self.project.family_doctors(),
+                                        coverage)  # fmt: skip
             self._show_page(self.project_page)
             self.pane.show_message(S.METADATA, str(self.project.db_path))
             crumbs.append(S.PHASE_SUBSTEPS["01"][0])

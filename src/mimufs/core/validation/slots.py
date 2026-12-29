@@ -67,29 +67,35 @@ def shifted(ym: str, years: int) -> str:
 
 
 def covered_months(spec: MimufReportSpec, months: Sequence[str], ctx: ProjectCtx) -> set[str]:
-    """The period's months a file's months cover: themselves, and, when the spec allows it,
-    the period's month one year after each of the 12 months before the period, and one year
-    before each of the few months after it (``late_months``)."""
+    """The period's months a file's months cover: themselves and, as the project's coverage
+    rule allows (:meth:`ProjectCtx.coverage_rule`), the month a year later for each accepted
+    month before the period, and a year earlier for each accepted month after it."""
     covered = set(months)
-    slots = spec.slots
-    if isinstance(slots, MonthCoverageSlots) and slots.previous_year:
-        before = set(previous_year_months(ctx))
-        covered |= {shifted(m, 1) for m in months if m in before}
-    if isinstance(slots, MonthCoverageSlots) and slots.late_months:
-        after = set(late_months(ctx, slots.late_months))
-        covered |= {shifted(m, -1) for m in months if m in after}
+    rule = ctx.coverage_rule(spec)
+    before, after = set(months_before(ctx, rule.before)), set(months_after(ctx, rule.after))
+    covered |= {shifted(m, 1) for m in months if m in before}
+    covered |= {shifted(m, -1) for m in months if m in after}
     return covered
 
 
-def previous_year_months(ctx: ProjectCtx) -> list[str]:
-    """The 12 months before the period starts."""
-    first = ctx.anchor("start")
-    return [shifted(m, -1) for m in _months_from(first, 12)]
+def months_before(ctx: ProjectCtx, n: int) -> list[str]:
+    """The ``n`` months before the period starts (up to 12)."""
+    return [_from_index(_index(ctx.anchor("start")) - k) for k in range(n, 0, -1)]
 
 
-def late_months(ctx: ProjectCtx, n: int) -> list[str]:
+def months_after(ctx: ProjectCtx, n: int) -> list[str]:
     """The ``n`` months after the period ends."""
-    return _months_from(ctx.anchor("end"), n + 1)[1:]
+    return [_from_index(_index(ctx.anchor("end")) + k) for k in range(1, n + 1)]
+
+
+def optional_months(spec: MimufReportSpec, ctx: ProjectCtx) -> list[str]:
+    """The period's last months a coverage report does not need (``optional_last``)."""
+    n = ctx.coverage_rule(spec).optional_last
+    return list(ctx.months[-n:]) if n and isinstance(spec.slots, MonthCoverageSlots) else []
+
+
+def _from_index(i: int) -> str:
+    return f"{(i - 1) // 12}-{(i - 1) % 12 + 1:02d}"
 
 
 def _months_from(first: str, n: int) -> list[str]:
@@ -177,9 +183,15 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
         quarters: dict[str, list[str]] = {}
         for ym in months:
             quarters.setdefault(f"{ym[:4]}-T{(int(ym[5:]) - 1) // 3 + 1}", []).append(ym)
+        spare = set(optional_months(spec, ctx))
         for key, in_quarter in quarters.items():
             label = key[5:] + (f" {key[:4]}" if many else "")
-            out.append(SlotDef(key, label, int(key[:4]), tuple(in_quarter)))
+            optional = set(in_quarter) <= spare
+            out.append(SlotDef(key, label, int(key[:4]), tuple(in_quarter), optional=optional))
+    elif isinstance(slots, MonthCoverageSlots):
+        spare = set(optional_months(spec, ctx))
+        out += [SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,), optional=ym in spare)
+                for ym in months]  # fmt: skip
     elif isinstance(slots, MonthsSlots) and slots.any_month:
         (ym,) = months
         first, last = ctx.months[0], ctx.months[-1]
@@ -196,7 +208,7 @@ def _expected_slots(spec: MimufReportSpec, ctx: ProjectCtx) -> list[SlotDef]:
                         M.SCOPE_DETAIL[scope].format(page=slots.scope_page))
                 for scope, label in M.SCOPE_LABELS.items()
             ]  # fmt: skip
-    elif isinstance(slots, MonthsSlots | MonthCoverageSlots):
+    elif isinstance(slots, MonthsSlots):
         out += [SlotDef(ym, _month_label(ym, many), int(ym[:4]), (ym,)) for ym in months]
     elif isinstance(slots, ValuesSlots):
         for ym in months:
@@ -322,25 +334,22 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
     any_month = (isinstance(slots, MonthsSlots | ValuesSlots) and slots.any_month) or (
         anchored and len(wanted) == 1
     )
-    # a month of the 12 before the period may stand in for the same month of the period
-    stand_in = (
-        set(previous_year_months(ctx))
-        if isinstance(slots, MonthCoverageSlots) and slots.previous_year
-        else set()
-    )
-    # a month just after the period may stand in for the same month a year earlier, with a
-    # warning: the files may be a few months late on the period (P06; Diogo, 2026-12-28)
-    late = (
-        set(late_months(ctx, slots.late_months)) if isinstance(slots, MonthCoverageSlots) else set()
-    )
+    # months just before or after the period may stand in for the same month a year later or
+    # earlier, as the project's coverage rule allows (P06; Diogo, 2026-12-29)
+    rule = ctx.coverage_rule(spec)
+    before, after = set(months_before(ctx, rule.before)), set(months_after(ctx, rule.after))
+    adjustable = isinstance(slots, MonthCoverageSlots) and slots.adjustable
     valid: list[str] = []
     for ym in months:
         nearest = min(wanted, key=lambda w: abs(_index(w) - _index(ym)))
         if ym in wanted_set:
             valid.append(ym)
-        elif ym in stand_in and shifted(ym, 1) in wanted_set:
+        elif ym in before and shifted(ym, 1) in wanted_set:
             valid.append(shifted(ym, 1))
-        elif ym in late and isinstance(slots, MonthCoverageSlots):
+        elif ym in before:
+            issues.append(_issue("V04.before_period_unused", Status.WARNING, loc, period=ym,
+                                 project=project))  # fmt: skip
+        elif ym in after:
             earlier = shifted(ym, -1)
             fills = earlier in wanted_set
             if fills:
@@ -352,7 +361,7 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
                     loc,
                     period=ym,
                     project=project,
-                    n=slots.late_months,
+                    n=rule.after,
                     stands_for=M.month_label(earlier),
                 )
             )
@@ -361,7 +370,7 @@ def place(raw: RawSheet, spec: MimufReportSpec, ctx: ProjectCtx, file_name: str)
         elif ym not in span:
             issues.append(
                 _issue(
-                    "V04.outside_year",
+                    "V04.outside_accepted" if adjustable else "V04.outside_year",
                     Status.ERROR,
                     loc,
                     period=ym,

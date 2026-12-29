@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -25,9 +25,11 @@ from mimufs.core.project import (
     ProjectInfo,
     ReportState,
 )
+from mimufs.core.specs.models import CoverageRule, MimufReportSpec
 from mimufs.core.validation.info import InfoCard
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
+from mimufs.gui.coverage_editor import CoverageEditor
 from mimufs.gui.iconset import pixmap
 from mimufs.gui.member_list import MemberList
 from mimufs.gui.new_project import extra_units_of, orientadores_of
@@ -220,6 +222,9 @@ class ProjectPage(QWidget):
         lay.addWidget(self.periods)
         lay.addWidget(label(S.FIELD_PERIOD_HELP, "small", wrap=True))
         lay.addWidget(self.folder)
+        lay.addSpacing(4)
+        self.coverage = CoverageEditor()
+        lay.addWidget(self.coverage)
         row = QHBoxLayout()
         self.save = QPushButton(S.SAVE)
         self.save.setProperty("variant", "primary")
@@ -241,10 +246,19 @@ class ProjectPage(QWidget):
             "periods": self.periods.validate(),
             "orientadores": orientadores_of(self.orientadores),
             "extra_units": extra_units_of(self.units),
+            "coverage": self.coverage.rules(),
         }
 
-    def show_info(self, info: ProjectInfo, folder: Path, doctors: Sequence[str] = ()) -> None:
-        """``doctors``: the family doctors found in P01.01.L01, suggested while typing."""
+    def show_info(
+        self,
+        info: ProjectInfo,
+        folder: Path,
+        doctors: Sequence[str] = (),
+        coverage: tuple[Sequence[MimufReportSpec], Mapping[str, CoverageRule]] = ((), {}),
+    ) -> None:
+        """``doctors``: the family doctors found in P01.01.L01, suggested while typing.
+        ``coverage``: the adjustable reports and the project's tolerance of each (Definições
+        avançadas, open when the project changed one or it was open already)."""
         extra = [(u.name, u.analysis) for u in info.extra_units]
         self.units.set_entries([(info.unit, True), *extra])
         self.doctor.setText(info.doctor)
@@ -253,6 +267,8 @@ class ProjectPage(QWidget):
         self.description.setText(info.description)
         self.periods.set_periods(info.periods)
         self.folder.setText(S.PROJECT_FOLDER.format(path=folder))
+        opened = self.coverage.opened or bool(info.coverage)
+        self.coverage.set_rules(*coverage, opened=opened)
         self.saved.setText("")
 
 

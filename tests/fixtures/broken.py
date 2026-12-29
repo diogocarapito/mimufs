@@ -421,16 +421,16 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         drop=[f"{y}-07"],
         contains=["Falta 1 extração: Jul"],
     )
-    b.add(  # 8 of 12 months: under the 9 needed (Diogo, 2026-12-14)
+    b.add(  # Jul–Out missing: the last 3 months are optional, Jul–Set are not (2026-12-29)
         "S01_coverage_gap",
         "P06.01.01.L03",
         [("S01", W)],
         drop=[f"{y}-{m:02d}" for m in (7, 8, 9, 10)],
         contains=[
-            f"Meses sem dados: Jul {y}, Ago {y}, Set {y}, Out {y}. São precisos pelo menos 9",
+            f"Meses sem dados: Jul {y}, Ago {y}, Set {y}.",
         ],
     )
-    b.add(  # 10 of 12 months: enough (the newest are sometimes not published yet)
+    b.add(  # Nov–Dez missing: the last 3 months are optional (often not published yet)
         "S01_coverage_nine",
         "P06.01.01.L03",
         [],
@@ -477,6 +477,21 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
         [("V13", W)],
         mutate=("hba1c", lambda r: set_page(r, "Sexo", "F")),
         contains=["Sexo: F"],
+    )
+    nurse = "Enfermeiro de Família"
+    b.add(  # one nurse's patients: a notice that never blocks (Diogo, 2026-12-29)
+        "V13_nurse_page",
+        "P07.03.01.L01",
+        [("V13", W)],
+        mutate=("hba1c", lambda r: set_page(r, nurse, "ENF")),
+        contains=["«Páginas» tem campos com um valor escolhido: Enfermeiro de Família: ENF."],
+    )
+    b.add(  # P01.01.L03 asks for Total there: the same notice, as V06
+        "V06_nurse_value",
+        "P01.01.L03",
+        [("V06", W)],
+        mutate=(f"{y}-12", lambda r: set_page(r, nurse, "ENF")),
+        contains=["Enfermeiro de Família devia ser «Total», mas o ficheiro tem «ENF»."],
     )
     b.add(  # a page key with Total restricts nothing: no issue
         "V13_extra_page_total",

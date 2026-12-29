@@ -33,6 +33,11 @@ MISSING_RULES = frozenset(
 )
 
 
+#: Warnings about a choice that may restrict the data but is often made on purpose (e.g. a
+#: «Enfermeiro de Família» page left on one nurse): 🟠, never blocking (Diogo, 2026-12-29).
+NOTICE_RULES = frozenset({"V13.pages_tolerated", "V06.value_tolerated"})
+
+
 @dataclass(frozen=True)
 class Issue:
     """One problem: what is wrong (message), where (location) and how to fix it (fix_hint)."""
@@ -49,6 +54,16 @@ class Issue:
     def missing(self) -> bool:
         """An extraction is missing: a warning that never blocks the next phase (PRD §6.1)."""
         return self.rule in MISSING_RULES
+
+    @property
+    def notice(self) -> bool:
+        """A warning shown for information only: it never blocks the next phase."""
+        return self.rule in NOTICE_RULES
+
+    @property
+    def blocks(self) -> bool:
+        """Must be fixed or acknowledged («Continuar mesmo assim») before phase 03."""
+        return not (self.missing or self.notice)
 
     def __post_init__(self) -> None:
         if self.severity not in (Status.WARNING, Status.ERROR):

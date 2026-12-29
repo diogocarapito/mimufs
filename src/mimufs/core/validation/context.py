@@ -8,6 +8,7 @@ from dataclasses import dataclass, replace
 
 from mimufs.core import period
 from mimufs.core.period import Period
+from mimufs.core.specs.models import CoverageRule, MimufReportSpec, MonthCoverageSlots
 
 
 def norm_text(value: str) -> str:
@@ -26,6 +27,15 @@ class ProjectCtx:
     orientadores: tuple[str, ...] = ()
     #: up to 2 more units: each needs its own extractions (slot keys ``<key>@<unit>``)
     other_units: tuple[str, ...] = ()
+    #: 01 Projeto › Definições avançadas: report code -> its months tolerance (else the spec's)
+    coverage: tuple[tuple[str, CoverageRule], ...] = ()
+
+    def coverage_rule(self, spec: MimufReportSpec) -> CoverageRule:
+        """How far the report's months may sit from the period, for this project."""
+        if not isinstance(spec.slots, MonthCoverageSlots):
+            return CoverageRule()
+        own = dict(self.coverage).get(spec.code) if spec.slots.adjustable else None
+        return own or spec.slots.coverage
 
     @property
     def units(self) -> tuple[str, ...]:

@@ -114,17 +114,28 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "O período {period} está fora do período do projeto ({project}).",
         "Volte a exportar com {what} = {suggestion}.",
     ),
+    "V04.outside_accepted": (
+        "O mês {period} está fora do período do projeto ({project}) e dos meses aceites para "
+        "este relatório.",
+        "Volte a exportar com Mês = {suggestion}, ou aceite mais meses em «01 Projeto › "
+        "Definições avançadas».",
+    ),
+    "V04.before_period_unused": (
+        "O mês {period} fica antes do início do período do projeto ({project}) e não substitui "
+        "nenhum mês do período.",
+        "Pode continuar: esse mês não conta para a cobertura. Remova o ficheiro se não o quiser.",
+    ),
     "V04.after_period": (
         "O mês {period} fica depois do fim do período do projeto ({project}); conta como "
         "{stands_for}.",
-        "Os medicamentos podem estar desfasados até {n} meses do período: pode continuar. "
-        "Se preferir, exporte {stands_for} e remova este mês.",
+        "Este projeto aceita até {n} meses depois do fim («01 Projeto › Definições avançadas»): "
+        "pode continuar. Se preferir, exporte {stands_for} e remova este mês.",
     ),
     "V04.after_period_unused": (
         "O mês {period} fica depois do fim do período do projeto ({project}) e não substitui "
         "nenhum mês do período.",
-        "Os medicamentos podem estar desfasados até {n} meses do período: pode continuar. "
-        "Esse mês não conta para os 12 meses.",
+        "Este projeto aceita até {n} meses depois do fim («01 Projeto › Definições avançadas»): "
+        "pode continuar. Esse mês não conta para a cobertura.",
     ),
     "V04.unexpected_month": (
         "O mês {period} não é um dos meses pedidos para este relatório ({expected}).",
@@ -160,6 +171,11 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V06.value": (
         "{key} devia ser «{expected}», mas o ficheiro tem «{found}».",
         "Volte a exportar com {key} = {expected}.",
+    ),
+    "V06.value_tolerated": (
+        "{key} devia ser «{expected}», mas o ficheiro tem «{found}». Os dados podem estar "
+        "restringidos.",
+        "Pode continuar. Para os dados de toda a unidade, exporte de novo com {key} = {expected}.",
     ),
     "V06.missing": (
         "Não foi possível confirmar {key} = {expected}: não aparece no filtro nem nas páginas.",
@@ -229,6 +245,11 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "estar restringidos.",
         "Escolha Total nesses campos (ou retire-os) e exporte de novo.",
     ),
+    "V13.pages_tolerated": (
+        "«Páginas» tem campos com um valor escolhido: {items}. Os dados podem estar restringidos.",
+        "Pode continuar. Para os dados de toda a unidade, escolha Total nesses campos e exporte "
+        "de novo.",
+    ),
     # V11 — duplicates
     "V11.same_file": (
         "Ficheiro idêntico a «{other}», que já foi importado.",
@@ -248,7 +269,7 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
         "Exporte os meses ou trimestres em falta.",
     ),
     "S01.missing_months_previous": (
-        "Meses sem dados: {items}. São precisos pelo menos {minimum} dos {total} meses.",
+        "Meses sem dados: {items}.",
         "Exporte os meses em falta ou, se ainda não estiverem disponíveis, os mesmos meses do "
         "ano anterior ({previous}).",
     ),

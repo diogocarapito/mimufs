@@ -346,6 +346,31 @@ SAVED_RECHECKED = (
 )
 RECHECK_BUSY = "A repetir as verificações de «02 Extração e importação»…"
 RECHECK_REPORT = "A verificar {name}…"
+ADVANCED_SHOW = "Definições avançadas ▸"
+ADVANCED_HIDE = "Definições avançadas ▾"
+ADVANCED_BODY = (
+    "Quanto os meses de cada relatório se podem afastar do período do projeto, para se ajustar "
+    "à situação deste projeto. Ao guardar, as verificações de «02 Extração e importação» são "
+    "repetidas."
+)
+COVERAGE_REPORT = "{title} · {code}"
+COVERAGE_MONTHS = " meses"
+COVERAGE_BEFORE = "Meses antes do início aceites"
+COVERAGE_BEFORE_HELP = (
+    "Cada um conta pelo mesmo mês do período, um ano depois (Nov 2025 por Nov 2026): os "
+    "ficheiros podem começar antes do período."
+)
+COVERAGE_OPTIONAL = "Últimos meses do período não obrigatórios"
+COVERAGE_OPTIONAL_HELP = (
+    "Os meses mais recentes muitas vezes ainda não estão publicados: os ficheiros podem acabar "
+    "antes do fim do período."
+)
+COVERAGE_AFTER = "Meses depois do fim aceites, com aviso"
+COVERAGE_AFTER_HELP = (
+    "Cada um conta pelo mesmo mês do período, um ano antes. O aviso permite continuar "
+    "(«Continuar mesmo assim»)."
+)
+COVERAGE_RESET = "Repor predefinições"
 SAVE_WHILE_BUSY = "Espere que a importação ou a construção do dataset termine e guarde de novo."
 PROJECT_FOLDER = "Pasta: {path}"
 

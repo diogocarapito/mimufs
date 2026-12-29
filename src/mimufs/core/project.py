@@ -53,7 +53,9 @@ from mimufs.core.readers.mimuf_header import (
 )
 from mimufs.core.specs import active_specs
 from mimufs.core.specs.models import (
+    CoverageRule,
     MimufReportSpec,
+    MonthCoverageSlots,
     ReportSpec,
     SclinicoReportSpec,
 )
@@ -198,6 +200,9 @@ class ProjectInfo:
     orientadores: tuple[Orientador, ...] = ()
     #: up to 2 more units; each needs its own extractions (MAX_UNITS in all)
     extra_units: tuple[Unidade, ...] = ()
+    #: 01 Projeto › Definições avançadas: report code -> its months tolerance, only where the
+    #: project changed the spec's default (Diogo, 2026-12-29)
+    coverage: tuple[tuple[str, CoverageRule], ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "periods", period.normalise(self.periods))
@@ -302,8 +307,9 @@ class ReportState:
 
     @property
     def blocking(self) -> tuple[Issue, ...]:
-        """Issues that must be fixed or acknowledged: all but the missing extractions."""
-        return tuple(i for i in self.issues if not i.missing)
+        """Issues that must be fixed or acknowledged: all but the missing extractions and the
+        notices (``Issue.blocks``)."""
+        return tuple(i for i in self.issues if i.blocks)
 
     @property
     def missing(self) -> tuple[Issue, ...]:
@@ -378,6 +384,16 @@ def units_from_json(text: str | None) -> tuple[Unidade, ...]:
 def orientadores_json(items: Sequence[Orientador]) -> str:
     return json.dumps([{"name": o.name, "list_analysis": o.list_analysis} for o in items],
                       ensure_ascii=False)  # fmt: skip
+
+
+def coverage_json(items: Mapping[str, CoverageRule]) -> str:
+    return json.dumps({code: rule.model_dump() for code, rule in sorted(items.items())})
+
+
+def coverage_from_json(text: str | None) -> tuple[tuple[str, CoverageRule], ...]:
+    if not text:
+        return ()
+    return tuple((code, CoverageRule(**rule)) for code, rule in json.loads(text).items())
 
 
 def orientadores_from_json(text: str | None) -> tuple[Orientador, ...]:
@@ -545,6 +561,7 @@ class Project:
             app_version=meta.get("app_version", ""),
             orientadores=orientadores_from_json(meta.get("orientadores")),
             extra_units=units_from_json(meta.get("extra_units")),
+            coverage=coverage_from_json(meta.get("coverage")),
         )
 
     @property
@@ -552,7 +569,19 @@ class Project:
         info = self.info
         return ProjectCtx(unit=info.unit, doctor=info.doctor, periods=info.periods,
                           orientadores=tuple(o.name for o in info.orientadores),
-                          other_units=tuple(u.name for u in info.extra_units))  # fmt: skip
+                          other_units=tuple(u.name for u in info.extra_units),
+                          coverage=info.coverage)  # fmt: skip
+
+    def adjustable_reports(self) -> list[MimufReportSpec]:
+        """The reports whose months tolerance 01 Projeto › Definições avançadas may change."""
+        return [s for s in self._specs.values()
+                if isinstance(s, MimufReportSpec) and isinstance(s.slots, MonthCoverageSlots)
+                and s.slots.adjustable]  # fmt: skip
+
+    def coverage_rules(self) -> dict[str, CoverageRule]:
+        """Every adjustable report's tolerance for this project (its own, else the spec's)."""
+        ctx = self.ctx
+        return {s.code: ctx.coverage_rule(s) for s in self.adjustable_reports()}
 
     def update_info(
         self,
@@ -563,11 +592,13 @@ class Project:
         periods: Sequence[Period] | None = None,
         orientadores: Sequence[Orientador] | None = None,
         extra_units: Sequence[Unidade] | None = None,
+        coverage: Mapping[str, CoverageRule] | None = None,
         progress: Callable[[int, str], None] | None = None,
     ) -> list[str]:
         """Edit the project fields (phase 01). A changed unit, doctor, orientador or period
         re-runs every check of phase 02 (slots, V04…): the codes of the reports re-validated,
-        in order (``progress`` gets each one's title)."""
+        in order (``progress`` gets each one's title). ``coverage``: the months tolerance of
+        adjustable reports; a rule equal to the spec's default is not stored."""
         changes = {k: v.strip() for k, v in
                    {"unit": unit, "doctor": doctor, "description": description}.items()
                    if v is not None}  # fmt: skip
@@ -583,12 +614,22 @@ class Project:
         if extra_units is not None:
             main = changes.get("unit", self.info.unit)
             changes["extra_units"] = units_json(normalise_units(main, extra_units))
+        if coverage is not None:
+            defaults = {s.code: s.slots.coverage for s in self.adjustable_reports()
+                        if isinstance(s.slots, MonthCoverageSlots)}  # fmt: skip
+            own = {c: r for c, r in coverage.items() if c in defaults and r != defaults[c]}
+            changes["coverage"] = coverage_json(own)
         with self.connect() as con:
-            stored = dict(con.execute("SELECT key, value FROM meta").fetchall())
+            stored = {
+                "coverage": "{}",
+                **dict(con.execute("SELECT key, value FROM meta").fetchall()),
+            }
             changes = {k: v for k, v in changes.items() if stored.get(k) != v}
             for key, value in changes.items():
                 con.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", [key, value])
-        if not {"unit", "doctor", "periods", "orientadores", "extra_units"} & set(changes):
+        if not {"unit", "doctor", "periods", "orientadores", "extra_units", "coverage"} & set(
+            changes
+        ):
             return []
         log.info("project fields changed: re-validating phase 02")
         return self.revalidate_all(progress)
@@ -1159,6 +1200,7 @@ class Project:
             status = worst([*(f.status for f in files), status_of(issues)])
         # Older acknowledgements covered every issue; newer ones only those that block.
         acknowledged = status is Status.WARNING and ack_digest in (
+            _digest(i for i in issues if i.blocks),
             _digest(i for i in issues if not i.missing),
             _digest(issues),
         )

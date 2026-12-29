@@ -139,22 +139,32 @@ class MonthsSlots(_SlotsBase):
         return self
 
 
+class CoverageRule(_Model):
+    """How far a coverage report's months may sit from the period (P06.01.01.L03; Diogo,
+    2026-12-29). The spec gives the defaults; each project may change them in 01 Projeto ›
+    Definições avançadas (``ProjectInfo.coverage``)."""
+
+    #: Months before the period's start that are accepted: each stands in for the same month a
+    #: year later (Nov 2025 for a Nov 2026 not yet published)
+    before: int = Field(0, ge=0, le=12)
+    #: The period's last months that are not required (the newest months are often not
+    #: published yet); they show as optional extractions
+    optional_last: int = Field(0, ge=0, le=11)
+    #: Months after the period's end that are accepted with a warning (V04.after_period, it can
+    #: be acknowledged); each stands in for the same month a year earlier
+    after: int = Field(0, ge=0, le=11)
+
+
 class MonthCoverageSlots(_SlotsBase):
     """Files by quarter or month (or one file listing months) that together cover the period."""
 
     kind: Literal["month_coverage"]
     months: MonthSpec
     display: Literal["months", "quarters"] = "months"
-    #: Enough months to accept the report with no warning (the newest months are sometimes not
-    #: published yet); None = every month (P06.01.01.L03: 9; Diogo, 2026-12-14)
-    min_months: int | None = Field(None, ge=1)
-    #: A month of the 12 before the period stands in for the same month of the period
-    #: (e.g. Nov 2025 for a Nov 2026 not yet available)
-    previous_year: bool = False
-    #: Months up to this many after the period's end are accepted with a warning (V04, it can
-    #: be acknowledged) and stand in for the same month a year earlier: the files may start
-    #: and end a few months after the period (P06.01.01.L03: 3; Diogo, 2026-12-28)
-    late_months: int = Field(0, ge=0, le=11)
+    #: the default tolerances (none: every month of the period, and only those)
+    coverage: CoverageRule = Field(default_factory=CoverageRule)
+    #: the project may change ``coverage`` in 01 Projeto › Definições avançadas
+    adjustable: bool = False
 
     _check_months = field_validator("months")(_check_month_spec)
 
@@ -312,6 +322,10 @@ class MimufReportSpec(_SpecBase):
     #: Páginas keys that may hold any value (no V13 "restricted" warning), e.g. a subgroup the
     #: user picks on purpose
     pages_allowed: tuple[str, ...] = ()
+    #: Páginas keys whose chosen value (not Total) restricts the data but is often on purpose:
+    #: a warning that never blocks (V13.pages_tolerated / V06.value_tolerated; Diogo,
+    #: 2026-12-29). The default applies to every report unless its YAML says otherwise.
+    pages_tolerated: tuple[str, ...] = ("Enfermeiro de Família",)
     doctor_pages_default: Literal["total_or_project_doctor"] = "total_or_project_doctor"
     no_pages: bool = False
     doctor_list: bool = Field(

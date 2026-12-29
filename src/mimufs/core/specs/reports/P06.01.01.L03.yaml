@@ -12,18 +12,19 @@ purpose: Prescrições por utente, com médico prescritor e grupo farmacoterapê
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
 - Mês = um mês do período ({periodo}); Unidade Funcional = {unidade}; Médico, Médico Familia, Tipo Prescrição e restantes páginas = Total.
-- Exporte para Excel e repita para cada mês. Bastam 9 meses; se os últimos ainda não estiverem disponíveis, exporte os mesmos meses do ano anterior.
+- Exporte para Excel e repita para cada mês. Os últimos meses do período não são obrigatórios (quantos, em «01 Projeto › Definições avançadas»); se algum mês ainda não estiver disponível, exporte o mesmo mês do ano anterior.
 slots:
   kind: month_coverage
   months: all
   # by month since 2026-12-14 (quarters were an old extraction pattern; still accepted)
   display: months
-  # at least 9 months; a month of the year before stands in for a missing one (Diogo)
-  min_months: 9
-  previous_year: true
-  # the files may start and end up to 3 months after the period: warned, not refused (Diogo, 2026-12-28)
-  late_months: 3
-  note: Um ficheiro por mês (Mês = AAAA-MM); ficheiros por trimestre (Trimestre = AAAA-Tn) também são aceites. Bastam 9 dos 12 meses; um mês em falta pode ser substituído pelo mesmo mês do ano anterior. Até 3 meses depois do fim do período também são aceites, com aviso.
+  # defaults; each project may change them in 01 Projeto › Definições avançadas (Diogo, 2026-12-29)
+  adjustable: true
+  coverage:
+    before: 12  # a month of the year before stands in for the same month of the period
+    optional_last: 3  # the newest months are often not published yet
+    after: 0  # months after the period's end: refused (V04) unless the project allows some
+  note: Um ficheiro por mês (Mês = AAAA-MM); ficheiros por trimestre (Trimestre = AAAA-Tn) também são aceites. Os últimos meses do período podem faltar e um mês em falta pode ser substituído pelo mesmo mês do ano anterior (ajustável em «01 Projeto › Definições avançadas»).
 pages_expect:
   # «Médico Família» (patients with a family doctor) is fine too (Diogo, 2026-12-14)
   Flag Médico Família: [Total, Médico Família, C/ Med Fam]

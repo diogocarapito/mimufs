@@ -143,7 +143,7 @@ def test_card_coverage_footer_and_icpc(
     rows = dict(build_card(project, project.report_state("P06.01.01.L03")).rows)
     assert "sem dados: Jul 2024, Ago 2024, Set 2024, Out 2024" in rows["Período"]
     assert rows["Meses"] == (
-        "8 de 12 (mínimo 9); pode completar com Jul 2023, Ago 2023, Set 2023, Out 2023"
+        "6 de 9 (+ 2 de 3 opcionais); pode completar com Jul 2023, Ago 2023, Set 2023"
     )
     assert rows["Estado"].startswith("Incompleto")
     project.import_paths(list(broken_scenarios["V12_footer"].files))

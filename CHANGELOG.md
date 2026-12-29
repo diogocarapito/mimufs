@@ -15,7 +15,9 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
-- Medicamentos (P06.01.01.L03): os ficheiros podem acabar até 3 meses depois do fim do período; esses meses contam pelo mesmo mês do ano anterior, com um aviso que permite continuar, em vez de um erro.
+- Medicamentos (P06.01.01.L03): os ficheiros podem começar antes do período e os últimos 3 meses do período deixam de ser obrigatórios (em vez de «bastam 9 dos 12 meses»).
+- «01 Projeto › Definições avançadas»: ajuste a cada projeto quantos meses antes do início são aceites, quantos dos últimos meses não são obrigatórios e quantos meses depois do fim são aceites com aviso.
+- «Enfermeiro de Família» com um valor diferente de Total nas «Páginas» dá um aviso, mas já não impede de continuar.
 - Ao guardar «01 Projeto» com outras unidades, orientadores ou datas, as verificações de «02 Extração e importação» são repetidas com uma barra de progresso, e o mimufs diz quantos relatórios foram verificados de novo.
 - Ao ler uma pasta para um projeto novo e ao importar ficheiros, uma barra mostra o ficheiro em curso e a percentagem, com «Cancelar», como na construção do dataset.
 - Passo 03 Agregação: «Construir dataset» junta todos os relatórios numa tabela de utentes (uma linha por utente, uma coluna 1/0 por ICPC, uma coluna por grupo farmacoterapêutico N3 com os nomes dos medicamentos, biometrias e análises com o valor e a data do registo), tabelas de eventos e tabelas de indicadores, top ICPC, famílias, novos diagnósticos por ICPC e episódios, e exporta tudo para um livro Excel.
