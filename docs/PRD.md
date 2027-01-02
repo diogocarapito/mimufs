@@ -154,7 +154,7 @@ Defaults below assume the project period is the calendar year Y (e.g. 2024). Wit
 
 | # | Data | Source / code | Extractions ("slots") | Level | Required | Notes |
 |---|---|---|---|---|---|---|
-| 1 | Appointments carried out | SClínico Administrativo (PDF) | 1 per project year | event | yes | Read from the PDF with tabula (Diogo's script); CSV fallback (§7.1) |
+| 1 | Appointments carried out | SClínico Administrativo (PDF) | 1 per project year | event | no | Read from the PDF with tabula (Diogo's script); CSV fallback (§7.1). Optional since 2027-01-02: without it the dataset has every patient but nothing built from appointments (§6.4) |
 | 2 | Registered patients by family doctor | P01.01.L01 Inscritos > Utente | 1 (Dec Y) | patient | yes | The January extraction was dropped (Diogo, 2026-12-11): see the open question on "Saídas da lista" (§12.2) |
 | 3 | Patient data | P01.01.L03 Inscritos > Dados dos Utentes | 1 (Dec Y) | patient | yes | Nationality, education, profession, registration type, fee-exemption reason. **Morada, Código Postal and Telefone are dropped at import** |
 | 4 | Current registration | P01.01.L04 Inscritos > Contactos Actuais | 1 (Dec Y) | patient | no | Registration date (`Data Inscrição`) and `Local`. **Hidden for now** (`enabled: false`, 2026-12-08) |
@@ -236,6 +236,7 @@ Two sub-steps (decided 2026-12-18): **"Construir dataset"** and **"Tipos de cons
   - **Event tables** (long format): problems, new problems (with the month), prescriptions, MCDTs, biometrics, appointments.
   - **Aggregate tables**: unit indicators and indicators by doctor (with the indicator dictionary's expected/acceptable ranges, each value classified esperado / aceitável / fora), top problems (unit and orientador), families and family sizes (P01.01.L06), patients with each new diagnosis (P04.01.L05), episodes by ICPC (P05.R01). Acute problems by doctor and medicines by doctor are deferred (the latter needs P06.01.R02, hidden).
   - **Data dictionary**: one row per column (table, group, source report, slot, type, description).
+- **Without the Lista de consultas** (decided 2027-01-02): the dataset is still built, with every patient, but nothing that needs appointments is produced: no `ev_appointments` («Consultas») table, no `cons_n` / `cons_ultima_data` columns, and later no appointment types, no "patients seen" variant of Table B (§6.7). The page says so before and after the build, and the data dictionary of every export carries a row explaining it. Importing the list later makes the build stale; rebuilding produces them.
 - **Sub-step "Tipos de consulta"** (moved here from the old phase 05 "Normalização", decided 2026-12-14): the appointment-type mapping of §6.6.1, so the dataset's appointment counts use the user's categories. A placeholder until the mapping tool is built (decided 2026-12-18).
 - **Join diagnostics** (shown in "Construir dataset", written to the issues like the import checks):
 

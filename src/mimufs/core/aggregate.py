@@ -65,9 +65,16 @@ PROBLEMS, NEW_PROBLEMS, TOP = "P04.01.L01", "P04.01.L05", "P04.R06"
 RISK, EPISODES = "P05.01.L02", "P05.R01"
 PRESCRIPTIONS, MCDT, BIOMETRICS = "P06.01.01.L03", "P07.03.01.L01", "P10.01.L01"
 SCLINICO = "SCLINICO.consultas"
+#: what the dataset leaves out without a Lista de consultas (the data dictionary and the export
+#: say so; the GUI has its own PT-PT note)
+NO_APPOINTMENTS_NOTE = (
+    "Não produzida: o projeto não tem a Lista de consultas (SClínico). O dataset inclui todos "
+    "os utentes, mas não as consultas nem o nº e a data da última consulta por utente "
+    "(cons_n, cons_ultima_data)."
+)
 
 _META_KEYS = ("dataset_built_at", "dataset_digest", "dataset_tables", "dataset_column_groups",
-              "dataset_missing_pct")  # fmt: skip
+              "dataset_missing_pct", "dataset_skipped")  # fmt: skip
 
 
 # ------------------------------------------------------------------------------ public types
@@ -91,6 +98,9 @@ class BuildResult:
     issues: tuple[Issue, ...]  # J01–J04
     status: Status  # worst of issues, VALID if none
     stale: bool  # True when files changed since this build
+    #: outputs not produced for want of their source: "appointments" with no Lista de
+    #: consultas (the Consultas table and cons_n / cons_ultima_data; Diogo, 2027-01-02)
+    skipped: tuple[str, ...] = ()
 
 
 class BuildCancelled(Exception):
@@ -236,6 +246,12 @@ def _stage(project: Project, ctx: _Ctx, code: str, pages: Sequence[str] = ()) ->
     if not frames:
         return pl.DataFrame(schema=schema)
     return pl.concat(frames, how="vertical")
+
+
+def has_appointments(project: Project) -> bool:
+    """Has the project a Lista de consultas? Without it the build leaves out what needs it."""
+    code = next((c for c, s in project.specs.items() if isinstance(s, SclinicoReportSpec)), None)
+    return code is not None and bool(project.files(code))
 
 
 def _stage_appointments(project: Project, ctx: _Ctx) -> pl.DataFrame:
@@ -637,7 +653,9 @@ def _group(column: str) -> str:
 
 
 def _data_dictionary(
-    tables: Mapping[str, pl.DataFrame], patient_docs: Mapping[str, _Doc]
+    tables: Mapping[str, pl.DataFrame],
+    patient_docs: Mapping[str, _Doc],
+    skipped: Sequence[str] = (),
 ) -> pl.DataFrame:
     rows: list[tuple[str, str, str, str, str | None, str, str]] = []
     for name, frame in tables.items():
@@ -652,6 +670,8 @@ def _data_dictionary(
             rows.append((column, name, _group(column), source, None, _type_pt(dtype), text))
     rows += [(c, "data_dictionary", "", "", None, "texto", d)
              for c, d in _TABLE_DOCS["data_dictionary"].items()]  # fmt: skip
+    if "appointments" in skipped:
+        rows.append(("—", "ev_appointments", "cons", SCLINICO, None, "", NO_APPOINTMENTS_NOTE))
     schema = ["coluna", "tabela", "grupo", "relatorio", "slot", "tipo", "descricao"]
     return pl.DataFrame(rows, schema=schema, orient="row")
 
@@ -1180,18 +1200,24 @@ def build_dataset(project: Project, progress: ProgressFn | None = None,
         "agg_new_problems_by_icpc": _new_by_icpc(ev_new, new_names),
         "agg_episodes": _episodes(_ensure(stages[EPISODES], EPISODES, project)),
     }
-    tables["data_dictionary"] = _data_dictionary(tables, patient_docs)
+    skipped: tuple[str, ...] = ()
+    if not has_appointments(project):  # no empty, misleading Consultas table
+        del tables["ev_appointments"]
+        skipped = ("appointments",)
+    tables["data_dictionary"] = _data_dictionary(tables, patient_docs, skipped)
     issues = diagnostics(stats, has_l01=has_l01, not_in_list=not_in_list, duplicates=duplicates)
     column_groups, missing_pct = _missing(patients, patient_docs)
 
     step(0.9, "A gravar o dataset…")
     built_at = datetime.now().replace(microsecond=0)
+    built = [t for t in TABLES if t.name in tables]
     summaries = tuple(TableSummary(t.name, t.title, t.kind, tables[t.name].height,
-                                   tables[t.name].width) for t in TABLES)  # fmt: skip
+                                   tables[t.name].width) for t in built)  # fmt: skip
     meta = {
         "dataset_built_at": built_at.isoformat(),
         "dataset_digest": _inputs_digest(project),
-        "dataset_tables": json.dumps([[t.name, t.title, t.kind] for t in TABLES]),
+        "dataset_tables": json.dumps([[t.name, t.title, t.kind] for t in built]),
+        "dataset_skipped": json.dumps(list(skipped)),
         "dataset_column_groups": json.dumps(column_groups),
         "dataset_missing_pct": json.dumps(missing_pct),
     }
@@ -1204,7 +1230,7 @@ def build_dataset(project: Project, progress: ProgressFn | None = None,
     project.log_event("OK", REPORT_CODE, f"Dataset construído: {patients.height} linhas de "
                       f"utentes, {patients.width} colunas.")  # fmt: skip
     return BuildResult(built_at, summaries, column_groups, missing_pct, tuple(issues),
-                       worst(i.severity for i in issues), False)  # fmt: skip
+                       worst(i.severity for i in issues), False, skipped)  # fmt: skip
 
 
 def _ensure(frame: pl.DataFrame, code: str, project: Project,
@@ -1309,6 +1335,7 @@ def last_build(project: Project) -> BuildResult | None:
         issues=issues,
         status=worst(i.severity for i in issues),
         stale=meta.get("dataset_digest") != _inputs_digest(project),
+        skipped=tuple(json.loads(meta.get("dataset_skipped") or "[]")),
     )
 
 
@@ -1487,6 +1514,7 @@ def _write_sheets(workbook: Any, title: str, frame: pl.DataFrame, bold: Any, day
 __all__ = [
     "CSV_FOLDER",
     "EXPORT_NAME",
+    "NO_APPOINTMENTS_NOTE",
     "PII_COLUMNS",
     "REPORT_CODE",
     "TABLES",
@@ -1499,6 +1527,7 @@ __all__ = [
     "can_build",
     "export_csv",
     "export_xlsx",
+    "has_appointments",
     "last_build",
     "table_frame",
 ]

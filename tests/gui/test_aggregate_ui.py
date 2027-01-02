@@ -209,6 +209,22 @@ def test_types_placeholder_blocks_nothing(view: ProjectView) -> None:
 # ----------------------------------------------------------------------------- build
 
 
+def test_without_the_appointments_list_the_page_says_what_is_left_out(
+    qtbot: QtBot, view: ProjectView, core: FakeCore
+) -> None:
+    view.select(BUILD)
+    page = view.build_page
+    assert S.AGG_NO_APPOINTMENTS_BEFORE in texts(page)  # no Lista de consultas imported
+    core.result = replace(RESULT, skipped=("appointments",))
+    build_and_wait(qtbot, page)
+    shown = texts(page)
+    assert S.AGG_NO_APPOINTMENTS in shown
+    assert S.AGG_NO_APPOINTMENTS_BEFORE not in shown
+    core.result = RESULT  # with the list: no note
+    build_and_wait(qtbot, page)
+    assert S.AGG_NO_APPOINTMENTS not in texts(page)
+
+
 def test_build_shows_the_tables_summary_and_diagnostics(
     qtbot: QtBot, view: ProjectView, core: FakeCore
 ) -> None:

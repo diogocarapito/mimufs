@@ -126,7 +126,7 @@ def test_import_the_valid_set(tmp_path: Path, synthetic_fixtures: dict[str, mf.F
         if code.startswith("SCLINICO"):
             assert state.status is Status.PENDING
             assert state.available
-            assert not state.passes  # required: the gate waits for the appointments list
+            assert state.passes  # optional: without it the rest is built (Diogo, 2027-01-02)
             continue
         assert state.status is Status.VALID, code
         assert state.filled == len(state.required_slots), code

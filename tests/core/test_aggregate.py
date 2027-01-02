@@ -143,6 +143,7 @@ def test_every_table_is_built(built: Built) -> None:
     names = [t.name for t in built.result.tables]
     assert names == [t.name for t in A.TABLES]
     assert names[0] == "patients"
+    assert built.result.skipped == ()
     by_name = {t.name: t for t in built.result.tables}
     for name, summary in by_name.items():
         frame = built.table(name)
@@ -385,7 +386,8 @@ def test_stale_after_a_file_changes_and_cancel_keeps_the_previous_build(
     project.set_skipped("P01.01.L06", True)
     tables = {t.name: t for t in first.tables}
     assert tables["agg_families"].n_rows == 0
-    assert tables["ev_appointments"].n_rows == 0
+    assert "ev_appointments" not in tables  # no Lista de consultas: not produced
+    assert first.skipped == ("appointments",)
     assert tables["agg_unit_indicators"].n_rows == 0
     patients = A.table_frame(project, "patients")
     assert patients.height == sum(p.in_december for p in POPULATION.patients)
@@ -399,6 +401,44 @@ def test_stale_after_a_file_changes_and_cancel_keeps_the_previous_build(
     assert A.table_frame(project, "patients", limit=3).height == 3
     with pytest.raises(KeyError):
         A.table_frame(project, "files")
+
+
+def test_without_the_appointments_list_the_rest_is_built(
+    tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
+) -> None:
+    """No Lista de consultas: the gate opens, every patient is in the dataset, the Consultas
+    table and cons_* are not produced and the dictionary says why; adding it later rebuilds."""
+    project = Project.create(tmp_path / "sem_consultas", INFO)
+    project.import_paths([f.path for f in synthetic_fixtures.values() if f.kind == "valid"])
+    assert not A.has_appointments(project)
+    assert A.can_build(project) == (True, [])  # the list is optional
+    result = A.build_dataset(project)
+    assert result.skipped == ("appointments",)
+    assert "ev_appointments" not in [t.name for t in result.tables]
+    assert A.last_build(project) == result
+    patients = A.table_frame(project, "patients")
+    assert patients.height > 0
+    assert not [c for c in patients.columns if c.startswith("cons_")]
+    dictionary = A.table_frame(project, "data_dictionary")
+    note = dictionary.filter(pl.col("tabela") == "ev_appointments")["descricao"].to_list()
+    assert note == [A.NO_APPOINTMENTS_NOTE]
+    wb = openpyxl.load_workbook(A.export_xlsx(project), read_only=True)
+    try:
+        assert "Consultas" not in wb.sheetnames
+        texts = [r[-1] for r in wb["Dicionário de dados"].iter_rows(values_only=True)]
+        assert A.NO_APPOINTMENTS_NOTE in texts
+    finally:
+        wb.close()
+    assert not (A.export_csv(project) / "ev_appointments.csv").exists()
+
+    project.import_paths([synthetic_fixtures["sclinico/csv"].path])
+    stale = A.last_build(project)
+    assert stale is not None
+    assert stale.stale
+    again = A.build_dataset(project)
+    assert again.skipped == ()
+    assert A.table_frame(project, "ev_appointments").height > 0
+    assert "cons_n" in A.table_frame(project, "patients").columns
 
 
 # --------------------------------------------------------------------------- J01–J04

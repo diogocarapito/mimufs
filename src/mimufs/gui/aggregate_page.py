@@ -170,6 +170,8 @@ class BuildPage(QWidget):
             box.addWidget(label(text, "body", wrap=True))
         box.addWidget(label(S.AGG_WHAT_NOTE, "small", wrap=True))
         self.content.addWidget(frame)
+        if not agg.has_appointments(self.project):
+            self.content.addWidget(StatusLine(Status.PENDING, S.AGG_NO_APPOINTMENTS_BEFORE))
         self.build_button = QPushButton(S.AGG_BUILD)
         self.build_button.setProperty("variant", "primary")
         self.build_button.clicked.connect(self.start_build)
@@ -189,6 +191,8 @@ class BuildPage(QWidget):
             box.setContentsMargins(14, 10, 14, 10)
             box.addWidget(StatusLine(Status.WARNING, S.AGG_STALE))
             lay.addWidget(frame)
+        if "appointments" in result.skipped:
+            lay.addWidget(StatusLine(Status.PENDING, S.AGG_NO_APPOINTMENTS))
         actions = QHBoxLayout()
         self.build_button = QPushButton(S.AGG_REBUILD)
         if result.stale:

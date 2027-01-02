@@ -158,7 +158,8 @@ def test_gate_unlocks_after_a_complete_import(
     assert not view.next.isEnabled()
     valid = [f.path for f in synthetic_fixtures.values() if f.kind == "valid"]
     import_and_wait(qtbot, view, valid)  # "Importar tudo": sorted into reports by content
-    assert not view.gate_passes  # the SClínico list of appointments is still missing
+    assert view.gate_passes  # the SClínico list is optional (Diogo, 2027-01-02)
+    assert view.states["SCLINICO.consultas"].status is Status.PENDING
     import_and_wait(qtbot, view, [synthetic_fixtures["sclinico/csv"].path])
     assert view.gate_passes
     assert view.next.isEnabled()

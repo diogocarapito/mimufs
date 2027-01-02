@@ -319,6 +319,15 @@ AGG_EXPORTED = "Exportado para {path}"
 AGG_EXPORT_FAILED = "Não foi possível exportar"
 AGG_EXPORT_FAILED_BODY = "Ocorreu um erro ({error}). Nenhum ficheiro foi alterado."
 AGG_SHOW_IN_FOLDER = "Mostrar na pasta"
+AGG_NO_APPOINTMENTS_BEFORE = (
+    "Sem a Lista de consultas (SClínico): o dataset vai incluir todos os utentes, mas não as "
+    "consultas (a tabela «Consultas», o nº e a data da última consulta por utente)."
+)
+AGG_NO_APPOINTMENTS = (
+    "Sem a Lista de consultas (SClínico): o dataset inclui todos os utentes, mas não as "
+    "consultas (a tabela «Consultas», o nº e a data da última consulta por utente). Importe-a em "
+    "«02 Extração e importação» e reconstrua o dataset para as obter."
+)
 AGG_DEV_SHOW = "Opções de programador ▸"
 AGG_DEV_HIDE = "Opções de programador ▾"
 AGG_DEV_BODY = (
