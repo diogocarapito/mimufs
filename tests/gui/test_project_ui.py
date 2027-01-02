@@ -530,6 +530,12 @@ def test_advanced_settings_change_the_drugs_tolerance(
         "optional_last": 3,
         "after": 0,
     }
+    # P05.R01 only says how many months suffice; P05.01.L02 adds it to the three tolerances
+    assert {f: b.value() for f, b in editor.boxes["P05.R01"].items()} == {"min_months": 6}
+    assert list(editor.boxes["P05.01.L02"]) == ["before", "optional_last", "after", "min_months"]
+    editor.boxes["P05.R01"]["min_months"].setValue(0)
+    assert editor.boxes["P05.R01"]["min_months"].text() == S.COVERAGE_MIN_ALL
+    editor.boxes["P05.R01"]["min_months"].setValue(6)
     boxes["after"].setValue(3)
     view.project_page.save.click()
     qtbot.waitUntil(lambda: not view.busy, timeout=60_000)

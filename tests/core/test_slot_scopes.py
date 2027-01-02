@@ -2,8 +2,9 @@
 
 * P04.R06 (Top problemas): two files per month, the whole unit (Médico Familia = Total) and the
   médico orientador's list; another doctor's page is refused (V06) and fills nothing.
-* P05.R01 (Episódios): the year is one file with Ano = 2026, or Mês files that together cover
-  January to December; missing months are listed (S01).
+* P05.R01 (Episódios): the year is one file with Ano = 2026, or Mês files that cover at least 6
+  of its months (fewer: the missing months are listed, S01). P05.01.L02 (Risco de diabetes):
+  the same 6 months of the period. Both adjustable per project (Diogo, 2027-01-02).
 * P06.01.01.L03 (Medicação): by month; the period's last 3 months are optional, and a month of
   the year before stands in for a missing one, so the files may start before the period. Each
   project may change this in 01 Projeto › Definições avançadas, e.g. accept a few months after
@@ -25,9 +26,11 @@ import pytest
 from mimufs.core.period import Period
 from mimufs.core.project import Orientador, Project, ProjectInfo
 from mimufs.core.specs.models import CoverageRule
+from mimufs.core.validation.info import build_card
 from mimufs.core.validation.result import Status
 from tests.fixtures import header_examples_2026 as hx
 from tests.fixtures import make_fixtures as mf
+from tests.fixtures.broken import Scenario
 
 
 def set_page(src: Path, dest: Path, key: str, value: str) -> Path:
@@ -116,19 +119,72 @@ def test_episodes_by_a_list_of_the_12_months(tmp_path: Path) -> None:
     assert state.issues == ()
 
 
-def test_episodes_by_month_files_must_cover_the_year(tmp_path: Path) -> None:
+def test_episodes_by_month_files_need_six_months(tmp_path: Path) -> None:
+    """5 months: missing months (S01); 6 months suffice, the rest is information only."""
     project = episodes_project(tmp_path)
-    first = episodes(tmp_path, "s1.xls", f"(Mês = {months(1, 6)})", ano_page=False)
+    first = episodes(tmp_path, "s1.xls", f"(Mês = {months(1, 5)})", ano_page=False)
     project.import_paths([first])
     state = project.report_state("P05.R01")
     assert state.status is Status.WARNING
     (issue,) = state.issues
     assert issue.rule == "S01.missing_months"
-    assert "Jul" in issue.message
+    assert issue.message.startswith("Meses sem dados: Jun")
     assert "Dez" in issue.message
-    second = episodes(tmp_path, "s2.xls", f"(Mês = {months(7, 12)})", ano_page=False)
-    project.import_paths([second])
+    assert [s.status for s in state.slots] == [Status.WARNING]  # «incompleto»
+    june = episodes(tmp_path, "s2.xls", f"(Mês = {months(6, 6)})", ano_page=False)
+    project.import_paths([june])
+    state = project.report_state("P05.R01")
+    assert state.status is Status.VALID
+    assert state.issues == ()
+    assert state.passes
+    assert not state.needs_ack
+    assert [s.status for s in state.slots] == [Status.VALID]
+    rows = dict(build_card(project, state).rows)
+    assert rows["Meses"] == "6 de 12 (bastam 6)"
+    assert "sem dados: Jul" in rows["Período"]
+
+
+def test_episodes_minimum_is_set_per_project(tmp_path: Path) -> None:
+    project = episodes_project(tmp_path)
+    assert project.coverage_rules()["P05.R01"] == CoverageRule(min_months=6)
+    half = episodes(tmp_path, "s1.xls", f"(Mês = {months(1, 6)})", ano_page=False)
+    project.import_paths([half])
     assert project.report_state("P05.R01").status is Status.VALID
+    project.update_info(coverage={"P05.R01": CoverageRule()})  # 0: every month
+    state = project.report_state("P05.R01")
+    assert state.status is Status.WARNING
+    assert {i.rule for i in state.issues} == {"S01.missing_months"}
+    project.update_info(coverage={"P05.R01": CoverageRule(min_months=6)})  # the default again
+    assert project.info.coverage == ()
+    assert project.report_state("P05.R01").status is Status.VALID
+
+
+def test_diabetes_risk_needs_six_months(
+    tmp_path: Path, broken_scenarios: dict[str, Scenario]
+) -> None:
+    """P05.01.L02 (one file listing months): 6 months pass; the rest become optional tiles."""
+    project = synthetic_project(tmp_path)
+    project.import_paths(list(broken_scenarios["S01_risk_six_months"].files))
+    state = project.report_state("P05.01.L02")
+    assert state.status is Status.VALID
+    assert state.passes
+    assert not state.needs_ack
+    optional = [s.slot.key for s in state.slots if s.slot.optional]
+    assert optional == [f"{mf.YEAR}-{m:02d}" for m in range(7, 13)]
+    assert all(s.status is Status.VALID for s in state.slots if not s.slot.optional)
+    assert dict(build_card(project, state).rows)["Meses"] == "6 de 12 (bastam 6)"
+
+
+def test_diabetes_risk_with_five_months_misses_the_rest(
+    tmp_path: Path, broken_scenarios: dict[str, Scenario]
+) -> None:
+    project = synthetic_project(tmp_path)
+    project.import_paths(list(broken_scenarios["S01_risk_five_months"].files))
+    state = project.report_state("P05.01.L02")
+    assert state.status is Status.WARNING
+    assert {i.rule for i in state.issues} == {"S01.missing_months"}
+    assert not [s for s in state.slots if s.slot.optional]
+    assert state.passes  # missing months never block (PRD §6.1), as before
 
 
 def rewrite(src: Path, dest: Path, old: str, new: str) -> Path:

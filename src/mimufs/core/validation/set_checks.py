@@ -27,6 +27,7 @@ from mimufs.core.validation.slots import (
     months_before,
     optional_months,
     shifted,
+    spared_months,
     unqualify,
 )
 
@@ -120,7 +121,9 @@ def check_completeness(
         issues = []
         # the period's last months may be optional (01 Projeto › Definições avançadas)
         spare = set(optional_months(spec, project))
-        missing = [m for m in expected if m not in covered and m not in spare]
+        # min_months covered: the rest show in the info card only
+        enough = spared_months(spec, project, slots, covered)
+        missing = [m for m in expected if m not in covered and m not in spare and m not in enough]
         if missing:
             items = M.listing(M.month_label(m) for m in missing)
             accepted = set(months_before(project, project.coverage_rule(spec).before))

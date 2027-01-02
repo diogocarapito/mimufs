@@ -117,6 +117,8 @@ def test_unknown_key_is_rejected() -> None:
         ({"slots": {"kind": "months", "months": ["middle"]}}, "start"),
         ({"slots": {"kind": "months", "months": ["end", "end"]}}, "duplicate months"),
         ({"slots": {"kind": "weeks"}}, "kind"),
+        ({"slots": {"kind": "year", "coverage": {"before": 3}}}, "only takes min_months"),
+        ({"slots": {"kind": "year", "coverage": {"min_months": 13}}}, "min_months"),
         (
             {
                 "slots": {

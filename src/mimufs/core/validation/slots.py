@@ -94,6 +94,35 @@ def optional_months(spec: MimufReportSpec, ctx: ProjectCtx) -> list[str]:
     return list(ctx.months[-n:]) if n and isinstance(spec.slots, MonthCoverageSlots) else []
 
 
+def months_needed(spec: MimufReportSpec, ctx: ProjectCtx, months: Sequence[str]) -> int:
+    """How many of ``months`` the files must cover: all, or ``min_months`` (at most all)."""
+    n = ctx.coverage_rule(spec).min_months
+    return min(n, len(months)) if n else len(months)
+
+
+def enough_months(spec: MimufReportSpec, ctx: ProjectCtx, months: Sequence[str],
+                  covered: set[str]) -> bool:  # fmt: skip
+    """Do the ``covered`` months suffice for ``months``?"""
+    return len(set(months) & covered) >= months_needed(spec, ctx, months)
+
+
+def spared_months(spec: MimufReportSpec, ctx: ProjectCtx, slots: Sequence[SlotDef],
+                  covered: set[str]) -> set[str]:  # fmt: skip
+    """The months of ``slots`` no longer needed because ``min_months`` of them are covered
+    (P05.R01, P05.01.L02; Diogo, 2027-01-02): for a year report, every month of each year
+    with enough months; for a coverage report, every month of the period once its required
+    months (the optional last ones left out) have enough. They show as information only."""
+    if not ctx.coverage_rule(spec).min_months:
+        return set()
+    if isinstance(spec.slots, YearSlots):
+        return {m for s in slots if enough_months(spec, ctx, s.months, covered) for m in s.months}
+    spare = set(optional_months(spec, ctx))
+    required = [m for s in slots for m in s.months if m not in spare]
+    if enough_months(spec, ctx, required, covered):
+        return {m for s in slots for m in s.months}
+    return set()
+
+
 def _from_index(i: int) -> str:
     return f"{(i - 1) // 12}-{(i - 1) % 12 + 1:02d}"
 

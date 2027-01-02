@@ -4,6 +4,8 @@ project period (``CoverageRule``; P06.01.01.L03 today; Diogo, 2026-12-29).
 One block per report: months before the start that are accepted, the period's last months that
 are not required, and months after the end accepted with a warning. "Repor predefinições" puts
 back the report's defaults (from its YAML). Saving goes through "Guardar" on the page.
+A year report (P05.R01), or a coverage report whose spec sets ``min_months`` (P05.01.L02), also
+shows how many months suffice (0: every month; Diogo, 2027-01-02).
 """
 
 from __future__ import annotations
@@ -13,7 +15,7 @@ from collections.abc import Mapping, Sequence
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
-from mimufs.core.specs.models import CoverageRule, MimufReportSpec, MonthCoverageSlots
+from mimufs.core.specs.models import CoverageRule, MimufReportSpec, MonthCoverageSlots, YearSlots
 from mimufs.gui import strings_pt as S
 from mimufs.gui.widgets import clear, label
 
@@ -23,6 +25,18 @@ FIELDS: tuple[tuple[str, str, str, int], ...] = (
     ("optional_last", S.COVERAGE_OPTIONAL, S.COVERAGE_OPTIONAL_HELP, 11),
     ("after", S.COVERAGE_AFTER, S.COVERAGE_AFTER_HELP, 11),
 )
+MIN_MONTHS = ("min_months", S.COVERAGE_MIN, S.COVERAGE_MIN_HELP, 12)
+
+
+def fields_of(spec: MimufReportSpec) -> tuple[tuple[str, str, str, int], ...]:
+    """The settings a report offers: a year report only ``min_months``; a coverage report the
+    three tolerances, plus ``min_months`` when its spec sets one."""
+    slots = spec.slots
+    if isinstance(slots, YearSlots):
+        return (MIN_MONTHS,)
+    if isinstance(slots, MonthCoverageSlots):
+        return FIELDS + ((MIN_MONTHS,) if slots.coverage.min_months else ())
+    return ()
 
 
 class CoverageEditor(QWidget):
@@ -67,7 +81,8 @@ class CoverageEditor(QWidget):
         self.setVisible(bool(reports))
         self.body_layout.addWidget(label(S.ADVANCED_BODY, "muted", wrap=True))
         for spec in reports:
-            if not isinstance(spec.slots, MonthCoverageSlots):
+            fields = fields_of(spec)
+            if not fields or not isinstance(spec.slots, MonthCoverageSlots | YearSlots):
                 continue
             self.defaults[spec.code] = spec.slots.coverage
             self.body_layout.addWidget(
@@ -78,10 +93,12 @@ class CoverageEditor(QWidget):
             grid.setVerticalSpacing(2)
             boxes: dict[str, QSpinBox] = {}
             rule = rules.get(spec.code, spec.slots.coverage)
-            for n, (field, title, help_text, maximum) in enumerate(FIELDS):
+            for n, (field, title, help_text, maximum) in enumerate(fields):
                 box = QSpinBox()
                 box.setRange(0, maximum)
                 box.setSuffix(S.COVERAGE_MONTHS)
+                if field == "min_months":
+                    box.setSpecialValueText(S.COVERAGE_MIN_ALL)  # 0: every month
                 box.setValue(int(getattr(rule, field)))
                 box.setAccessibleName(title)
                 boxes[field] = box
@@ -111,7 +128,9 @@ class CoverageEditor(QWidget):
 
     def rules(self) -> dict[str, CoverageRule]:
         """What "Guardar" sends to ``Project.update_info(coverage=)``."""
-        return {
-            code: CoverageRule(**{field: box.value() for field, box in boxes.items()})
+        return {  # fields not shown keep the report's default
+            code: self.defaults[code].model_copy(
+                update={field: box.value() for field, box in boxes.items()}
+            )
             for code, boxes in self.boxes.items()
         }

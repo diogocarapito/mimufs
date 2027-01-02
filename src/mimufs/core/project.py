@@ -30,7 +30,7 @@ import tempfile
 import threading
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager, suppress
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from functools import cache
 from pathlib import Path
@@ -58,6 +58,7 @@ from mimufs.core.specs.models import (
     MonthCoverageSlots,
     ReportSpec,
     SclinicoReportSpec,
+    YearSlots,
 )
 from mimufs.core.validation import appointments
 from mimufs.core.validation import messages as M
@@ -76,6 +77,7 @@ from mimufs.core.validation.slots import (
     covered_months,
     expected_slots,
     is_coverage,
+    spared_months,
 )
 
 log = logging.getLogger(__name__)
@@ -586,7 +588,8 @@ class Project:
     def adjustable_reports(self) -> list[MimufReportSpec]:
         """The reports whose months tolerance 01 Projeto › Definições avançadas may change."""
         return [s for s in self._specs.values()
-                if isinstance(s, MimufReportSpec) and isinstance(s.slots, MonthCoverageSlots)
+                if isinstance(s, MimufReportSpec)
+                and isinstance(s.slots, MonthCoverageSlots | YearSlots)
                 and s.slots.adjustable]  # fmt: skip
 
     def coverage_rules(self) -> dict[str, CoverageRule]:
@@ -627,7 +630,7 @@ class Project:
             changes["extra_units"] = units_json(normalise_units(main, extra_units))
         if coverage is not None:
             defaults = {s.code: s.slots.coverage for s in self.adjustable_reports()
-                        if isinstance(s.slots, MonthCoverageSlots)}  # fmt: skip
+                        if isinstance(s.slots, MonthCoverageSlots | YearSlots)}  # fmt: skip
             own = {c: r for c, r in coverage.items() if c in defaults and r != defaults[c]}
             changes["coverage"] = coverage_json(own)
         with self.connect() as con:
@@ -1288,7 +1291,15 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
         return [SlotState(SlotDef(text, text, ctx.years[0], tuple(ctx.months)), status, ids)]
     out = []
     coverage = is_coverage(spec)
-    for slot in expected_slots(spec, ctx):
+    slots = expected_slots(spec, ctx)
+    spared: set[tuple[str, str]] = set()  # (unit, month) no longer needed: min_months met
+    if coverage:
+        for unit in {s.unit for s in slots}:
+            mine = [f for f in files if not unit or f.unit == unit]
+            done = {m for f in mine for m in covered_months(spec, f.months, ctx)}
+            in_unit = [s for s in slots if s.unit == unit]
+            spared |= {(unit, m) for m in spared_months(spec, ctx, in_unit, done)}
+    for slot in slots:
         if coverage:
             # quarters/months of a coverage report: filled by whichever files cover its months
             covering = [
@@ -1299,8 +1310,11 @@ def _slot_states(spec: ReportSpec, files: Sequence[FileRecord], ctx: ProjectCtx)
             covered = {m for f in covering for m in covered_months(spec, f.months, ctx)}
             covered &= set(slot.months)
             status = worst((f.status for f in covering), Status.PENDING)
-            if covering and covered != set(slot.months):
+            rest = {m for m in slot.months if (slot.unit, m) not in spared}
+            if covering and not rest <= covered:
                 status = max(status, Status.WARNING)  # partly covered: "incompleto"
+            if not covering and not rest:
+                slot = replace(slot, optional=True)  # a month min_months spares
             out.append(SlotState(slot, status, tuple(f.file_id for f in covering)))
             continue
         in_slot = [f for f in files if slot.key in f.slot_keys]

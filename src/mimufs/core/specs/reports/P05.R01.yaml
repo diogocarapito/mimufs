@@ -11,11 +11,16 @@ required: false
 purpose: Consultas por código ICPC (episódios), por médico. Sem identificação de utentes.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Ano = {ano} (ou Mês = os meses do período, numa ou mais extrações); Médico Consulta = (ver nota); restantes páginas = Total.
+- Ano = {ano} (ou Mês = os meses do período, numa ou mais extrações; bastam 6 meses, quantos em «01 Projeto › Definições avançadas»); Médico Consulta = (ver nota); restantes páginas = Total.
 - Exporte para Excel.
 slots:
   kind: year
-  note: Um ficheiro com Ano = AAAA, ou ficheiros com Mês = AAAA-MM que juntos cubram o ano (Diogo, 2026-12-14).
+  # by Mês files, 6 months of each year suffice; each project may change it in 01 Projeto ›
+  # Definições avançadas (Diogo, 2027-01-02)
+  adjustable: true
+  coverage:
+    min_months: 6
+  note: Um ficheiro com Ano = AAAA, ou ficheiros com Mês = AAAA-MM que cubram pelo menos 6 meses do ano (ajustável em «01 Projeto › Definições avançadas»); os meses sem dados são indicados, mas não impedem de continuar.
 pages_expect:
   Grupo Etário 7: Total
   Sexo: Total

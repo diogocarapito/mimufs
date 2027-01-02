@@ -153,6 +153,10 @@ class CoverageRule(_Model):
     #: Months after the period's end that are accepted with a warning (V04.after_period, it can
     #: be acknowledged); each stands in for the same month a year earlier
     after: int = Field(0, ge=0, le=11)
+    #: Year reports (``kind: year``) by Mês files: the months of each year of the period that
+    #: suffice (0: every month); the rest show as information, not as missing (P05.R01;
+    #: Diogo, 2027-01-02)
+    min_months: int = Field(0, ge=0, le=12)
 
 
 class MonthCoverageSlots(_SlotsBase):
@@ -170,9 +174,21 @@ class MonthCoverageSlots(_SlotsBase):
 
 
 class YearSlots(_SlotsBase):
-    """One file for the project year."""
+    """One file for the project year (``Ano``), or ``Mês`` files that together cover it, or at
+    least ``coverage.min_months`` of its months."""
 
     kind: Literal["year"]
+    #: only ``min_months`` applies to a year report
+    coverage: CoverageRule = Field(default_factory=CoverageRule)
+    #: the project may change ``coverage`` in 01 Projeto › Definições avançadas
+    adjustable: bool = False
+
+    @model_validator(mode="after")
+    def _only_min_months(self) -> YearSlots:
+        rule = self.coverage
+        if rule.before or rule.optional_last or rule.after:
+            raise ValueError("a year report's coverage only takes min_months")
+        return self
 
 
 class ValuesSlots(_SlotsBase):

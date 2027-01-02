@@ -13,8 +13,9 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import re
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -55,6 +56,17 @@ def set_filter(rows: RowsT, old: str, new: str) -> RowsT:
     text = str(rows[f][0])
     assert old in text, (old, text)
     rows[f][0] = text.replace(old, new)
+    return rows
+
+
+def set_months(rows: RowsT, year: int, months: Iterable[int]) -> RowsT:
+    """The filter's «Mês = …» list, to these months of ``year`` only."""
+    f, _, _ = _layout(rows)
+    listed = ", ".join(f"{year}-{m:02d}" for m in sorted(months, reverse=True))
+    text = str(rows[f][0])
+    new = re.sub(rf"Mês = {year}-\d{{2}}(?:, {year}-\d{{2}})*", f"Mês = {listed}", text)
+    assert new != text, text
+    rows[f][0] = new
     return rows
 
 
@@ -509,6 +521,22 @@ def generate_scenarios(out_dir: Path) -> dict[str, Scenario]:
                 r, f" E ({{Unidade Funcional / Polo Hospitalar}} = {mf.UNIT})", ""
             ),
         ),
+    )
+    # P05.01.L02: 6 months of the period suffice; fewer are missing months (Diogo, 2027-01-02)
+    b.add(
+        "S01_risk_six_months",
+        "P05.01.L02",
+        [],
+        mutate=(f"{y}-01..12", lambda r: set_months(r, y, range(1, 7))),
+    )
+    b.add(
+        "S01_risk_five_months",
+        "P05.01.L02",
+        [("S01", W)],
+        mutate=(f"{y}-01..12", lambda r: set_months(r, y, range(1, 6))),
+        contains=[
+            f"Meses sem dados: Jun {y}, Jul {y}, Ago {y}, Set {y}, Out {y}, Nov {y}, Dez {y}."
+        ],
     )
     b.add(  # P05.01.L02 has no Páginas: the unit is only in its column (Diogo, 2026-12-12)
         "V13_unit_only_in_column",

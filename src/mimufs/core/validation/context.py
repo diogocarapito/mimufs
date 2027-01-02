@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 
 from mimufs.core import period
 from mimufs.core.period import Period
-from mimufs.core.specs.models import CoverageRule, MimufReportSpec, MonthCoverageSlots
+from mimufs.core.specs.models import CoverageRule, MimufReportSpec, MonthCoverageSlots, YearSlots
 
 
 def norm_text(value: str) -> str:
@@ -32,7 +32,7 @@ class ProjectCtx:
 
     def coverage_rule(self, spec: MimufReportSpec) -> CoverageRule:
         """How far the report's months may sit from the period, for this project."""
-        if not isinstance(spec.slots, MonthCoverageSlots):
+        if not isinstance(spec.slots, MonthCoverageSlots | YearSlots):
             return CoverageRule()
         own = dict(self.coverage).get(spec.code) if spec.slots.adjustable else None
         return own or spec.slots.coverage

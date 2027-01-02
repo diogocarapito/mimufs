@@ -363,9 +363,9 @@ RECHECK_REPORT = "A verificar {name}…"
 ADVANCED_SHOW = "Definições avançadas ▸"
 ADVANCED_HIDE = "Definições avançadas ▾"
 ADVANCED_BODY = (
-    "Quanto os meses de cada relatório se podem afastar do período do projeto, para se ajustar "
-    "à situação deste projeto. Ao guardar, as verificações de «02 Extração e importação» são "
-    "repetidas."
+    "Quanto os meses de cada relatório se podem afastar do período do projeto, e quantos "
+    "bastam, para se ajustar à situação deste projeto. Ao guardar, as verificações de "
+    "«02 Extração e importação» são repetidas."
 )
 COVERAGE_REPORT = "{title} · {code}"
 COVERAGE_MONTHS = " meses"
@@ -384,6 +384,12 @@ COVERAGE_AFTER_HELP = (
     "Cada um conta pelo mesmo mês do período, um ano antes. O aviso permite continuar "
     "(«Continuar mesmo assim»)."
 )
+COVERAGE_MIN = "Meses que bastam"
+COVERAGE_MIN_HELP = (
+    "Com pelo menos estes meses do período (de cada ano, num relatório anual) o relatório fica "
+    "completo; os meses sem dados são indicados, mas não impedem de continuar."
+)
+COVERAGE_MIN_ALL = "todos os meses"
 COVERAGE_RESET = "Repor predefinições"
 SAVE_WHILE_BUSY = "Espere que a importação ou a construção do dataset termine e guarde de novo."
 PROJECT_FOLDER = "Pasta: {path}"

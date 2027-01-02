@@ -17,11 +17,18 @@ from mimufs.core.specs.models import (
     MimufReportSpec,
     MonthCoverageSlots,
     ValuesSlots,
+    YearSlots,
 )
 from mimufs.core.validation import messages as M
 from mimufs.core.validation.checks import id_counts
 from mimufs.core.validation.result import Status
-from mimufs.core.validation.slots import covered_months, months_before, optional_months, shifted
+from mimufs.core.validation.slots import (
+    covered_months,
+    months_before,
+    months_needed,
+    optional_months,
+    shifted,
+)
 
 STATUS_PT = {
     Status.PENDING: "Por importar",
@@ -94,13 +101,18 @@ def build_card(project: Project, state: ReportState) -> InfoCard:
     expected = sorted({m for s in state.slots for m in s.slot.months})
     rows.append(("Período", _period(months, expected)))
     slots = spec.slots
-    if isinstance(slots, MonthCoverageSlots) and slots.adjustable:
+    if isinstance(slots, MonthCoverageSlots | YearSlots) and slots.adjustable:
         ctx = project.ctx
         covered = {m for f in state.files for m in covered_months(spec, f.months, ctx)}
         spare = set(optional_months(spec, ctx))
         required = [m for m in expected if m not in spare]
         gaps = [m for m in required if m not in covered]
         text = f"{len(required) - len(gaps)} de {len(required)}"
+        minimum = ctx.coverage_rule(spec).min_months
+        if minimum and isinstance(slots, YearSlots) and len(ctx.years) > 1:
+            text += f" (bastam {minimum} por ano)"
+        elif minimum:
+            text += f" (bastam {months_needed(spec, ctx, required)})"
         if spare:
             extra = sum(m in covered for m in spare)
             text += f" (+ {extra} de {len(spare)} opcionais)"

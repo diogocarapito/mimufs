@@ -11,12 +11,17 @@ required: false
 purpose: Nível de risco de diabetes por utente.
 instructions:
 - 'TODO (Diogo): caminho exato no menu do MIM@UF.'
-- Mês = todos os meses do período ({periodo}), numa só extração; Unidade Funcional = {unidade}; Tipo Risco = diabetes.
+- Mês = todos os meses do período ({periodo}), numa só extração (bastam 6 meses, quantos em «01 Projeto › Definições avançadas»); Unidade Funcional = {unidade}; Tipo Risco = diabetes.
 - Exporte para Excel.
 slots:
   kind: month_coverage
   months: all
-  note: 'Uma extração cujo filtro lista vários meses. O exemplo lista jan–nov: avisar (🟠) se faltar algum mês.'
+  # 6 months of the period suffice; each project may change it in 01 Projeto › Definições
+  # avançadas (Diogo, 2027-01-02)
+  adjustable: true
+  coverage:
+    min_months: 6
+  note: 'Uma extração cujo filtro lista vários meses; bastam 6 meses do período (ajustável em «01 Projeto › Definições avançadas»). Os meses sem dados são indicados, mas não impedem de continuar.'
 no_pages: true
 metadata:
   # keys of the metadata block in a complete export (check V13), from the real headers
