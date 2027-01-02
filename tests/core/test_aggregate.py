@@ -325,6 +325,38 @@ def test_xlsx_export(built: Built) -> None:
         wb.close()
 
 
+def test_csv_export(built: Built, tmp_path: Path) -> None:
+    """One UTF-8 (BOM) CSV per table; names only when asked; other files left alone."""
+    folder = A.export_csv(built.project)
+    assert folder == built.project.exports_dir / A.CSV_FOLDER
+    assert sorted(p.name for p in folder.iterdir()) == sorted(f"{t.name}.csv" for t in A.TABLES)
+    raw = (folder / "patients.csv").read_bytes()
+    assert raw.startswith(b"\xef\xbb\xbf")  # Excel reads the accents
+    patients = pl.read_csv(folder / "patients.csv", infer_schema_length=0)
+    assert "dem_nome" not in patients.columns
+    assert "icpc_T90" in patients.columns
+    assert patients.height == built.table("patients").height
+    terms = pl.read_csv(folder / "data_dictionary.csv")["coluna"].to_list()
+    assert "dem_nome" not in terms
+    for table in A.TABLES:  # every table reads back with its rows and columns
+        frame = pl.read_csv(folder / f"{table.name}.csv", infer_schema_length=0)
+        dropped = int(table.name == "data_dictionary")  # the dem_nome row
+        assert frame.height == built.table(table.name).height - dropped, table.name
+
+    other = tmp_path / "mine"
+    other.mkdir()
+    (other / "notas.txt").write_text("fica")
+    assert A.export_csv(built.project, other, include_names=True) == other
+    assert (other / "notas.txt").read_text() == "fica"
+    assert "dem_nome" in pl.read_csv(other / "patients.csv", infer_schema_length=0).columns
+    assert not [p for p in other.iterdir() if p.name.startswith(".")]  # no temporary files
+
+
+def test_csv_flattens_list_columns() -> None:
+    frame = pl.DataFrame({"utente": ["1", "2"], "med": [["a", "b"], []]})
+    assert A._flat(frame)["med"].to_list() == ["a; b", ""]
+
+
 def test_sheet_names_split_long_tables() -> None:
     assert A._sheet_names("Prescrições", 10) == ["Prescrições"]
     names = A._sheet_names("Novos problemas por ICPC x", 3 * A.XLSX_MAX_ROWS)

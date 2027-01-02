@@ -4,7 +4,8 @@ placeholder (PRD §6.6.1, not built yet).
 "Construir dataset" runs ``core.aggregate.build_dataset`` in a worker (progress bar, cooperative
 "Cancelar"), then shows the build: when it was made (and whether files changed since), the
 tables built (one opens as a preview), the dataset summary, the join diagnostics (J01–J04) and
-"Exportar para Excel…" (also in a worker).
+"Exportar para Excel…" (also in a worker). «Opções de programador ▸», folded, exports to a
+place of the user's choice as .xlsx or as one .csv per table (``core.aggregate.export_csv``).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QFileDialog,
     QFrame,
     QGridLayout,
     QHBoxLayout,
@@ -41,6 +43,8 @@ from mimufs.gui.workers import Worker, WorkerPool
 
 #: opens a folder in the system's file manager (a local action, no network)
 FolderOpener = Callable[[Path], object]
+#: asks where a developer export goes: (kind "csv" or "xlsx", suggested path) -> path or None
+PathAsker = Callable[[QWidget, str, Path], Path | None]
 ROLE_NAME = Qt.ItemDataRole.UserRole  # the table's name, on each cell of the tables list
 
 
@@ -62,6 +66,21 @@ def percent(value: float) -> str:
     return f"{value:.1f}".replace(".", ",") + " %"
 
 
+def ask_export_path(parent: QWidget, kind: str, suggested: Path) -> Path | None:
+    """The save dialog of a developer export. CSV: a folder, the files go in its
+    ``agregacao_csv/``; XLSX: the workbook's file name."""
+    if kind == "csv":
+        chosen = QFileDialog.getExistingDirectory(parent, S.AGG_DEV_CSV_DIALOG,
+                                                  str(suggested.parent))  # fmt: skip
+        return Path(chosen) / agg.CSV_FOLDER if chosen else None
+    chosen, _ = QFileDialog.getSaveFileName(parent, S.AGG_DEV_XLSX_DIALOG, str(suggested),
+                                            S.AGG_DEV_XLSX_FILTER)  # fmt: skip
+    if not chosen:
+        return None
+    path = Path(chosen)
+    return path if path.suffix.lower() == ".xlsx" else path.with_name(path.name + ".xlsx")
+
+
 def open_folder(folder: Path) -> bool:
     return QDesktopServices.openUrl(QUrl.fromLocalFile(str(folder)))
 
@@ -81,6 +100,10 @@ class BuildPage(QWidget):
         self.workers = workers
         self.is_busy = is_busy
         self.open_folder: FolderOpener = open_folder
+        self.ask_path: PathAsker = ask_export_path
+        self.dev_open = False  # «Opções de programador» unfolded (kept across rebuilds)
+        self.dev_toggle: QPushButton | None = None
+        self.dev_buttons: dict[str, QPushButton] = {}
         self.result: agg.BuildResult | None = None
         self.running: str | None = None  # "build" or "export"
         self.cancel_event = threading.Event()
@@ -126,6 +149,8 @@ class BuildPage(QWidget):
         clear(self.content)
         self.build_button = self.export_button = self.folder_button = None
         self.names_box = None
+        self.dev_toggle = None
+        self.dev_buttons = {}
         self.table_list = None
         self.preview = None
         self.preview_holder = None
@@ -188,9 +213,37 @@ class BuildPage(QWidget):
             self.folder_button.clicked.connect(self.show_in_folder)
             row.addWidget(self.folder_button)
             lay.addLayout(row)
+        self._developer()
         self._tables(result)
         self._summary(result)
         self._diagnostics(result)
+
+    def _developer(self) -> None:
+        """«Opções de programador ▸»: the dataset as .csv (one file per table) or .xlsx, saved
+        where the user chooses. Folded by default."""
+        self.dev_toggle = QPushButton(S.AGG_DEV_HIDE if self.dev_open else S.AGG_DEV_SHOW)
+        self.dev_toggle.setProperty("variant", "link")
+        self.dev_toggle.clicked.connect(self._toggle_developer)
+        row = QHBoxLayout()
+        row.addWidget(self.dev_toggle)
+        row.addStretch(1)
+        self.content.addLayout(row)
+        if not self.dev_open:
+            return
+        self.content.addWidget(label(S.AGG_DEV_BODY, "small", wrap=True))
+        buttons = QHBoxLayout()
+        for kind, text in (("csv", S.AGG_DEV_CSV), ("xlsx", S.AGG_DEV_XLSX)):
+            button = QPushButton(text)
+            button.clicked.connect(lambda _c=False, k=kind: self.start_dev_export(k))
+            buttons.addWidget(button)
+            self.dev_buttons[kind] = button
+        buttons.addStretch(1)
+        self.content.addLayout(buttons)
+
+    def _toggle_developer(self) -> None:
+        self.dev_open = not self.dev_open
+        self.show_result(self.result)
+        self.layout_changed.emit()
 
     def _tables(self, result: agg.BuildResult) -> None:
         lay = self.content
@@ -345,13 +398,30 @@ class BuildPage(QWidget):
     # ----------------------------------------------------------------------- export
 
     def start_export(self) -> None:
+        self._export(agg.export_xlsx, None, S.AGG_EXPORT_BUSY)
+
+    def start_dev_export(self, kind: str) -> None:
+        """A developer export: ask where, then write .csv files or an .xlsx there."""
+        if self.running is not None or self.is_busy() or self.result is None:
+            return
+        exports = self.project.exports_dir
+        suggested = exports / (agg.CSV_FOLDER if kind == "csv" else agg.EXPORT_NAME)
+        path = self.ask_path(self, kind, suggested)
+        if path is None:
+            return
+        if kind == "csv":
+            self._export(agg.export_csv, path, S.AGG_DEV_CSV_BUSY)
+        else:
+            self._export(agg.export_xlsx, path, S.AGG_EXPORT_BUSY)
+
+    def _export(self, export: Callable[..., Path], path: Path | None, busy: str) -> None:
         if self.running is not None or self.is_busy() or self.result is None:
             return
         self.note = None
-        worker = Worker(agg.export_xlsx, self.project, include_names=self.include_names,
+        worker = Worker(export, self.project, path, include_names=self.include_names,
                         with_progress=True, fraction=True)  # fmt: skip
         worker.signals.progress.connect(self._progress)
-        self._start("export", S.AGG_EXPORT_BUSY)
+        self._start("export", busy)
         self.workers.start(worker, on_finished=self._exported, on_failed=self._export_failed)
 
     def _exported(self, path: object) -> None:
@@ -367,8 +437,8 @@ class BuildPage(QWidget):
         self.layout_changed.emit()
 
     def show_in_folder(self) -> None:
-        if self.exported is not None:
-            self.open_folder(self.exported.parent)
+        if self.exported is not None:  # a .csv export is a folder: open it, not its parent
+            self.open_folder(self.exported if self.exported.is_dir() else self.exported.parent)
 
     def _names_toggled(self, checked: bool) -> None:
         self.include_names = checked
@@ -395,7 +465,8 @@ class BuildPage(QWidget):
 
     def _enable(self) -> None:
         idle = self.running is None
-        for widget in (self.build_button, self.export_button, self.names_box):
+        for widget in (self.build_button, self.export_button, self.names_box,
+                       *self.dev_buttons.values()):  # fmt: skip
             if widget is not None:
                 widget.setEnabled(idle)
 

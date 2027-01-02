@@ -74,6 +74,7 @@ class FakeCore:
         self.result = RESULT
         self.wait_for_cancel = False
         self.exports: list[bool] = []
+        self.csv_exports: list[tuple[Path | None, bool]] = []
         self.frames: list[tuple[str, int | None]] = []
 
     def can_build(self, _project: Project) -> tuple[bool, list[str]]:
@@ -115,11 +116,26 @@ class FakeCore:
             progress(1.0, "")
         return path or project.folder / "exports" / "agregacao.xlsx"
 
+    def export_csv(
+        self,
+        project: Project,
+        folder: Path | None = None,
+        include_names: bool = False,
+        progress: Callable[[float, str], None] | None = None,
+    ) -> Path:
+        self.csv_exports.append((folder, include_names))
+        if progress is not None:
+            progress(1.0, "")
+        target = folder or project.folder / "exports" / "agregacao_csv"
+        target.mkdir(parents=True, exist_ok=True)
+        return target
+
 
 @pytest.fixture
 def core(monkeypatch: pytest.MonkeyPatch) -> FakeCore:
     fake = FakeCore()
-    for name in ("can_build", "last_build", "build_dataset", "table_frame", "export_xlsx"):
+    for name in ("can_build", "last_build", "build_dataset", "table_frame", "export_xlsx",
+                 "export_csv"):  # fmt: skip
         monkeypatch.setattr(agg, name, getattr(fake, name))
     return fake
 
@@ -337,6 +353,54 @@ def test_export_writes_the_workbook_and_shows_it(
     assert core.exports == [False, True]
 
 
+def test_developer_options_export_csv_and_xlsx_where_asked(
+    qtbot: QtBot, view: ProjectView, core: FakeCore, tmp_path: Path
+) -> None:
+    core.last = RESULT
+    view.refresh()
+    view.select(BUILD)
+    page = view.build_page
+    assert page.dev_toggle is not None
+    assert page.dev_toggle.text() == S.AGG_DEV_SHOW
+    assert not page.dev_buttons  # folded by default
+    page.dev_toggle.click()
+    assert page.dev_toggle is not None
+    assert page.dev_toggle.text() == S.AGG_DEV_HIDE
+    assert {k: b.text() for k, b in page.dev_buttons.items()} == {
+        "csv": S.AGG_DEV_CSV, "xlsx": S.AGG_DEV_XLSX}  # fmt: skip
+    asked: list[tuple[str, Path]] = []
+    answers = {"csv": tmp_path / "out" / agg.CSV_FOLDER, "xlsx": tmp_path / "out" / "d.xlsx"}
+
+    def ask(_parent: QWidget, kind: str, suggested: Path) -> Path | None:
+        asked.append((kind, suggested))
+        return answers.get(kind)
+
+    page.ask_path = ask
+    page.dev_buttons["csv"].click()
+    qtbot.waitUntil(lambda: page.running is None, timeout=10_000)
+    exports = view.project.folder / "exports"
+    assert asked == [("csv", exports / agg.CSV_FOLDER)]
+    assert core.csv_exports == [(answers["csv"], False)]
+    assert page.exported == answers["csv"]
+    assert S.AGG_EXPORTED.format(path=answers["csv"]) in texts(page)
+    opened: list[Path] = []
+    page.open_folder = opened.append
+    assert page.folder_button is not None
+    page.folder_button.click()
+    assert opened == [answers["csv"]]  # the csv folder itself
+    assert page.dev_buttons  # still unfolded after the rebuild
+    page.dev_buttons["xlsx"].click()
+    qtbot.waitUntil(lambda: page.running is None, timeout=10_000)
+    assert asked[-1] == ("xlsx", exports / agg.EXPORT_NAME)
+    assert core.exports == [False]
+    assert page.exported == answers["xlsx"]
+    # a cancelled dialog exports nothing
+    answers.clear()
+    page.dev_buttons["csv"].click()
+    assert page.running is None
+    assert len(core.csv_exports) == 1
+
+
 # ------------------------------------------------------------------------- real core
 
 
@@ -367,3 +431,10 @@ def test_real_build_and_export(
     qtbot.waitUntil(lambda: page.running is None, timeout=120_000)
     assert page.exported == view.project.folder / "exports" / "agregacao.xlsx"
     assert page.exported.is_file()
+    page.dev_open = True
+    page.show_result(page.result)
+    page.ask_path = lambda _p, _k, suggested: suggested
+    page.dev_buttons["csv"].click()
+    qtbot.waitUntil(lambda: page.running is None, timeout=120_000)
+    assert page.exported == view.project.folder / "exports" / agg.CSV_FOLDER
+    assert (page.exported / "patients.csv").is_file()

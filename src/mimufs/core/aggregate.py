@@ -52,6 +52,7 @@ CancelFn = Callable[[], bool]
 #: report code of the join diagnostics in ``issues``
 REPORT_CODE = "AGG"
 EXPORT_NAME = "agregacao.xlsx"
+CSV_FOLDER = "agregacao_csv"  # export_csv: one <table>.csv per table
 KEY = "patient_key"
 ANO = "ano"
 #: personal data: kept in the project database, left out of exports unless asked for
@@ -1370,12 +1371,7 @@ def export_xlsx(project: Project, path: Path | None = None, include_names: bool 
                     progress(min(0.99, (before + rows) / total), message)
 
             tick(0)
-            frame = table_frame(project, table.name)
-            if not include_names:
-                frame = frame.drop([c for c in PII_COLUMNS if c in frame.columns])
-                if table.name == "data_dictionary" and frame.height:
-                    frame = frame.filter(~(pl.col("coluna").is_in(list(PII_COLUMNS))
-                                           & (pl.col("tabela") == "patients")))  # fmt: skip
+            frame = _export_frame(project, table.name, include_names)
             _write_sheets(workbook, table.title, frame, bold, day, tick)
             done += sizes[table.name]
         workbook.close()
@@ -1386,6 +1382,59 @@ def export_xlsx(project: Project, path: Path | None = None, include_names: bool 
     if progress is not None:
         progress(1.0, "Exportação concluída.")
     log.info("dataset exported to xlsx (%d tables)", len(present))
+    return target
+
+
+def _export_frame(project: Project, name: str, include_names: bool) -> pl.DataFrame:
+    """A table as exported: without names (``dem_nome``) unless ``include_names``, and then
+    without their rows in the data dictionary either."""
+    frame = table_frame(project, name)
+    if not include_names:
+        frame = frame.drop([c for c in PII_COLUMNS if c in frame.columns])
+        if name == "data_dictionary" and frame.height:
+            frame = frame.filter(~(pl.col("coluna").is_in(list(PII_COLUMNS))
+                                   & (pl.col("tabela") == "patients")))  # fmt: skip
+    return frame
+
+
+def _flat(frame: pl.DataFrame) -> pl.DataFrame:
+    """CSV holds no nested values: a list column becomes its items joined with "; "."""
+    lists = [c for c, t in frame.schema.items() if isinstance(t, pl.List)]
+    if not lists:
+        return frame
+    return frame.with_columns(pl.col(c).list.eval(pl.element().cast(pl.Utf8)).list.join("; ")
+                              for c in lists)  # fmt: skip
+
+
+def export_csv(project: Project, folder: Path | None = None, include_names: bool = False,
+               progress: ProgressFn | None = None) -> Path:  # fmt: skip
+    """Every dataset table as its own CSV file (``<table>.csv``) in ``folder``
+    (``exports/agregacao_csv/`` by default), for analysis in R, Python or Stata: UTF-8 with a
+    BOM (Excel then reads the accents), comma-separated, ``.`` decimals, ISO dates. Names only
+    with ``include_names``. Each file goes to a temporary name first, then moves into place;
+    other files in the folder are left alone. Returns the folder."""
+    existing = _existing_tables(project)
+    present = [t for t in TABLES if t.name in existing]
+    if not present:
+        raise ValueError("O dataset ainda não foi construído: construa-o antes de exportar.")
+    target = folder or project.exports_dir / CSV_FOLDER
+    target.mkdir(parents=True, exist_ok=True)
+    for n, table in enumerate(present):
+        if progress is not None:
+            progress(n / len(present), f"A exportar «{table.title}»…")
+        frame = _flat(_export_frame(project, table.name, include_names))
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{table.name}-", suffix=".csv", dir=target)
+        os.close(fd)
+        tmp = Path(tmp_name)
+        try:
+            frame.write_csv(tmp, include_bom=True, date_format="%Y-%m-%d")
+            os.replace(tmp, target / f"{table.name}.csv")
+        except BaseException:
+            tmp.unlink(missing_ok=True)
+            raise
+    if progress is not None:
+        progress(1.0, "Exportação concluída.")
+    log.info("dataset exported to csv (%d tables)", len(present))
     return target
 
 
@@ -1436,6 +1485,7 @@ def _write_sheets(workbook: Any, title: str, frame: pl.DataFrame, bold: Any, day
 
 
 __all__ = [
+    "CSV_FOLDER",
     "EXPORT_NAME",
     "PII_COLUMNS",
     "REPORT_CODE",
@@ -1447,6 +1497,7 @@ __all__ = [
     "TableSummary",
     "build_dataset",
     "can_build",
+    "export_csv",
     "export_xlsx",
     "last_build",
     "table_frame",
