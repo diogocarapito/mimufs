@@ -19,6 +19,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 - A Lista de consultas (SClínico) passa a ser opcional: sem ela, o dataset é construído com todos os utentes, mas sem a tabela «Consultas» nem o nº e a data da última consulta por utente; a página de Agregação e o dicionário de dados exportado explicam porquê.
 - Episódios (P05.R01) e Risco de diabetes (P05.01.L02): bastam 6 meses do período; os meses sem dados são indicados, mas o relatório fica completo e não é preciso «Continuar mesmo assim». O número ajusta-se em «01 Projeto › Definições avançadas».
 - Agregação: em «Opções de programador» o dataset pode ser exportado em .csv (um ficheiro por tabela, UTF-8) ou em .xlsx, para a pasta que escolher.
+- Na barra de cima, o projeto aberto é identificado pelo médico e depois pela unidade e o período (em vez do nome do ficheiro).
 - Em «Projetos», cada projeto tem como título o médico, com a unidade e o período por baixo, e a pasta sugerida para um projeto novo começa pelo nome do médico: vários médicos da mesma USF distinguem-se à primeira vista e não partilham a mesma pasta.
 - Medicamentos (P06.01.01.L03): os ficheiros podem começar antes do período e os últimos 3 meses do período deixam de ser obrigatórios (em vez de «bastam 9 dos 12 meses»).
 - «01 Projeto › Definições avançadas»: ajuste a cada projeto quantos meses antes do início são aceites, quantos dos últimos meses não são obrigatórios e quantos meses depois do fim são aceites com aviso.

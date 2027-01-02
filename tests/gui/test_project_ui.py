@@ -31,7 +31,7 @@ from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import RecentCard, card_texts
-from mimufs.gui.main_window import MainWindow
+from mimufs.gui.main_window import MainWindow, project_heading
 from mimufs.gui.new_project import NewProjectPage, NewProjectView, StartDialog
 from mimufs.gui.password_dialog import PasswordDialog
 from mimufs.gui.project_view import ROLE, ProjectView
@@ -522,6 +522,40 @@ def test_icpc_codes_are_copied(window: MainWindow, tmp_path: Path) -> None:
     assert view.report_page.copy_buttons[2].text() == S.COPIED
 
 
+@pytest.mark.parametrize(
+    ("doctor", "heading"),
+    [
+        ("ANA SOUSA: M 01234", "ANA SOUSA · USF Exemplo · 2024"),
+        ("Ana Sousa", "Ana Sousa · USF Exemplo · 2024"),
+        ("", "USF Exemplo · 2024"),
+    ],
+)
+def test_project_heading(doctor: str, heading: str) -> None:
+    info = ProjectInfo(unit="USF Exemplo", doctor=doctor, periods=(Period.year(2024),))
+    assert project_heading(info) == heading
+
+
+def test_title_bar_names_the_doctor_then_the_unit(
+    qtbot: QtBot, window: MainWindow, tmp_path: Path
+) -> None:
+    view = open_project(window, tmp_path / "p")
+    name = window.title_bar.project_name
+    assert name.text() == f"MEDICO SINTETICO UM · {mf.UNIT} · {mf.YEAR}"
+    assert mf.PROJECT_DOCTOR in name.toolTip()  # the whole name, and where the file is
+    assert view.project.db_path.name in name.toolTip()
+    name.resize(60, name.height())  # a long name shrinks (elided) instead of widening the bar
+    assert name.minimumSizeHint().width() <= 80
+    name.grab()  # paints the elided text
+    view.select(("project",))
+    view.project_page.doctor.setText("")
+    view.project_page.save.click()
+    qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
+    assert name.text() == INFO.title  # no doctor: the unit and period only
+    window.go_home()
+    assert name.text() == S.NO_PROJECT
+    assert name.toolTip() == ""
+
+
 def test_edit_project_info_revalidates(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:
@@ -667,7 +701,7 @@ def test_recent_projects(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> No
     assert f"{INFO.title} · Teste" in texts
     card.clicked.emit(card.entry.path)
     assert window.pages.currentWidget() is window.view
-    assert window.title_bar.project_name.text().endswith(".mimufs")
+    assert window.title_bar.project_name.text() == f"MEDICO SINTETICO UM · {INFO.title}"
 
 
 @pytest.mark.parametrize(

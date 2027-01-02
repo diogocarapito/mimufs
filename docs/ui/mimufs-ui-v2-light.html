@@ -634,7 +634,7 @@ class Component extends DCLogic {
     ].map((r) => ({ ...r, open: () => this.setState({ screen: 'project', project: r.p, sel: 'p10l01' }) }));
     return {
       isHome: screen === 'home', isProject: screen !== 'home',
-      projFile: screen === 'home' ? 'Nenhum projeto aberto' : (pj.unidade.replace(/\s+/g, '_') + '_' + pj.ano + '.mimufs'),
+      projFile: screen === 'home' ? 'Nenhum projeto aberto' : [pj.medico, pj.unidade, pj.ano].filter(Boolean).join(' · '),
       projTitle: pj.unidade + ' · ' + pj.ano, projDoctor: pj.medico, projDesc: pj.descricao, hasDesc: !!pj.descricao,
       recents,
       dialog: this.state.dialog,

@@ -15,7 +15,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFrame,
     QHBoxLayout,
-    QLabel,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -28,7 +27,7 @@ from PySide6.QtWidgets import (
 from mimufs import update
 from mimufs.core.dictionaries import Dictionaries
 from mimufs.core.discover import Discovery, DiscoveryCancelled, discover
-from mimufs.core.project import Project, ProjectError, ProjectInfo
+from mimufs.core.project import Project, ProjectError, ProjectInfo, doctor_display
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
 from mimufs.gui.home import HomePage
@@ -39,8 +38,16 @@ from mimufs.gui.remove_project import RemoveProjectDialog, describe, move_to_tra
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.theme.palette import TOKENS, ThemeName, apply_theme, current_theme, effective_theme
 from mimufs.gui.update_dialog import UpdateDialog, UpdateNotice
+from mimufs.gui.widgets import ElidedLabel
 from mimufs.gui.workers import Worker, WorkerPool, install_gc_guard
 from mimufs.settings import RecentProject, SettingsStore, data_dir
+
+
+def project_heading(info: ProjectInfo) -> str:
+    """The open project in the title bar: «ANA SOUSA · USF Exemplo · 2024», the doctor first
+    (as on the recent cards: several doctors of one unit keep look-alike projects), without the
+    professional number. No doctor: «USF Exemplo · 2024»."""
+    return " · ".join(x for x in (doctor_display(info.doctor), info.title) if x)
 
 
 class TitleBar(QFrame):
@@ -56,7 +63,7 @@ class TitleBar(QFrame):
         self.app_name.setObjectName("AppName")
         self.app_name.setCursor(Qt.CursorShape.PointingHandCursor)
         self.app_name.setFlat(True)
-        self.project_name = QLabel(S.NO_PROJECT)
+        self.project_name = ElidedLabel(S.NO_PROJECT)
         self.project_name.setObjectName("ProjectName")
         self.update_notice = UpdateNotice()
 
@@ -75,6 +82,10 @@ class TitleBar(QFrame):
         layout.addSpacing(4)
         layout.addWidget(self.theme_button)
         layout.addWidget(self.settings_button)
+
+    def set_project(self, text: str, tooltip: str = "") -> None:
+        self.project_name.setText(text)
+        self.project_name.setToolTip(tooltip)
 
     def apply_theme(self, theme: ThemeName) -> None:
         t = TOKENS[theme]
@@ -165,7 +176,7 @@ class MainWindow(QMainWindow):
     def go_home(self) -> None:
         self._drop_new_view()  # a project not created yet is simply dropped
         self.pages.setCurrentWidget(self.home)
-        self.title_bar.project_name.setText(S.NO_PROJECT)
+        self.title_bar.set_project(S.NO_PROJECT)
         self.refresh_home()
 
     def new_project(self) -> StartDialog:
@@ -238,7 +249,7 @@ class MainWindow(QMainWindow):
         self.new_view = view
         self.pages.addWidget(view)
         self.pages.setCurrentWidget(view)
-        self.title_bar.project_name.setText(S.NEW_PROJECT_TITLE)
+        self.title_bar.set_project(S.NEW_PROJECT_TITLE)
         return view
 
     def _create_project(self, info: ProjectInfo, folder: Path) -> Project | None:
@@ -301,7 +312,6 @@ class MainWindow(QMainWindow):
         self.view.progress_changed.connect(self._remember)
         self.pages.addWidget(self.view)
         self.pages.setCurrentWidget(self.view)
-        self.title_bar.project_name.setText(project.db_path.name)
         self._remember(self.view.progress)
         return self.view
 
@@ -345,9 +355,13 @@ class MainWindow(QMainWindow):
         self.go_home()
 
     def _remember(self, progress: str) -> None:
+        """Keep the recent card and the title bar up to date (phase 01 may rename the doctor
+        or the unit: the view refreshes, and says so, after every save)."""
         if self.project is None:
             return
         info = self.project.info
+        tooltip = "\n".join(x for x in (info.doctor, display_path(self.project.db_path)) if x)
+        self.title_bar.set_project(project_heading(info), tooltip)
         self.store.remember_project(
             RecentProject(
                 path=str(self.project.db_path),
