@@ -421,6 +421,13 @@ def test_step_bar_scopes_the_left_bar(window: MainWindow, tmp_path: Path) -> Non
     visible = [k for k, item in view.items.items() if not item.isHidden()]
     assert visible == view.substeps("02")
     assert view.drop_box.isVisible()  # "Importar tudo" only in 02
+    # no project header and no phase title: the left bar starts with «Importar tudo»
+    side = view.drop_box.parentWidget()
+    assert side is not None
+    side_layout = side.layout()
+    assert side_layout is not None
+    assert side_layout.itemAt(0).widget() is view.drop_box
+    assert view.drop_box.geometry().top() <= 12
     view.stepbar.items["03"].clicked.emit("03")
     assert view.current == view.substeps("03")[0]
     assert [k for k, item in view.items.items() if not item.isHidden()] == view.substeps("03")
@@ -496,7 +503,7 @@ def test_edit_project_info_revalidates(
     assert not view.project_page.save.isEnabled()
     qtbot.waitUntil(lambda: not view.busy, timeout=60_000)
     assert view.states["P01.01.L03"].status is Status.ERROR
-    assert view.title.text().startswith("USF Outra")
+    assert view.project.info.unit == "USF Outra"
     assert view.project_page.saved.text() == S.SAVED_RECHECKED.format(n=1, s="")
     assert view.project_page.save.isEnabled()
     assert not view.import_holder.isVisible()
@@ -579,8 +586,6 @@ def test_project_page_edits_units_and_orientadores(
     info = view.project.info
     assert info.units == (mf.UNIT, OTHER_UNIT)
     assert info.orientadores == (Orientador(mf.PROJECT_DOCTOR), Orientador(mf.DOCTORS[1], False))
-    assert view.units.text() == S.PROJECT_UNITS.format(others=OTHER_UNIT)
-    assert view.orientador.text() == S.PROJECT_ORIENTADOR.format(name=mf.PROJECT_DOCTOR)
     # each unit needs its own extractions, shown under the unit's name
     view.select(("report", "P01.01.L03"))
     state = view.states["P01.01.L03"]

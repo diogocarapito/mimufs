@@ -200,7 +200,6 @@ QPushButton[variant="link"] {{
 QPushButton[variant="danger"] {{ color: {err}; }}
 
 #Sidebar {{ background: {chrome}; border-right: 1px solid {border}; }}
-#ProjectHeader {{ border-bottom: 1px solid {border}; }}
 QTreeWidget#PhaseNav {{
     background: transparent; border: none; outline: none; color: {text}; font-size: 14px;
     selection-background-color: {panel}; selection-color: {strong};
@@ -224,7 +223,6 @@ QTreeWidget#PhaseNav::branch {{ background: transparent; }}
 #StepState[state="warn"] {{ color: {warn}; }}
 #StepState[state="err"] {{ color: {err}; }}
 #StepLine {{ background: {border}; }}
-#SidebarPhase {{ font-family: "{mono}"; font-size: 11px; font-weight: 600; color: {muted}; }}
 
 #TopBar {{ border-bottom: 1px solid {border}; }}
 #Breadcrumb {{ font-family: "{mono}"; font-size: 13px; color: {muted}; }}

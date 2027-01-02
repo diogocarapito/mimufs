@@ -193,7 +193,6 @@ CREATE_PROJECT = "Criar projeto ›"
 CREATE_FAILED = "Não foi possível criar o projeto"
 
 # Project view: phases and navigation
-PROJECT_KICKER = "PROJETO"
 # The step bar: each phase shows icon + colour + one of these labels (CLAUDE.md rule 7)
 PHASE_STATE = {
     "ok": "Concluído",
@@ -203,9 +202,6 @@ PHASE_STATE = {
     "locked": "Bloqueado",
 }
 PHASE_STEPS_TITLE = "Passos do projeto"
-PROJECT_DOCTOR = "Médico: {doctor}"
-PROJECT_ORIENTADOR = "Orientador: {name}"
-PROJECT_UNITS = "+ {others}"
 PHASES = (
     ("01", "Projeto"),
     ("02", "Extração & Importação"),

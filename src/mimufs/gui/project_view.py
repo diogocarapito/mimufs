@@ -127,30 +127,14 @@ class ProjectView(QWidget):
         side.setObjectName("Sidebar")
         side.setFixedWidth(296)
         lay = QVBoxLayout(side)
-        lay.setContentsMargins(0, 0, 0, 0)
+        # no project header or phase title: the title bar and the step bar already show them
+        lay.setContentsMargins(0, 8, 0, 0)
         lay.setSpacing(0)
-        header = QFrame()
-        header.setObjectName("ProjectHeader")
-        head = QVBoxLayout(header)
-        head.setContentsMargins(16, 16, 16, 14)
-        head.setSpacing(2)
-        head.addWidget(label(S.PROJECT_KICKER, "kicker"))
-        self.title = label("", "h3")
-        self.units = label("", "small", wrap=True)
-        self.doctor = label("", "small")
-        self.orientador = label("", "small", wrap=True)
-        self.description = label("", "small", wrap=True)
-        for widget in (self.title, self.units, self.doctor, self.orientador, self.description):
-            head.addWidget(widget)
-        lay.addWidget(header)
-        self.phase_label = label("", name="SidebarPhase")
-        self.phase_label.setContentsMargins(16, 14, 16, 6)
-        lay.addWidget(self.phase_label)
         self.drop = DropZone(S.SIDEBAR_DROP_TITLE, S.SIDEBAR_DROP_SUBTITLE, compact=True)
         self.drop.paths_dropped.connect(lambda paths: self.import_paths(paths, ""))
         drop_box = QWidget()
         drop_lay = QVBoxLayout(drop_box)
-        drop_lay.setContentsMargins(12, 0, 12, 8)
+        drop_lay.setContentsMargins(12, 4, 12, 8)
         drop_lay.addWidget(self.drop)
         self.drop_box = drop_box
         lay.addWidget(drop_box)
@@ -328,16 +312,6 @@ class ProjectView(QWidget):
 
     def refresh(self) -> None:
         """Re-read the project and update every visible part."""
-        info = self.project.info
-        self.title.setText(info.title)
-        self.doctor.setText(S.PROJECT_DOCTOR.format(doctor=info.doctor) if info.doctor else "")
-        self.orientador.setText(
-            S.PROJECT_ORIENTADOR.format(name=info.orientador) if info.orientador else ""
-        )
-        others = " · ".join(u.name for u in info.extra_units)
-        self.units.setText(S.PROJECT_UNITS.format(others=others) if others else "")
-        self.units.setVisible(bool(others))
-        self.description.setText(info.description)
         self.states = self.project.overview()
         states = list(self.states.values())
         self.gate_passes = all(s.passes for s in states) and any(s.files for s in states)
@@ -440,7 +414,6 @@ class ProjectView(QWidget):
             for row in rows:
                 row.setHidden(phase != number)
         self.stepbar.set_current(number)
-        self.phase_label.setText(f"{number} · {dict(S.PHASES)[number]}".upper())
         self.drop_box.setVisible(number == IMPORT)
         self.counts.setVisible(number == IMPORT)
 

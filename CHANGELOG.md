@@ -40,6 +40,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Alterado
 
+- A barra lateral de um projeto começa logo pelo conteúdo do passo (em 02, pela zona «Importar tudo»): saíram o bloco do projeto (unidade, médico, orientador, descrição) e o título do passo, que já estão na barra de título e na barra de passos.
 - O passo 05 passa a ser «Cálculos» (LDL por Friedewald, SCORE2, doença renal crónica, IMC); o mapeamento dos tipos de consulta passa para 03 Agregação.
 - Os relatórios de um só mês (Inscritos, Problemas, Top problemas, Análises…) aceitam qualquer mês do período, não só o último: já não aparece «não é um dos meses pedidos».
 - «Flag Médico Família: Médico Família» é aceite em todos os relatórios (por exemplo, Medicação por utente), além de «Total».
