@@ -15,6 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
+- «Enfermeiro de Família» diferente de Total: o aviso passa a ter «Continuar mesmo assim», que aceita o ficheiro (em geral um só enfermeiro acompanha a lista do médico) e dá o relatório por concluído. Continua a não impedir de avançar.
 - A Lista de consultas (SClínico) passa a ser opcional: sem ela, o dataset é construído com todos os utentes, mas sem a tabela «Consultas» nem o nº e a data da última consulta por utente; a página de Agregação e o dicionário de dados exportado explicam porquê.
 - Episódios (P05.R01) e Risco de diabetes (P05.01.L02): bastam 6 meses do período; os meses sem dados são indicados, mas o relatório fica completo e não é preciso «Continuar mesmo assim». O número ajusta-se em «01 Projeto › Definições avançadas».
 - Agregação: em «Opções de programador» o dataset pode ser exportado em .csv (um ficheiro por tabela, UTF-8) ou em .xlsx, para a pasta que escolher.

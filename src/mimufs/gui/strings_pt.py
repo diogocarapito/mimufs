@@ -454,6 +454,10 @@ MISSING_WHY = (
 )
 REPORT_ISSUES = "AVISOS DO RELATÓRIO"
 ACK_NOTE = "Estes avisos não impedem o uso dos dados, mas têm de ser confirmados para continuar."
+ACK_NOTE_NOTICE = (
+    "Estes avisos não impedem de continuar; «Continuar mesmo assim» aceita o ficheiro como está "
+    "e dá o relatório por concluído."
+)
 EXPECTED_METADATA = "O FICHEIRO EXPORTADO DEVE TER"
 EXPECTED_TITLE = "Nome do relatório (1.ª linha)"
 EXPECTED_FILTER = "Filtro do relatório (os parâmetros pedidos)"

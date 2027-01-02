@@ -22,6 +22,7 @@ from mimufs.core.validation.context import ProjectCtx
 from mimufs.core.validation.result import Issue, Status, worst
 from mimufs.core.validation.set_checks import ReportFile, check_report
 from mimufs.core.validation.slots import expected_slots
+from tests.core.test_slot_scopes import set_page
 from tests.fixtures import make_fixtures as mf
 from tests.fixtures.broken import Scenario
 
@@ -355,7 +356,8 @@ def test_one_nurse_page_warns_but_never_blocks(
     tmp_path: Path, broken_scenarios: dict[str, Scenario], name: str, code: str, rule: str
 ) -> None:
     """Enfermeiro de Família: ENF (not Total): 🟠, but phase 02 can be left without
-    «Continuar mesmo assim» (Diogo, 2026-12-29)."""
+    «Continuar mesmo assim» (Diogo, 2026-12-29); the button still accepts it, and a different
+    file asks again (2027-01-02)."""
     info = ProjectInfo(unit=mf.UNIT, doctor=mf.PROJECT_DOCTOR, orientadores=mf.ORIENTADORES,
                        periods=(Period.year(mf.YEAR),))  # fmt: skip
     project = Project.create(tmp_path / "p", info)
@@ -367,6 +369,23 @@ def test_one_nurse_page_warns_but_never_blocks(
     assert issue.notice
     assert not issue.blocks
     assert "Os dados podem estar restringidos." in issue.message
-    assert (issue.fix_hint or "").startswith("Pode continuar.")
+    assert (issue.fix_hint or "").startswith("Em geral, um só enfermeiro acompanha a lista")
+    assert "«Continuar mesmo assim» aceita-o." in (issue.fix_hint or "")
     assert not state.needs_ack
     assert state.passes
+    assert not state.acknowledged
+    assert state.acknowledgeable == (issue,)
+    project.acknowledge(code)
+    accepted = project.report_state(code)
+    assert accepted.acknowledged
+    assert accepted.passes
+    # another nurse in a re-exported file: a new notice, to accept again
+    (file,) = [f for f in project.files(code) if f.status is Status.WARNING]
+    (src,) = [p for p in broken_scenarios[name].files if p.name == file.original_name]
+    other = set_page(src, tmp_path / f"outro_{src.name}", "Enfermeiro de Família", "OUTRO")
+    project.remove_file(file.file_id)
+    project.import_paths([other])
+    again = project.report_state(code)
+    assert "OUTRO" in again.issues[0].message
+    assert not again.acknowledged
+    assert again.passes  # still never blocks

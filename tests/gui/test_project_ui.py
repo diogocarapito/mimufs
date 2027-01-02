@@ -202,6 +202,36 @@ def test_acknowledge_warnings_in_the_middle(
     assert "0 aviso" in view.counts.text()
 
 
+@pytest.mark.parametrize(
+    ("scenario", "code"),
+    [("V06_nurse_value", "P01.01.L03"), ("V13_nurse_page", "P07.03.01.L01")],
+)
+def test_one_nurse_can_be_accepted(qtbot: QtBot, window: MainWindow, tmp_path: Path,
+                                   broken_scenarios: dict[str, Scenario], scenario: str,
+                                   code: str) -> None:  # fmt: skip
+    """Enfermeiro de Família ≠ Total: never blocks, and «Continuar mesmo assim» accepts it, so
+    the report counts as done (Diogo, 2027-01-02)."""
+    view = open_project(window, tmp_path / "p")
+    import_and_wait(qtbot, view, list(broken_scenarios[scenario].files))
+    view.select(("report", code))
+    assert nav_status(view, code) == S.STATUS_WARNING
+    assert view.states[code].passes  # nothing to confirm to leave phase 02
+    assert view.next.isEnabled()
+    texts = page_texts(view)
+    assert any("Os dados podem estar restringidos." in t for t in texts)
+    assert any("um só enfermeiro acompanha a lista do médico" in t for t in texts)
+    assert S.ACK_NOTE_NOTICE in texts
+    assert "1 aviso" in view.counts.text()
+    button = view.report_page.ack_button
+    assert button is not None
+    assert button.text() == S.ACKNOWLEDGE
+    button.click()
+    assert view.states[code].acknowledged
+    assert S.ACKNOWLEDGE_DONE in page_texts(view)
+    assert "0 aviso" in view.counts.text()
+    assert view.report_page.ack_button is None
+
+
 def test_pick_the_doctor_name_from_the_list(
     qtbot: QtBot, window: MainWindow, tmp_path: Path, synthetic_fixtures: dict[str, mf.Fixture]
 ) -> None:

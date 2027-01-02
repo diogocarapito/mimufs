@@ -314,6 +314,12 @@ class ReportState:
         return tuple(i for i in self.issues if i.blocks)
 
     @property
+    def acknowledgeable(self) -> tuple[Issue, ...]:
+        """What «Continuar mesmo assim» accepts: the blocking issues and the notices (those never
+        block, but the user may still accept them; Diogo, 2027-01-02)."""
+        return tuple(i for i in self.issues if not i.missing)
+
+    @property
     def missing(self) -> tuple[Issue, ...]:
         """Warnings about missing extractions (they never block, PRD §6.1)."""
         return tuple(i for i in self.issues if i.missing)
@@ -1121,7 +1127,7 @@ class Project:
         state = self.report_state(code)
         if state.status is Status.ERROR:
             raise ProjectError("Há erros por corrigir: não é possível continuar mesmo assim.")
-        digest = _digest(state.blocking)
+        digest = _digest(state.acknowledgeable)
         with self.connect() as con:
             con.execute(
                 "INSERT INTO report_state (report_code, acknowledged_at, ack_digest, ack_note) "
@@ -1130,7 +1136,7 @@ class Project:
                 "ack_note = excluded.ack_note",
                 [code, datetime.now().replace(microsecond=0), digest, note],
             )
-        n = len(state.blocking)
+        n = len(state.acknowledgeable)
         self.log_event(
             "OK", code, f"Avisos confirmados pelo utilizador ({n}): continuar mesmo assim."
         )
@@ -1212,12 +1218,14 @@ class Project:
             status = Status.PENDING
         else:
             status = worst([*(f.status for f in files), status_of(issues)])
-        # Older acknowledgements covered every issue; newer ones only those that block.
-        acknowledged = status is Status.WARNING and ack_digest in (
-            _digest(i for i in issues if i.blocks),
-            _digest(i for i in issues if not i.missing),
-            _digest(issues),
-        )
+        # Acknowledgements cover the issues that are not missing extractions; some older ones
+        # covered every issue, or only those that block. A notice-only report never counts as
+        # acknowledged by the empty digest (it had no button before 2027-01-02).
+        blocks = [i for i in issues if i.blocks]
+        accepted = {_digest(i for i in issues if not i.missing), _digest(issues)}
+        if blocks:
+            accepted.add(_digest(blocks))
+        acknowledged = status is Status.WARNING and ack_digest in accepted
         return ReportState(code, spec, status, skipped and not files, acknowledged, files,
                            slots, issues)  # fmt: skip
 

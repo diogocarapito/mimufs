@@ -175,7 +175,9 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     "V06.value_tolerated": (
         "{key} devia ser «{expected}», mas o ficheiro tem «{found}». Os dados podem estar "
         "restringidos.",
-        "Pode continuar. Para os dados de toda a unidade, exporte de novo com {key} = {expected}.",
+        "Em geral, um só enfermeiro acompanha a lista do médico, por isso o ficheiro deve estar "
+        "completo: «Continuar mesmo assim» aceita-o. Para toda a unidade, exporte de novo com "
+        "{key} = {expected}.",
     ),
     "V06.missing": (
         "Não foi possível confirmar {key} = {expected}: não aparece no filtro nem nas páginas.",
@@ -247,8 +249,9 @@ TEMPLATES: dict[str, tuple[str, str | None]] = {
     ),
     "V13.pages_tolerated": (
         "«Páginas» tem campos com um valor escolhido: {items}. Os dados podem estar restringidos.",
-        "Pode continuar. Para os dados de toda a unidade, escolha Total nesses campos e exporte "
-        "de novo.",
+        "Em geral, um só enfermeiro acompanha a lista do médico, por isso o ficheiro deve estar "
+        "completo: «Continuar mesmo assim» aceita-o. Para toda a unidade, escolha Total nesses "
+        "campos e exporte de novo.",
     ),
     # V11 — duplicates
     "V11.same_file": (

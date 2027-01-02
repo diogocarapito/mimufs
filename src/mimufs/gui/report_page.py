@@ -345,14 +345,17 @@ class ReportPage(QWidget):
                     lay.addLayout(row)
 
     def _acknowledgement(self, state: ReportState) -> None:
-        """ "Continuar mesmo assim" for warnings other than missing extractions."""
-        if state.status is not Status.WARNING or not state.blocking:
+        """ "Continuar mesmo assim" for warnings other than missing extractions, the notices
+        included (they never block, but accepting them marks the report as done)."""
+        if state.status is not Status.WARNING or not state.acknowledgeable:
             return
         lay = self.layout_
         if state.acknowledged:
             lay.addWidget(StatusLine(Status.VALID, S.ACKNOWLEDGE_DONE))
             return
-        lay.addWidget(label(S.ACK_NOTE, "small", wrap=True))
+        lay.addWidget(
+            label(S.ACK_NOTE if state.blocking else S.ACK_NOTE_NOTICE, "small", wrap=True)
+        )
         button = QPushButton(S.ACKNOWLEDGE)
         button.clicked.connect(lambda: self.acknowledge_requested.emit(state.code))
         self.ack_button = button
