@@ -59,7 +59,8 @@ class RemoveProjectDialog(QDialog):
         layout.setContentsMargins(24, 22, 24, 20)
         layout.setSpacing(10)
         layout.addWidget(label(S.REMOVE_PROJECT_TITLE, "h2"))
-        name = entry.name or self.db_path.stem
+        # the doctor first, as on the card: two doctors of one unit have look-alike projects
+        name = " · ".join(x for x in (entry.doctor, entry.name or self.db_path.stem) if x)
         layout.addWidget(label(S.REMOVE_PROJECT_BODY.format(name=name), "body", wrap=True))
         layout.addWidget(label(str(self.db_path), "mono-muted", wrap=True))
 

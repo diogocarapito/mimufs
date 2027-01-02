@@ -2,8 +2,8 @@
 
 ::
 
-    USF_Exemplo_2024/
-    ├── USF_Exemplo_2024.mimufs   # DuckDB: project info, files, issues, raw_<report> tables
+    ANA_SOUSA_USF_Exemplo_2024/
+    ├── ANA_SOUSA_USF_Exemplo_2024.mimufs   # DuckDB: info, files, issues, raw_<report> tables
     ├── raw/                      # byte-identical copies: <sha256[:12]>__<original name>
     ├── exports/
     └── logs/
@@ -418,9 +418,20 @@ def project_files(db_path: Path) -> list[Path]:
     return [p for p in paths if p.exists()]
 
 
-def default_name(unit: str, periods: Sequence[Period]) -> str:
-    """``USF_Exemplo_2024`` (the calendar years the periods touch)."""
-    base = re.sub(r"[^\w-]+", "_", f"{unit}_{period.name_part(periods)}", flags=re.UNICODE)
+#: the professional number after a doctor's name: «NOME: M 00001» or «NOME M:00001»
+_DOCTOR_NUMBER_RE = re.compile(r"[\s:]*\b[Mm]\s*:?\s*\d+\s*$")
+
+
+def doctor_display(doctor: str) -> str:
+    """The doctor's name without the professional number: «ANA SOUSA: M 01234» → «ANA SOUSA»."""
+    return _DOCTOR_NUMBER_RE.sub("", doctor).strip(" :")
+
+
+def default_name(unit: str, periods: Sequence[Period], doctor: str = "") -> str:
+    """``ANA_SOUSA_USF_Exemplo_2024``: the doctor first, since several doctors of one unit
+    each keep their own project; then the unit and the calendar years the periods touch."""
+    parts = (doctor_display(doctor), unit, period.name_part(periods))
+    base = re.sub(r"[^\w-]+", "_", "_".join(x for x in parts if x), flags=re.UNICODE)
     return base.strip("_") or "projeto"
 
 
@@ -451,7 +462,7 @@ class Project:
 
     @classmethod
     def create(cls, folder: Path, info: ProjectInfo) -> Project:
-        name = info.name or default_name(info.unit, info.periods)
+        name = info.name or default_name(info.unit, info.periods, info.doctor)
         if not info.unit.strip():
             raise ProjectError("Indique a unidade.")
         folder = folder.expanduser()
@@ -1312,4 +1323,5 @@ __all__ = [
     "SlotState",
     "Unidade",
     "default_name",
+    "doctor_display",
 ]

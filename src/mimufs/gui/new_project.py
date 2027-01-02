@@ -182,6 +182,7 @@ class NewProjectPage(QWidget):
         self.unit = self.units.main  # set_entries may have rebuilt the rows
         self.orientador = self.orientadores.main
         self.unit.textChanged.connect(self._update_folder)
+        self.doctor.textChanged.connect(self._update_folder)
         self.periods.changed.connect(self._update_folder)
         for rows in (self.units.rows_changed, self.orientadores.rows_changed,
                      self.periods.changed):  # fmt: skip
@@ -243,13 +244,13 @@ class NewProjectPage(QWidget):
 
     def _name(self) -> str:
         current = self.periods.periods_or_none() or period.previous_year()
-        return default_name(self.unit.text().strip() or "USF", current)
+        return default_name(self.unit.text().strip() or "USF", current, self.doctor.text())
 
     def _mark_folder_edited(self) -> None:
         self._folder_edited = True
 
     def _show_folder(self, path: Path) -> None:
-        """The whole path, home shown as ``~``: ``~/Documents/mimufs/USF_Exemplo_2025``."""
+        """The whole path, home as ``~``: ``~/Documents/mimufs/ANA_SOUSA_USF_Exemplo_2025``."""
         self.folder.setText(display_path(path))
         self.folder.setCursorPosition(0)
 

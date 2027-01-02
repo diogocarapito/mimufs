@@ -627,9 +627,9 @@ class Component extends DCLogic {
     const f = this.form;
     const set = (k) => (e) => { this.form[k] = e.target.value; };
     const recents = [
-      { name: 'USF Exemplo · 2024', meta: 'Ana Sousa · Relatório anual da USF', path: '~/Documentos/mimufs/USF_Exemplo_2024', when: 'Aberto há 2 dias', progress: 'Passo 02 · 9/18 relatórios',
+      { name: 'Ana Sousa', meta: 'USF Exemplo · 2024 · Relatório anual da USF', path: '~/Documentos/mimufs/USF_Exemplo_2024', when: 'Aberto há 2 dias', progress: 'Passo 02 · 9/18 relatórios',
         p: { unidade: 'USF Exemplo', medico: 'Ana Sousa', descricao: 'Relatório anual da USF', ano: '2024' } },
-      { name: 'USF Exemplo · 2023', meta: 'Ana Sousa · Comparação com 2024', path: '~/Documentos/mimufs/USF_Exemplo_2023', when: 'Aberto há 3 semanas', progress: 'Concluído · exportado',
+      { name: 'Ana Sousa', meta: 'USF Exemplo · 2023 · Comparação com 2024', path: '~/Documentos/mimufs/USF_Exemplo_2023', when: 'Aberto há 3 semanas', progress: 'Concluído · exportado',
         p: { unidade: 'USF Exemplo', medico: 'Ana Sousa', descricao: 'Comparação com 2024', ano: '2023' } },
     ].map((r) => ({ ...r, open: () => this.setState({ screen: 'project', project: r.p, sel: 'p10l01' }) }));
     return {

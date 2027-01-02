@@ -164,8 +164,8 @@ mimufs/
 A project is a folder:
 
 ```
-USF_Exemplo_2024/
-├── USF_Exemplo_2024.mimufs     # DuckDB database
+ANA_SOUSA_USF_Exemplo_2024/      # default name: doctor (without the number), unit, years
+├── ANA_SOUSA_USF_Exemplo_2024.mimufs   # DuckDB database
 ├── raw/                        # byte-identical copies of imported files, named <sha256[:12]>__<original>.xls
 ├── exports/
 └── logs/                       # app log (no patient data) + audit log exports

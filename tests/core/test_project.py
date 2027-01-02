@@ -45,18 +45,33 @@ def valid_paths(fixtures: dict[str, mf.Fixture], code: str | None = None) -> lis
 
 def test_create_lays_out_the_folder(tmp_path: Path) -> None:
     project = new_project(tmp_path)
-    assert project.db_path.name == f"{default_name(mf.UNIT, (Period.year(mf.YEAR),))}.mimufs"
+    name = default_name(mf.UNIT, (Period.year(mf.YEAR),), mf.PROJECT_DOCTOR)
+    assert project.db_path.name == f"{name}.mimufs"
     assert {p.name for p in project.folder.iterdir()} >= {
         "raw",
         "exports",
         "logs",
         project.db_path.name,
     }
+    assert project.db_path.name.startswith("MEDICO_SINTETICO_UM_USF_Sint")
     info = project.info
     assert (info.unit, info.doctor, info.years, info.description) == (
         mf.UNIT, mf.PROJECT_DOCTOR, [mf.YEAR], "Teste",
     )  # fmt: skip
     assert info.title == f"{mf.UNIT} · {mf.YEAR}"
+
+
+@pytest.mark.parametrize(
+    ("doctor", "name"),
+    [
+        ("ANA SOUSA: M 01234", "ANA_SOUSA_USF_Exemplo_2024"),
+        ("RUI COSTA M:04321", "RUI_COSTA_USF_Exemplo_2024"),
+        ("", "USF_Exemplo_2024"),
+    ],
+)
+def test_default_name_leads_with_the_doctor(doctor: str, name: str) -> None:
+    """Two doctors of one unit get two folders, not one clash."""
+    assert default_name("USF Exemplo", (Period.year(2024),), doctor) == name
 
 
 def test_create_refuses_an_existing_project_and_an_empty_unit(tmp_path: Path) -> None:

@@ -30,7 +30,7 @@ from mimufs.core.specs.models import CoverageRule
 from mimufs.core.validation.result import Status
 from mimufs.gui import strings_pt as S
 from mimufs.gui.dictionaries_dialog import DictionaryManager
-from mimufs.gui.home import RecentCard
+from mimufs.gui.home import RecentCard, card_texts
 from mimufs.gui.main_window import MainWindow
 from mimufs.gui.new_project import NewProjectPage, NewProjectView, StartDialog
 from mimufs.gui.password_dialog import PasswordDialog
@@ -40,7 +40,7 @@ from mimufs.gui.report_page import IssueCard, SlotTile
 from mimufs.gui.settings_dialog import SettingsDialog
 from mimufs.gui.status import look, severity_label
 from mimufs.gui.widgets import DropZone
-from mimufs.settings import SettingsStore
+from mimufs.settings import RecentProject, SettingsStore
 from tests.conftest import OTHER_UNIT
 from tests.fixtures import archives as A
 from tests.fixtures import make_fixtures as mf
@@ -618,9 +618,30 @@ def test_recent_projects(qtbot: QtBot, window: MainWindow, tmp_path: Path) -> No
     (card,) = window.home.findChildren(RecentCard)
     assert card.entry.name == INFO.title
     assert card.entry.progress == view.progress
+    texts = [w.text() for w in card.findChildren(QLabel)]
+    title = card.findChild(QLabel, "RecentTitle")
+    assert title is not None
+    assert title.text() == INFO.doctor  # the doctor heads the card, the unit goes below
+    assert f"{INFO.title} · Teste" in texts
     card.clicked.emit(card.entry.path)
     assert window.pages.currentWidget() is window.view
     assert window.title_bar.project_name.text().endswith(".mimufs")
+
+
+@pytest.mark.parametrize(
+    ("doctor", "description", "title", "subtitle"),
+    [
+        ("ANA SOUSA: M 01234", "Teste", "ANA SOUSA: M 01234", "USF Exemplo · 2024 · Teste"),
+        ("ANA SOUSA: M 01234", "", "ANA SOUSA: M 01234", "USF Exemplo · 2024"),
+        ("", "Teste", "USF Exemplo · 2024", "Teste"),
+        ("", "", "USF Exemplo · 2024", ""),
+    ],
+)
+def test_recent_card_title_is_the_doctor(doctor: str, description: str, title: str,
+                                         subtitle: str) -> None:  # fmt: skip
+    entry = RecentProject(path="/x/p.mimufs", name="USF Exemplo · 2024", doctor=doctor,
+                          description=description)  # fmt: skip
+    assert card_texts(entry) == (title, subtitle)
 
 
 def test_click_on_recent_card_text_opens_project(qtbot: QtBot, window: MainWindow,
@@ -649,6 +670,8 @@ def test_remove_recent_keeps_files_by_default(qtbot: QtBot, window: MainWindow,
     window.go_home()
     dialog = remove_dialog(window)
     assert not dialog.trash_box.isChecked()
+    body = S.REMOVE_PROJECT_BODY.format(name=f"{INFO.doctor} · {INFO.title}")
+    assert body in [w.text() for w in dialog.findChildren(QLabel)]
     assert dialog.remove_button.text() == S.RECENT_REMOVE
     dialog.cancel_button.click()
     assert len(window.home.findChildren(RecentCard)) == 1
@@ -787,7 +810,8 @@ def test_new_project_folder_is_shown_whole(qtbot: QtBot) -> None:
     assert text.startswith("~/")
     assert text.endswith(f"/mimufs/USF_Exemplo_{date.today().year - 1}")
     assert dialog.folder.cursorPosition() == 0  # the start of the path is visible
-    dialog.doctor.setText("X")
+    dialog.doctor.setText("ANA SOUSA: M 01234")  # the doctor leads: one folder per doctor
+    assert dialog.folder.text().endswith(f"/mimufs/ANA_SOUSA_USF_Exemplo_{date.today().year - 1}")
     dialog.orientador.setText("Y")
     view.create_button.click()
     assert dialog.result_folder is not None

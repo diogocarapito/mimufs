@@ -55,6 +55,17 @@ def short_path(path: Path) -> str:
         return str(path)
 
 
+def card_texts(entry: RecentProject) -> tuple[str, str]:
+    """(title, subtitle) of a recent card: the doctor heads it, "unit · period · description" below.
+
+    Without a doctor the unit and period move up to the title, so the card is never blank.
+    """
+    name = entry.name or Path(entry.path).stem
+    if entry.doctor:
+        return entry.doctor, " · ".join(x for x in (name, entry.description) if x)
+    return name, entry.description
+
+
 class RecentCard(QFrame):
     clicked = Signal(str)
     remove_requested = Signal(str)
@@ -74,8 +85,8 @@ class RecentCard(QFrame):
         layout.addWidget(self.icon, 0, Qt.AlignmentFlag.AlignTop)
         texts = QVBoxLayout()
         texts.setSpacing(2)
-        texts.addWidget(label(entry.name or Path(entry.path).stem, name="RecentTitle"))
-        subtitle = " · ".join(x for x in (entry.doctor, entry.description) if x)
+        title, subtitle = card_texts(entry)
+        texts.addWidget(label(title, name="RecentTitle"))
         if subtitle:
             texts.addWidget(label(subtitle, "muted"))
         texts.addWidget(label(short_path(Path(entry.path).parent), "mono-muted"))

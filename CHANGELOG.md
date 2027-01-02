@@ -15,6 +15,7 @@ Notas para quem mantém o projeto (em inglês, como o resto do código):
 
 ### Adicionado
 
+- Em «Projetos», cada projeto tem como título o médico, com a unidade e o período por baixo, e a pasta sugerida para um projeto novo começa pelo nome do médico: vários médicos da mesma USF distinguem-se à primeira vista e não partilham a mesma pasta.
 - Medicamentos (P06.01.01.L03): os ficheiros podem começar antes do período e os últimos 3 meses do período deixam de ser obrigatórios (em vez de «bastam 9 dos 12 meses»).
 - «01 Projeto › Definições avançadas»: ajuste a cada projeto quantos meses antes do início são aceites, quantos dos últimos meses não são obrigatórios e quantos meses depois do fim são aceites com aviso.
 - «Enfermeiro de Família» com um valor diferente de Total nas «Páginas» dá um aviso, mas já não impede de continuar.
